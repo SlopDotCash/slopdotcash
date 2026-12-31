@@ -168,6 +168,7 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
       if (object.end === "endobj") continue;
       const data = streamData(reader, object);
       if (data === null) return false;
+      if (object.names.includes("XRef") && !(object.names.includes("W") && object.names.includes("Size"))) return false;
       if ((object.names.includes("ObjStm") || object.names.includes("First")) && !passiveObjectStream(data, object.filter, object.names)) return false;
     } else if (reader.take(/xref[\0\t\n\f\r ]+(?:\d+[\0\t\n\f\r ]+\d+(?:[\0\t\n\f\r ]+[fn])?[\0\t\n\f\r ]+)*trailer/uy) !== null) {
       let depth = 0;
