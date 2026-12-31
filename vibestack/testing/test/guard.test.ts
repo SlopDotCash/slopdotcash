@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,25 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("nested shells", () => {
+  it("counts what a nested shell writes and deletes, where it runs", () => {
+    expect(shellDeletes("bash -c 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("sh -lc 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("zsh -o pipefail -c 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("su root -c 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes('eval "rm test/a.test.ts"', "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("eval rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("bash -c \"bash -c 'rm test/a.test.ts'\"", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("bash -c 'cd gen && echo x > f'; echo y > g", "/repo")).toEqual(["/repo/gen/f", "/repo/g"]);
+    expect(shellWrites("bash -c 'echo x' > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+
+  it("does not unfold a script file or a shell naming no script", () => {
+    expect(shellDeletes("bash script.sh", "/repo")).toEqual([]);
+    expect(shellDeletes("bash -c 'echo ok'", "/repo")).toEqual([]);
+    expect(shellDeletes("eval", "/repo")).toEqual([]);
   });
 });

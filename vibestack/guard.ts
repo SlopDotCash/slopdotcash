@@ -159,7 +159,7 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
  * and backticks kept inside their word, and each command's directory after the `cd`s before it, a subshell's `cd` kept inside it.
  */
-export function segments(command: string, cwd: string): Segment[] {
+function parseSegments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
   const subshells: string[] = [];
@@ -249,6 +249,32 @@ export function segments(command: string, cwd: string): Segment[] {
   }
   endSegment();
   return out;
+}
+
+/** The script a segment runs in a nested shell: `bash -c '…'`, `su root -c '…'` or `eval …`, read where the segment runs. */
+function nestedScript(words: string[]): string | undefined {
+  const [verb, ...rest] = words;
+  if (verb === "eval") return rest.length ? rest.join(" ") : undefined;
+  if (verb === "su") {
+    const at = rest.findIndex((word) => word === "-c" || word === "--command");
+    return at === -1 ? undefined : rest[at + 1];
+  }
+  if (!/^(?:bash|sh|zsh|dash|ksh|ash|mksh)$/.test(verb ?? "")) return undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (!/^[-+]/.test(word) || word === "--") return undefined;
+    if (/^[-+][a-zA-Z]*c[a-zA-Z]*$/.test(word)) return rest[at + 1];
+    if (/^(?:[-+]o|--rcfile|--init-file)$/.test(word)) at++;
+  }
+  return undefined;
+}
+
+/** A shell line's segments with each nested shell's own segments unfolded after it, in the directory it runs in. */
+export function segments(command: string, cwd: string): Segment[] {
+  return parseSegments(command, cwd).flatMap((segment) => {
+    const script = nestedScript(segment.words);
+    return script === undefined ? [segment] : [segment, ...segments(script, segment.dir)];
+  });
 }
 
 /** A package runner's options that take the next word as their value. */
