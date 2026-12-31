@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees parcelpending-shipmondo-starshipit SDK imports", () => {
+    const root = makeTempDir("vs-emu-parcelpending-shipmondo-starshipit-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"parcelpending\";", "import x1 from \"shipmondo\";", "import x2 from \"starshipit\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["parcelpending", "shipmondo", "starshipit"]);
+  });
+});
