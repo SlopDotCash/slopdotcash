@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin akeneo-pimcore-salsify SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-akeneo-pimcore-salsify-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.akeneo.Client", "import com.pimcore.Client", "import com.salsify.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["akeneo", "pimcore", "salsify"]);
+  });
+});
