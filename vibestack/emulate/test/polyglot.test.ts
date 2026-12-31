@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fergus-servicem8-clio SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fergus-servicem8-clio-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fergus.Client", "import com.servicem8.Client", "import com.clio.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clio", "fergus", "servicem8"]);
+  });
+});
