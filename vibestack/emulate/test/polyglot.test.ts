@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees qualys-tenable-rapid7 SDK imports", () => {
+    const root = makeTempDir("vs-emu-qualys-tenable-rapid7-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"qualys\";", "import x1 from \"tenable\";", "import x2 from \"rapid7\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["qualys", "rapid7", "tenable"]);
+  });
+});
