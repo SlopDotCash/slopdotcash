@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin efficy-teamgate-livespace SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-efficy-teamgate-livespace-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.efficy.Client", "import com.teamgate.Client", "import com.livespace.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["efficy", "livespace", "teamgate"]);
+  });
+});
