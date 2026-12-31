@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names mcafee-norton-symantec hosts", () => {
+    const root = makeTempDir("vs-emu-mcafee-norton-symantec-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.mcafee.com\";", "export const u1 = \"https://api.norton.com\";", "export const u2 = \"https://api.symantec.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mcafee", "norton", "symantec"]);
+  });
+});
