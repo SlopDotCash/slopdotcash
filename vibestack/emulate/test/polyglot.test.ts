@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names emburse-navan-rydoo hosts", () => {
+    const root = makeTempDir("vs-emu-emburse-navan-rydoo-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.emburse.com\";", "export const u1 = \"https://api.navan.com\";", "export const u2 = \"https://api.rydoo.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["emburse", "navan", "rydoo"]);
+  });
+});
