@@ -1,0 +1,51 @@
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
+// Spec citation (WOFF - Web Open Font Format; OpenType 'BASE' and
+// 'maxp' tables): a WOFF file wraps an OpenType font, and the 'BASE' table (Baseline) gives baseline and min/max extents for glyphs in the font, and the glyph count it applies to is numGlyphs in the 'maxp' table (Maximum Profile), a required OpenType table, so 'BASE' is meaningful only alongside 'maxp'. A WOFF directory with 'BASE' but no 'maxp' describes glyph extents for a glyph set whose count is nowhere declared. A WOFF
+// directory with 'BASE' but no 'maxp' is not a complete font.
+import { describe, expect, it } from "vitest";
+import { wellFormedImage } from "../src/scanner/inspect/images.ts";
+
+const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
+const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
+const align4 = (value: number): number => Math.ceil(value / 4) * 4;
+const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): Uint8Array => {
+  const directoryEnd = 44 + 20 * pairs.length;
+  let offset = directoryEnd;
+  const entries: number[] = [];
+  const data: number[] = [];
+  for (const [tag, table, orig] of pairs) {
+    entries.push(...ascii(tag), ...u32(offset), ...u32(table.length), ...u32(orig ?? table.length), ...u32(0));
+    data.push(...table, ...new Array<number>(align4(table.length) - table.length).fill(0));
+    offset += align4(table.length);
+  }
+  const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
+  return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
+};
+const woff = (tags: ReadonlyArray<string>): Uint8Array => woffSized(tags.map((tag) => [tag, [0, 0, 0, 0]] as const));
+
+describe("scanner WOFF BASE without maxp (WOFF wraps OpenType; OpenType BASE/maxp spec: BASE is meaningful only alongside maxp) (spec/security/admission.md, \"Every reviewed batch covers the next unreviewed inventory entries\")", () => {
+  it("admits a WOFF font whose BASE table has its maxp table", () => {
+    expect(wellFormedImage("a.woff", woff(["maxp", "BASE"]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woff(["BASE", "maxp"]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woff(["head", "maxp", "BASE"]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woff(["CFF ", "head"]))).toBe("woff");
+  });
+  it("rejects a WOFF BASE table with no maxp table", () => {
+    expect(wellFormedImage("a.woff", woff(["BASE"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["head", "BASE"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["BASE", "loca", "head"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["CFF ", "BASE"]))).toBeNull();
+  });
+  it("rejects a BASE with no maxp whatever its original length", () => {
+    expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["BASE", [], 0]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["BASE", [0], 1]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["BASE", [0, 0], 2]]))).toBeNull();
+  });
+  it("rejects duplicate BASE and maxp tags in either order", () => {
+    expect(wellFormedImage("a.woff", woff(["BASE", "BASE", "maxp"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["maxp", "BASE", "BASE"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["maxp", "maxp", "BASE"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["BASE", "maxp", "maxp"]))).toBeNull();
+  });
+});
