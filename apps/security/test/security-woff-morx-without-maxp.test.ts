@@ -43,6 +43,9 @@ describe("scanner WOFF morx without maxp (WOFF wraps OpenType; OpenType morx/max
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["morx", [0], 1]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["morx", [0, 0], 2]]))).toBeNull();
   });
+  it("rejects a morx whose maxp table is empty", () => {
+    expect(wellFormedImage("a.woff", woffSized([["morx", [0, 0, 0, 0]], ["maxp", [], 0]]))).toBeNull();
+  });
   it("rejects duplicate morx and maxp tags in either order", () => {
     expect(wellFormedImage("a.woff", woff(["morx", "morx", "maxp"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["maxp", "morx", "morx"]))).toBeNull();
