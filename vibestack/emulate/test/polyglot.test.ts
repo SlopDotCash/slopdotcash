@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees klenty-saleshandy-folderly SDK imports", () => {
+    const root = makeTempDir("vs-emu-klenty-saleshandy-folderly-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"klenty\";", "import x1 from \"saleshandy\";", "import x2 from \"folderly\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["folderly", "klenty", "saleshandy"]);
+  });
+});
