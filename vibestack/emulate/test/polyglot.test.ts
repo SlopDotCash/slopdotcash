@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin gdata-bullguard-totalav SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-gdata-bullguard-totalav-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.gdata.Client", "import com.bullguard.Client", "import com.totalav.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bullguard", "gdata", "totalav"]);
+  });
+});
