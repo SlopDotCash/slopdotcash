@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust scoro-toggl-harvest crates", () => {
+    const root = makeTempDir("vs-emu-rust-scoro-toggl-harvest-");
+    writeFiles(root, {
+      "src/main.rs": ["use scoro::Client;", "use toggl::Client;", "use harvest::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["harvest", "scoro", "toggl"]);
+  });
+});
