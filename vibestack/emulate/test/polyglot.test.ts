@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees honeybook-dubsado-bonsai SDK imports", () => {
+    const root = makeTempDir("vs-emu-honeybook-dubsado-bonsai-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"honeybook\";", "import x1 from \"dubsado\";", "import x2 from \"bonsai\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bonsai", "dubsado", "honeybook"]);
+  });
+});
