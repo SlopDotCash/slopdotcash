@@ -137,6 +137,12 @@ export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    if (path.basename(words[at] ?? "") === "builtin") {
+      let next = at + 1;
+      if (words[next] === "--") next++;
+      if (path.basename(words[next] ?? "") === "command") { next++; if (words[next] === "--") next++; }
+      if (words[next] === "cd") { at = next; continue; }
+    }
     const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
