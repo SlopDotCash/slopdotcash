@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fieldedge-simpro-tradify SDK imports", () => {
+    const root = makeTempDir("vs-emu-fieldedge-simpro-tradify-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"fieldedge\";", "import x1 from \"simpro\";", "import x2 from \"tradify\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fieldedge", "simpro", "tradify"]);
+  });
+});
