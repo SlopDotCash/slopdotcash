@@ -18,7 +18,7 @@ export function InstallPanel({ origin, onCopy, journey }: InstallPanelProps) {
       {journey === "Maintainer" ? (
         <>
           <p className={instruction}>
-            New contributors put {cardTerms.amount} behind their pull request. Merge it and it costs them nothing. Reject it and your project gets {maintainerTerms.percent}% after card fees.
+            Contributors pay you when you reject their work. Anyone new puts {cardTerms.amount} behind their pull request. Merge it and they pay nothing. Reject it and your project gets {maintainerTerms.percent}% after card fees.
           </p>
           <Button asChild variant="primary">
             <a href="/slopbot">Add Slopbot to your repo</a>

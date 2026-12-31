@@ -193,7 +193,7 @@ function SlopbotPath() {
   return (
     <section aria-labelledby="slopbot-path" className={panel}>
       <h2 id="slopbot-path" className={cn(panelTitle, "mt-0")}>
-        People help build your project, and you get paid
+        Turn your pull requests into money
       </h2>
       <p className="max-w-[65ch] leading-prose text-muted-foreground">
         Slopbot is free for public GitHub repos. New contributors put {cardTerms.amount} behind their pull request. Merge it and it costs them nothing. Reject it and your project gets {maintainerTerms.percent}% after card fees.{" "}

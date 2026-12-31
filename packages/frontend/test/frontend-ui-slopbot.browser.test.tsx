@@ -22,8 +22,8 @@ describe("Offer Slopbot to a maintainer", () => {
     const main = named("main");
     const add = named("link", "Add Slopbot to your repo", { within: main });
     await site.open("/slopbot?src=x-slopbot");
-    await shown(named("heading", "Get help on your project, and get paid for it", { level: 1 })).toMatchObject({ visible: true });
-    await shown({ text: "New contributors put $5 behind their pull request. Merge it and it costs them nothing. Reject it and they pay the $5, and your project gets 75% after card fees." }).toMatchObject({ visible: true });
+    await shown(named("heading", "Turn your pull requests into money", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "Contributors pay you when you reject their work. Anyone new puts $5 behind their pull request. Merge it and it costs them nothing. Reject it and they pay the $5, and your project gets 75% after card fees." }).toMatchObject({ visible: true });
     await shown({ text: "Rowoon Inc. provides the card service under license from Slop Cash" }).toMatchObject({ visible: true });
     await shown({ text: "after card fees, up to $100 a month from cards. Stablecoin deposits pay US$3.75 each, with a limit of their own." }).toMatchObject({ visible: true });
     await shown({ text: "cover the limits, the wait and when payouts start." }).toMatchObject({ visible: true });
