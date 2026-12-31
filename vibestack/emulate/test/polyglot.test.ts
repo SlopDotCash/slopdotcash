@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust blackduck-buildkite-bitrise crates", () => {
+    const root = makeTempDir("vs-emu-rust-blackduck-buildkite-bitrise-");
+    writeFiles(root, {
+      "src/main.rs": ["use blackduck::Client;", "use buildkite::Client;", "use bitrise::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitrise", "blackduck", "buildkite"]);
+  });
+});
