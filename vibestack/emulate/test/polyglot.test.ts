@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift fleek-bitdefender-kaspersky SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-fleek-bitdefender-kaspersky-");
+    writeFiles(root, {
+      "src/App.swift": ["import Fleek", "import Bitdefender", "import Kaspersky"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitdefender", "fleek", "kaspersky"]);
+  });
+});
