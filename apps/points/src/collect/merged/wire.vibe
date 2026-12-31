@@ -736,8 +736,8 @@ export interface OutcomeCommit {
   author: Actor | null
   readonly additions: number
   readonly deletions: number
-  readonly message?: string
-  readonly coAuthors?: ReadonlyArray<Actor>
+  message?: string
+  coAuthors?: ReadonlyArray<Actor>
 }
 
 export interface MergedOutcome {

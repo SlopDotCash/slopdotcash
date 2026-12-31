@@ -46,6 +46,17 @@ export effect function mergedCommitAuthor(earlier: Actor | null, current: Actor 
   return current ?? earlier
 }
 
+function mergedCoAuthors(earlier: ReadonlyArray<Actor> | undefined, current: ReadonlyArray<Actor> | undefined) {
+  const seen = new Set<string>()
+  const merged: Actor[] = []
+  for (const actor of [...(earlier ?? []), ...(current ?? [])]) {
+    if (seen.has(actor.id)) continue
+    seen.add(actor.id)
+    merged.push(actor)
+  }
+  return merged.length === 0 ? undefined : merged
+}
+
 function sameIdentity(left: Pick<OutcomeCommit, "oid" | "parentCount">, right: OutcomeCommitIdentity) {
   return left.oid === right.oid && left.parentCount === right.parentCount
 }
@@ -57,7 +68,7 @@ export function commitLineLoader<E = never, R = never>(recover?: RecoverStatisti
     effect hydrate(repositoryNodeId: string, commits: ReadonlyArray<OutcomeCommitIdentity>) {
       const pending = new Map<string, OutcomeCommitIdentity>()
       const pendingBySha = new Map<string, string>()
-      const authorUpdates = new Map<string, Actor | null>()
+      const authorUpdates = new Map<string, { readonly author: Actor | null; readonly message: string | undefined; readonly coAuthors: ReadonlyArray<Actor> | undefined }>()
       for (const commit of commits) {
         try commitSha(commit.oid, "commit statistics SHA")
         if (!Number.isSafeInteger(commit.parentCount) || commit.parentCount < 0) throw new MergedRecordInvalid({ message: "Commit parent count must be a non-negative integer" })
@@ -67,13 +78,26 @@ export function commitLineLoader<E = never, R = never>(recover?: RecoverStatisti
         const cached = byId.get(commit.id)
         if (cached !== undefined) {
           if (cached.repositoryNodeId !== repositoryNodeId || !sameIdentity(cached.outcome, commit)) throw new MergedRecordInvalid({ message: "Commit statistics changed immutable commit metadata" })
-          const prior = authorUpdates.has(commit.id) ? authorUpdates.get(commit.id) ?? null : cached.outcome.author
-          authorUpdates.set(commit.id, try mergedCommitAuthor(prior, commit.author))
+          const prior = authorUpdates.get(commit.id) ?? { author: cached.outcome.author, message: cached.outcome.message, coAuthors: cached.outcome.coAuthors }
+          authorUpdates.set(commit.id, {
+            author: try mergedCommitAuthor(prior.author, commit.author),
+            message: prior.message ?? commit.message,
+            coAuthors: mergedCoAuthors(prior.coAuthors, commit.coAuthors),
+          })
           continue
         }
         const earlier = pending.get(commit.id)
         if (earlier !== undefined && (earlier.oid !== commit.oid || earlier.parentCount !== commit.parentCount)) throw new MergedRecordInvalid({ message: "Commit statistics changed immutable commit metadata" })
-        pending.set(commit.id, { ...commit, author: try mergedCommitAuthor(earlier?.author ?? null, commit.author) })
+        const message = earlier?.message ?? commit.message
+        const coAuthors = mergedCoAuthors(earlier?.coAuthors, commit.coAuthors)
+        pending.set(commit.id, {
+          id: commit.id,
+          oid: commit.oid,
+          parentCount: commit.parentCount,
+          author: try mergedCommitAuthor(earlier?.author ?? null, commit.author),
+          ...(message === undefined ? {} : { message }),
+          ...(coAuthors === undefined ? {} : { coAuthors }),
+        })
         pendingBySha.set(shaKey, commit.id)
       }
       const staged = new Map<string, Cached>()
@@ -141,9 +165,12 @@ export function commitLineLoader<E = never, R = never>(recover?: RecoverStatisti
           memo?.record([repositoryNodeId, expected.id, expected.oid, node.additions, node.deletions])
         }
       }
-      for (const [id, author] of authorUpdates) {
+      for (const [id, update] of authorUpdates) {
         const cached = byId.get(id)
-        if (cached !== undefined) cached.outcome.author = author
+        if (cached === undefined) continue
+        cached.outcome.author = update.author
+        if (cached.outcome.message === undefined && update.message !== undefined) cached.outcome.message = update.message
+        if (update.coAuthors !== undefined) cached.outcome.coAuthors = update.coAuthors
       }
       for (const [id, value] of staged) {
         byId.set(id, value)

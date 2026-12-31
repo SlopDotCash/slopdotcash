@@ -1,10 +1,11 @@
-// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { outboundVia } from "@repo/platform/http"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { collectSearchReferences } from "../src/collect/merged/census.vibe"
 import { commitLineLoader } from "../src/collect/merged/commits.vibe"
+import { commitLineMemo } from "../src/collect/memo/memo.vibe"
 import { dirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
 import * as wire from "../src/collect/merged/wire.vibe"
 import { requestsMatching, start, day } from "./support/u5/github.ts"
@@ -63,4 +64,29 @@ it.effect('No listing query costs more than five points a page (spec/points/cens
   const costs = batches.map(([name, query, size]) => [name, queryCost(query, size)] as const)
   const nested = queryCost("query A { search(first: $pageSize) { nodes { commits(first: 100) { nodes { authors(first: 20) { nodes { id } } } } } } }", 100)
   try same({ costly: costs.filter(([, cost]) => !(cost >= 1 && cost <= 5)), nested }, { costly: [], nested: 101 })
+})
+
+it.live('A shared commit keeps the co-author evidence any read of it carried, whatever order the reads arrive in (spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together")', () => effect {
+  const { world, fetcher } = try Effect.try(() => coAuthored(false))
+  const oid = "a".repeat(40)
+  const linus = { id: "linus-id", login: "linus", avatarUrl: "https://example.com/linus", url: "https://example.com/linus", kind: "User" }
+  const grace = { id: "grace-id", login: "grace", avatarUrl: "https://example.com/grace", url: "https://example.com/grace", kind: "User" }
+  const bare = { id: "shared-commit", oid, parentCount: 1, author: linus }
+  const named = { ...bare, message: "pair work\n\nCo-authored-by: grace", coAuthors: [grace] }
+  const loader = () => commitLineLoader(undefined, commitLineMemo([["repository", "shared-commit", oid, 3, 1]]))
+  const names = (commits: ReadonlyArray<{ readonly coAuthors?: ReadonlyArray<{ readonly login: string }> }>) => commits.map((commit) => (commit.coAuthors ?? []).map((author) => author.login))
+  const run = Effect.provide(effect {
+    const namedFirst = try loader().hydrate("repository", [named, bare])
+    const bareFirst = try loader().hydrate("repository", [bare, named])
+    const across = loader()
+    const firstRead = try across.hydrate("repository", [bare])
+    const secondRead = try across.hydrate("repository", [named])
+    return { namedFirst: names(namedFirst), bareFirst: names(bareFirst), firstRead: names(firstRead), secondRead: names(secondRead) }
+  }, Layer.mergeAll(Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), outboundVia(fetcher)), NodeServices.layer))
+  try same(try run, {
+    namedFirst: [["grace"], ["grace"]],
+    bareFirst: [["grace"], ["grace"]],
+    firstRead: [["grace"]],
+    secondRead: [["grace"]],
+  })
 })
