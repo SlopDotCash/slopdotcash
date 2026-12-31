@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin persado-sudowrite-wordtune SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-persado-sudowrite-wordtune-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.persado.Client", "import com.sudowrite.Client", "import com.wordtune.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["persado", "sudowrite", "wordtune"]);
+  });
+});
