@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift getprospect-anymailfinder-dropcontact SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-getprospect-anymailfinder-dropcontact-");
+    writeFiles(root, {
+      "src/App.swift": ["import Getprospect", "import Anymailfinder", "import Dropcontact"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anymailfinder", "dropcontact", "getprospect"]);
+  });
+});
