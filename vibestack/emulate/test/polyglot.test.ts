@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees emburse-navan-rydoo SDK imports", () => {
+    const root = makeTempDir("vs-emu-emburse-navan-rydoo-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"emburse\";", "import x1 from \"navan\";", "import x2 from \"rydoo\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["emburse", "navan", "rydoo"]);
+  });
+});
