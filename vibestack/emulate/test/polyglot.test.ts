@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin firm360-mangopractice-vouch SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-firm360-mangopractice-vouch-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.firm360.Client", "import com.mangopractice.Client", "import com.vouch.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firm360", "mangopractice", "vouch"]);
+  });
+});
