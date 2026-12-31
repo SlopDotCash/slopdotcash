@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift appcode-dataspell-aqua SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-appcode-dataspell-aqua-");
+    writeFiles(root, {
+      "src/App.swift": ["import Appcode", "import Dataspell", "import Aqua"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appcode", "aqua", "dataspell"]);
+  });
+});
