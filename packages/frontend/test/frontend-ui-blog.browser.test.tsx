@@ -301,6 +301,37 @@ describe("Publish and edit posts", () => {
   });
 
   // spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
+  it("leaving while a new post is publishing does not pull the admin out of the next new post", async () => {
+    await signIn(users.root.login, "/blog/manage");
+    await shown({ text: "No posts yet." }).toMatchObject({ visible: true });
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await site.fill(named("textbox", "Title"), "Post R");
+    await site.fill(named("textbox", "Slug"), "post-r");
+    await site.fill(named("textbox", "Summary"), "Publish now.");
+    await site.fill(named("textbox", "Block 1 text"), "Rho.");
+    await site.hold("POST", "/api/v1/blog/manage/posts");
+    await site.click(named("button", "Publish"));
+    await expect.poll(async () => (await postsOf()).length, { timeout: 30_000 }).toBe(1);
+    const [created] = await postsOf();
+    const actions = `/api/v1/blog/manage/posts/${String(created?.id)}/actions`;
+    await site.hold("POST", actions);
+    await site.release("POST", "/api/v1/blog/manage/posts");
+    await expect.poll(async () => (await postsOf())[0]?.status, { timeout: 30_000 }).toBe("published");
+    await site.click(named("link", "All posts"));
+    await at("/blog/manage");
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await site.fill(named("textbox", "Title"), "Post S unsaved");
+    await site.release("POST", actions);
+    await shown({ text: "Published.", exact: true }).toMatchObject({ count: 0 });
+    await at("/blog/manage/new");
+    await shown(heading("New post")).toMatchObject({ visible: true });
+    await shown(named("textbox", "Title")).toMatchObject({ value: "Post S unsaved" });
+    expect(await postsOf()).toMatchObject([{ slug: "post-r", title: "Post R", status: "published" }]);
+  });
+
+  // spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
   it("a normal first save of a new post still moves to its editor", async () => {
     await signIn(users.root.login, "/blog/manage");
     await site.click(named("link", "New post"));
