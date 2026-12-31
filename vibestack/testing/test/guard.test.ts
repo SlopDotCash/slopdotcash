@@ -1,3 +1,4 @@
+import os from "node:os";
 import { describe, expect, it } from "vitest";
 import { decide, shellWrites } from "../../guard.ts";
 
@@ -40,6 +41,9 @@ describe("shellWrites", () => {
     expect(shellWrites("cd gen && cd $X && cd ~- && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites('cd gen && cd "~-" && echo x > f', "/repo")).toEqual(["/repo/gen/~-/f"]);
     expect(shellWrites("cd gen && cd '~+/sub' && echo x > f", "/repo")).toEqual(["/repo/gen/~+/sub/f"]);
+    expect(shellWrites('cd gen && cd ~-/"sub" && echo x > f', "/repo")).toEqual(["/repo/sub/f"]);
+    expect(shellWrites('cd gen && cd ~+/"sub" && echo x > f', "/repo")).toEqual(["/repo/gen/sub/f"]);
+    expect(shellWrites('cd ~/"sub" && echo x > f', "/repo")).toEqual([`${os.homedir()}/sub/f`]);
   });
 });
 
