@@ -1,5 +1,6 @@
 // spec/frontend/feePages.md, "The setup page says which payouts have not started"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/slopbot/cardPages.md, "Setup offers Sloperator once the gate is on, and says what a close costs"; spec/slopbot/cardPages.md, "Setup asks for Slopbot only where it is missing"; spec/slopbot/cardPages.md, "Setup opens on what the maintainer came for, and ends with what they can fund"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
+import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Address, Alert, Button, ExternalLink, Field, Input, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { ShieldCheck } from "lucide-react";
@@ -278,7 +279,7 @@ function Share(shared: Shared) {
   );
 }
 
-const microPerSlop = 1_000_000;
+const slopMicroDecimals = 6;
 const paymentNetworks = { "base-mainnet": "USDC on Base", "robinhood-mainnet": "USDG on Robinhood Chain" } as const;
 
 function Payments({ payments }: { readonly payments: NonNullable<CardRepositoryView["deposits"]>["payments"] }) {
@@ -289,7 +290,7 @@ function Payments({ payments }: { readonly payments: NonNullable<CardRepositoryV
         {payments.map((payment) => (
           <ListItem
             key={payment.transaction}
-            title={payment.slopMicro === null ? `${dollars(payment.amountMinor)} in ${paymentNetworks[payment.network]}` : `${(payment.slopMicro / microPerSlop).toLocaleString("en-US")} SLOP on Robinhood Chain`}
+            title={payment.slopMicro === null ? `${dollars(payment.amountMinor)} in ${paymentNetworks[payment.network]}` : `${formatBaseUnits({ value: BigInt(payment.slopMicro), decimals: slopMicroDecimals })} SLOP on Robinhood Chain`}
             detail={`Sent ${utc(payment.sentAt)}`}
             actions={
               <ExternalLink className={linkClass} href={transactionUrl(payment.network, payment.transaction) ?? ""} label={`Transaction for ${dollars(payment.amountMinor)} sent ${utc(payment.sentAt)}`}>

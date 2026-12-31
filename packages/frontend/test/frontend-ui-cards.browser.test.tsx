@@ -815,13 +815,13 @@ describe("Run the card gate on a repository", () => {
     await says("Payouts have not started yet.");
     expect(await site.read({ text: "Paid to your project", within: section })).toMatchObject({ visible: false });
 
-    const payments = [{ network: "robinhood-mainnet", amountMinor: 375, slopMicro: null, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ab".repeat(32)}` }, { network: "base-mainnet", amountMinor: 1125, slopMicro: null, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }, { network: "robinhood-mainnet", amountMinor: 188, slopMicro: 150_000_000, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ef".repeat(32)}` }];
+    const payments = [{ network: "robinhood-mainnet", amountMinor: 375, slopMicro: null, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ab".repeat(32)}` }, { network: "base-mainnet", amountMinor: 1125, slopMicro: null, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }, { network: "robinhood-mainnet", amountMinor: 188, slopMicro: 150_123_456, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ef".repeat(32)}` }];
     await site.serve(readPath, 200, view({ ...none, wallet, totalMinor: 1500, payoutsStarted: true, payments }));
     await site.open(setupPath);
     await says("A part is paid in the month after its deposit was kept.");
     await says("$3.75 in USDG on Robinhood Chain");
     await says("$11.25 in USDC on Base");
-    await says("150 SLOP on Robinhood Chain");
+    await says("150.123456 SLOP on Robinhood Chain");
     await says("Sent Feb 1, 2027, 12:15 AM UTC");
     expect(await site.read({ text: "Payouts have not started yet.", within: section })).toMatchObject({ visible: false });
     await shown(named("link", "Transaction for $11.25 sent Feb 1, 2027, 12:15 AM UTC", { within: section })).toMatchObject({ href: `https://basescan.org/tx/0x${"cd".repeat(32)}` });
