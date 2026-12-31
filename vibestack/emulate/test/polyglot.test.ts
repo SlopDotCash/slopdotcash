@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust inriver-plytix-censhare crates", () => {
+    const root = makeTempDir("vs-emu-rust-inriver-plytix-censhare-");
+    writeFiles(root, {
+      "src/main.rs": ["use inriver::Client;", "use plytix::Client;", "use censhare::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["censhare", "inriver", "plytix"]);
+  });
+});
