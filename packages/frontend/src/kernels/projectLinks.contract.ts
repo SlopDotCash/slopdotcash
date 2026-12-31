@@ -80,6 +80,13 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   [".example.org", false],
   ["example..org", false],
   ["https://.example.org/docs", false],
+  ["https://foo_bar.example.org", false],
+  ["foo_bar.example.org", false],
+  ["https://-foo.example.org", false],
+  ["https://foo-.example.org", false],
+  [`https://${"a".repeat(64)}.example.org`, false],
+  ["https://foo-bar.example.org", true],
+  ["https://xn--nxasmq6b.example.org", true],
   [`https://example.org/${"a".repeat(500)}`, false],
   ["not a site", false],
 ], (input) => normalizeWebsiteInput(input).ok);
