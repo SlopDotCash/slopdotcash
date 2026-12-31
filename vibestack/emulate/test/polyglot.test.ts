@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin clion-phpstorm-rider SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-clion-phpstorm-rider-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.clion.Client", "import com.phpstorm.Client", "import com.rider.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clion", "phpstorm", "rider"]);
+  });
+});
