@@ -172,6 +172,20 @@ describe("redact.ts secret leak and DAG fixes", () => {
     const inline = redactStringSecrets(`callback?PHPSESSID=${value}&JSESSIONID=${value}&page=2`);
     expect(inline).not.toContain(value);
     expect(inline).toContain("page=2");
+    expect(
+      redactHeaders({ "connect.sid": value, connect_sid: value, "asp.net_sessionid": value, "x-request-id": "req1" }),
+    ).toEqual({
+      "connect.sid": "[REDACTED]",
+      connect_sid: "[REDACTED]",
+      "asp.net_sessionid": "[REDACTED]",
+      "x-request-id": "req1",
+    });
+    const plainInline = redactStringSecrets(
+      `callback?connect.sid=${value}&connect_sid=${value}&asp.net_sessionid=${value}&page=2`,
+    );
+    expect(plainInline).not.toContain(value);
+    expect(plainInline).toContain("page=2");
+    expect(findSecrets(`callback?connect.sid=${value}`).length).toBeGreaterThan(0);
   });
 });
 
