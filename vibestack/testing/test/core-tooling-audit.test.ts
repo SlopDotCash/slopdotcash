@@ -569,6 +569,8 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
 
     expect(servedAt("Listening on http://localhost:5173/.")).toBe("http://localhost:5173/");
     expect(servedAt("Server at (http://127.0.0.1:4000/app).")).toBe("http://127.0.0.1:4000/app");
+    expect(servedAt("Local: http://0.0.0.0:5173/")).toBe("http://127.0.0.1:5173/");
+    expect(servedAt("Listening on http://[::]:4000/app")).toBe("http://[::1]:4000/app");
 
     const regexTokens = tokenize("export default /\\(/;", "a.ts") ?? [];
     expect(regexTokens.some((t) => t.text === "(")).toBe(false);
