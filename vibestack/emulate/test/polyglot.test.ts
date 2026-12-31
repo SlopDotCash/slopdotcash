@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees goldcast-airmeet-webinarjam SDK imports", () => {
+    const root = makeTempDir("vs-emu-goldcast-airmeet-webinarjam-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"goldcast\";", "import x1 from \"airmeet\";", "import x2 from \"webinarjam\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airmeet", "goldcast", "webinarjam"]);
+  });
+});
