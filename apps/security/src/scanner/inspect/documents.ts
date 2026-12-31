@@ -202,6 +202,30 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
+    if (type === "moov") {
+      let child = 0;
+      while (child + 8 <= body.length) {
+        const childShort = uint32(body, child);
+        const childHeader = childShort === 1 ? 16 : 8;
+        const childSize = childShort === 1 ? uint32(body, child + 8) * 0x100000000 + uint32(body, child + 12) : childShort;
+        if (childSize < childHeader || child + childSize > body.length) break;
+        if (String.fromCharCode(...body.subarray(child + 4, child + 8)) === "trak") {
+          const track = body.subarray(child + childHeader, child + childSize);
+          let inner = 0;
+          let media = false;
+          while (inner + 8 <= track.length) {
+            const innerShort = uint32(track, inner);
+            const innerHeader = innerShort === 1 ? 16 : 8;
+            const innerSize = innerShort === 1 ? uint32(track, inner + 8) * 0x100000000 + uint32(track, inner + 12) : innerShort;
+            if (innerSize < innerHeader || inner + innerSize > track.length) break;
+            if (String.fromCharCode(...track.subarray(inner + 4, inner + 8)) === "mdia") media = true;
+            inner += innerSize;
+          }
+          if (!media) return false;
+        }
+        child += childSize;
+      }
+    }
     seen.add(type);
     offset += size;
   }
