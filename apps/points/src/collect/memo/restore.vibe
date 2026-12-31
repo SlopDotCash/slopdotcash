@@ -10,7 +10,9 @@ export const implementationMemoFileName = "accepted-implementation-memo.json"
 export const maxMemoArchiveBytes = maxMemoBytes + 1024 * 1024
 export const maxMemoAgeMs = 7 * 24 * 60 * 60 * 1000
 export const memoDownloadTimeoutMs = 300_000
-const maxAttempts = 5
+// GitHub allows 50 re-runs of one workflow run, so a memo first saved on
+// attempt 51 is still the newest trusted memo and must be discoverable.
+const maxAttempts = 51
 const memoArtifact = /^collection-memo-([1-9][0-9]{0,5})$/u
 const implementationMemoArtifact = /^accepted-implementation-memo-([1-9][0-9]{0,5})$/u
 const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u

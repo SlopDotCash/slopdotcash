@@ -244,7 +244,7 @@ function servedRuns(fake: GitHubFake, headSha: string, artifacts: ReadonlyArray<
     created_at: new Date(actionsStart - (artifact.ageMs ?? 3_600_000)).toISOString(),
     workflow_run: { id: artifact.runId ?? trustedRun, head_sha: headSha },
   })
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
+  for (let attempt = 1; attempt <= 51; attempt += 1) {
     const matched = artifacts.filter((artifact) => artifact.name === `collection-memo-${attempt}`).map(entryOf)
     fake.alterNext(new RegExp(`^GET /repos/ada/widgets/actions/artifacts\\?name=collection-memo-${attempt}&per_page=100$`, "u"), () => jsonAnswer({ total_count: matched.length, artifacts: matched }))
   }
@@ -295,12 +295,12 @@ describe(`Restore the newest trusted memo for a fresh main collection (spec/oper
     provide NodeServices.layer, webCrypto, clock.layer, live {
       const fs = try FileSystem.FileSystem
 
-      effect function restored(memoDigest: string) {
+      effect function restored(memoDigest: string, artifacts: ReadonlyArray<Served> = listing(memoDigest)) {
         return try scoped(effect {
           const runnerTemp = try fs.makeTempDirectoryScoped()
           const output = `${runnerTemp}/restored`
           const results = `${runnerTemp}/github-output`
-          servedRuns(fake, headSha, listing(memoDigest))
+          servedRuns(fake, headSha, artifacts)
           const before = fake.requests.length
           const environment = ConfigProvider.layer(ConfigProvider.fromUnknown({
             GITHUB_REPOSITORY: repository,
@@ -332,9 +332,17 @@ describe(`Restore the newest trusted memo for a fresh main collection (spec/oper
 
       const good = try restored(newest.digest)
       const mismatched = try restored(older.digest)
-      try same({ good, mismatched }, {
+      const sixthAttempt = try restored(newest.digest, [
+        { id: 9199, name: "collection-memo-1", ...older, runId: foreignRun },
+        { id: 9198, name: "collection-memo-1", ...older, runId: currentRun },
+        { id: 9102, name: "collection-memo-6", zip: newest.zip, digest: newest.digest },
+        { id: 9202, name: "accepted-implementation-memo-6", ...sidecar },
+        { id: 9302, name: `leaderboard-discussions-${runAttempt}`, ...discussions },
+      ])
+      try same({ good, mismatched, sixthAttempt }, {
         good: { flags: { memo: "true", discussions: "true" }, memo: memoText, sidecar: sidecarText, discussion: cachedText, downloads: ["9102", "9202", "9302"], scannedWorkflowRuns: false },
         mismatched: { flags: { memo: "false", discussions: "false" }, memo: null, sidecar: null, discussion: null, downloads: ["9102"], scannedWorkflowRuns: false },
+        sixthAttempt: { flags: { memo: "true", discussions: "true" }, memo: memoText, sidecar: sidecarText, discussion: cachedText, downloads: ["9102", "9202", "9302"], scannedWorkflowRuns: false },
       })
     }
   })
