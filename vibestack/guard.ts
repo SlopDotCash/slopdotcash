@@ -112,10 +112,10 @@ function endOfSubstitution(s: string, i: number): number {
  * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
-const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
-  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
-  sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
-  nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
+const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string; longs?: string[] }> = {
+  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string", "--argv0"]), letters: "uCSa", longs: ["--argv0", "--block-signal", "--chdir", "--debug", "--default-signal", "--help", "--ignore-environment", "--ignore-signal", "--list-signal-handling", "--null", "--split-string", "--unset", "--version"] },
+  sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type", "--chroot", "--close-from", "--command-timeout"]), letters: "ugphCUrtDacRT", longs: ["--askpass", "--background", "--bell", "--chdir", "--chroot", "--close-from", "--command-timeout", "--edit", "--group", "--help", "--host", "--login", "--non-interactive", "--other-user", "--preserve-env", "--preserve-groups", "--prompt", "--remove-timestamp", "--reset-timestamp", "--role", "--run-shell", "--set-home", "--shell", "--stdin", "--type", "--user", "--validate", "--version"] },
+  nice: { options: true, values: new Set(["--adjustment"]), letters: "n", longs: ["--adjustment", "--help", "--version"] },
   exec: { options: true, values: new Set(), letters: "a" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
@@ -126,8 +126,16 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
  * cluster of short ones whose first letter that takes a value is its last, since one before that takes the rest of the
  * cluster (`-uroot`).
  */
-const takesValue = (option: string, { values, letters }: { values: Set<string>; letters: string }) => {
-  if (option.startsWith("--")) return values.has(option);
+/** The long option a word names, as getopt_long reads it: itself, or the one known option it unambiguously abbreviates. */
+const longOption = (word: string, known: string[]): string | undefined => {
+  const name = word.split("=")[0]!;
+  if (known.includes(name)) return name;
+  const matches = known.filter((option) => option.startsWith(name));
+  return matches.length === 1 ? matches[0] : undefined;
+};
+
+const takesValue = (option: string, { values, letters, longs }: { values: Set<string>; letters: string; longs?: string[] }) => {
+  if (option.startsWith("--")) return !option.includes("=") && values.has(longOption(option, longs ?? [...values]) ?? "");
   const first = [...option.slice(1)].findIndex((letter) => letters.includes(letter));
   return first !== -1 && first === option.length - 2;
 };
@@ -153,7 +161,67 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; dir: string; writes: string[]; operandDir?: string }
+
+/** The directory an `env -C`/`--chdir` or `sudo -D`/`--chdir` option runs its command in, if it names one the guard can read. */
+function wrapperChdir(words: string[], dir: string): string | undefined {
+  let at = 0;
+  let found: string | undefined;
+  let unknown = false;
+  for (;;) {
+    while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
+    const verb = path.basename(words[at] ?? "");
+    if (verb !== "env" && verb !== "sudo") {
+      const outer = Object.hasOwn(WRAPPERS, verb) ? WRAPPERS[verb]! : undefined;
+      if (!outer) break;
+      for (at++; at < words.length; at++) {
+        const word = words[at]!;
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (!outer.options || !word.startsWith("-")) break;
+        if (word === "--") { at++; break; }
+        if (takesValue(word, outer)) at++;
+      }
+      continue;
+    }
+    const wrapper = WRAPPERS[verb]!;
+    const values = new Set([...wrapper.values].filter((option) => option !== "--chdir"));
+    const valueLetters = verb === "env" ? "uSa" : "ugphCUrtacRT";
+    const letter = verb === "env" ? "C" : "D";
+    // A repeated chdir on one wrapper replaces the last, resolved from where that wrapper started; only a nested
+    // wrapper resolves relative to the outer one's directory.
+    const base = unknown ? undefined : (found ?? dir);
+    let levelUnknown: boolean | undefined;
+    const resolve = (target: string | undefined) => {
+      if (target === undefined || /[$`]/.test(target)) { levelUnknown = true; return undefined; }
+      const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
+      if (!path.isAbsolute(expanded) && base === undefined) { levelUnknown = true; return undefined; }
+      levelUnknown = false;
+      return path.resolve(base ?? "/", expanded);
+    };
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (word === "--") { at++; break; }
+      if (!word.startsWith("-") || word === "-") break;
+      if (word.startsWith("--")) {
+        const option = longOption(word, wrapper.longs ?? []);
+        if (option === "--chdir") found = resolve(word.includes("=") ? word.slice(word.indexOf("=") + 1) : words[++at]);
+        else if (option && values.has(option) && !word.includes("=")) at++;
+        continue;
+      }
+      for (let index = 1; index < word.length; index++) {
+        const option = word[index]!;
+        if (option === letter) { found = resolve(index + 1 < word.length ? word.slice(index + 1) : words[++at]); break; }
+        if (valueLetters.includes(option)) {
+          if (index === word.length - 1) at++;
+          break;
+        }
+      }
+    }
+    if (levelUnknown !== undefined) unknown = levelUnknown;
+  }
+  return unknown ? undefined : found;
+}
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -171,8 +239,9 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const operandDir = wrapperChdir(words, dir);
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words.length || writes.length) out.push({ words, dir, writes, ...(operandDir ? { operandDir } : {}) });
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
@@ -275,16 +344,17 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes, operandDir }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes.filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...(edits ? rest.filter((word) => !word.startsWith("-")).map((target) => path.resolve(operandDir ?? dir, target)) : [])];
   });
 }
 
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
-    let base = dir, args = rest;
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, operandDir }) => {
+    let base = operandDir ?? dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
       if (args[0] !== "rm") return [];
