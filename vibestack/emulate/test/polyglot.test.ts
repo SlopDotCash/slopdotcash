@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names akeneo-pimcore-salsify hosts", () => {
+    const root = makeTempDir("vs-emu-akeneo-pimcore-salsify-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.akeneo.com\";", "export const u1 = \"https://api.pimcore.com\";", "export const u2 = \"https://api.salsify.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["akeneo", "pimcore", "salsify"]);
+  });
+});
