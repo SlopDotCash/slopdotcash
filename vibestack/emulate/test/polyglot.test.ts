@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees kickbox-clearout-debounce SDK imports", () => {
+    const root = makeTempDir("vs-emu-kickbox-clearout-debounce-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"kickbox\";", "import x1 from \"clearout\";", "import x2 from \"debounce\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clearout", "debounce", "kickbox"]);
+  });
+});
