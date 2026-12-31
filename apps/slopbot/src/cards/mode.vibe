@@ -9,7 +9,7 @@ export service CardGateMode {
 const modes: ReadonlyMap<string | undefined, CardMode> = new Map([["live", "CardLive"], ["paused", "CardPaused"], ["test", "CardTest"], ["record", "CardRecord"]])
 
 export function cardModeOf(value: string | undefined): CardMode {
-  return modes.get(value) ?? "CardOff"
+  return modes.get(value?.trim()) ?? "CardOff"
 }
 
 function repositoriesOf(text: string) {

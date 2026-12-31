@@ -32,7 +32,7 @@ const modes: ReadonlyMap<string | undefined, CardMode> = new Map([["live", "Card
 const paidModes: Readonly<Record<Money, PaidMode | undefined>> = { LiveMoney: "live", TestMoney: "test", NoMoney: undefined }
 
 export function cardModeOf(value: string | undefined): CardMode {
-  return modes.get(value) ?? "CardOff"
+  return modes.get(value?.trim()) ?? "CardOff"
 }
 
 export function keyKindOf(key: string): KeyKind {
