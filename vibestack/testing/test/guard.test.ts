@@ -51,3 +51,12 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellDeletes setarch wrapper", () => {
+  it("counts the command setarch runs after the architecture", () => {
+    expect(shellDeletes("setarch x86_64 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("setarch -R x86_64 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("setarch --uname-2.6 i386 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("setarch x86_64 echo ok", "/repo")).toEqual([]);
+  });
+});
