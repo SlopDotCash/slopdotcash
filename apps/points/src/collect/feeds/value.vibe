@@ -170,6 +170,7 @@ effect function journalOf(query: JournalQuery) {
     if (nextAfter === null) break
     if (page.records.length === 0 || nextAfter !== after) try refuse("Value journal cursor did not advance")
   }
+  if (rows.length !== total) try refuse("Value journal coverage is incomplete")
   return { ...named, rows, throughSequence: through ?? 0, totalRecords: total ?? 0, requests } satisfies RepositoryJournal
 }
 

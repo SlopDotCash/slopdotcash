@@ -12,7 +12,7 @@ import { keepPreviousWindow } from "../src/collect/feeds/authoritative.vibe"
 import { accountBanFeedUrl, participationBans } from "../src/collect/feeds/bans.vibe"
 import { acceptedReviewHistory, acceptedReviewHistoryPath, evaluatedContributions, evaluatedContributionsPath } from "../src/collect/feeds/history.vibe"
 import { penaltyState, projectPenaltyHistory, projectPenaltyState } from "../src/collect/feeds/penalties.vibe"
-import { valueHistoryPage, valueHistoryRecords, workUnitHistory, workUnitHistoryPage } from "../src/collect/feeds/value.vibe"
+import { valueHistoryPage, valueHistoryRecords, valueJournal, workUnitHistory, workUnitHistoryPage, workUnitJournal } from "../src/collect/feeds/value.vibe"
 import { scoreSnapshot } from "../src/score/snapshot.vibe"
 import { banFeed, historyRow, jointPage, penaltyPage, penaltyRow, scripted, valuePage } from "./support/u6/feeds.ts"
 import { gif, png } from "./support/u6/images.ts"
@@ -162,6 +162,8 @@ it.live('Value history pages agree with the first through sequence and total cou
   net.reply(jointUrl(5, 3, 9), { json: jointPage("R_widgets", 5, [second], null, 10, 2) })
   net.reply(jointUrl(6, 0), { json: jointPage("R_widgets", 6, [first, second], null, 9, 3) })
   net.reply(jointUrl(8, 0), { json: jointPage("R_widgets", 8, [{ ...first, record_json: "{}" }], null, 9, 1) })
+  net.reply("https://slopbot.slop.cash/v1/work-unit-assessments?repositoryNodeId=R_widgets&journal=1&after=0", { json: { schemaVersion: "slop-work-unit-journal:v1", repositoryNodeId: "R_widgets", records: [first], nextAfter: null, throughSequence: 9, totalRecords: 2 } })
+  net.reply("https://slopbot.slop.cash/v1/value-assessments?repositoryNodeId=R_widgets&journal=1&after=0", { json: { schemaVersion: "slop-value-journal:v1", repositoryNodeId: "R_widgets", records: [first], nextAfter: null, throughSequence: 9, totalRecords: 1 } })
   provide outboundVia(net.fetcher), webCrypto {
     const records = try valueHistoryRecords(source, 4, "R_widgets")
     const history = try workUnitHistory(source, 4, "R_widgets")
@@ -172,6 +174,8 @@ it.live('Value history pages agree with the first through sequence and total cou
       moved: try outcome(workUnitHistory(source, 5, "R_widgets")),
       short: try outcome(workUnitHistory(source, 6, "R_widgets")),
       forged: try outcome(workUnitHistory(source, 8, "R_widgets")),
+      shortJournal: try outcome(workUnitJournal(source, null, "R_widgets")),
+      wholeJournal: (try valueJournal(source, null, "R_widgets")).rows.map((row) => row.sequence),
       unexpected: net.unexpected,
     }, {
       records: [{ sequence: 1 }, { sequence: 6 }],
@@ -180,6 +184,8 @@ it.live('Value history pages agree with the first through sequence and total cou
       moved: "FeedRefused: Joint value history has an invalid snapshot boundary",
       short: "FeedRefused: Joint history coverage is incomplete",
       forged: "FeedRefused: Joint history has invalid bytes or sequence",
+      shortJournal: "FeedRefused: Value journal coverage is incomplete",
+      wholeJournal: [3],
       unexpected: [],
     })
   }
