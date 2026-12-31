@@ -68,16 +68,15 @@ export effect function appealText(session: AppealSession, appellantId: number) {
       throw new AppealFailed({ reason: unreadableStatement })
     return statementOf(body)
   }
-  let statement = "(no appeal text; the author reopened the item)"
   for (let page = 1; page <= statementPages; page++) {
-    const comments = try github.json(`/repositories/${job.repositoryId}/issues/${job.number}/comments?per_page=${pageSize}&page=${page}`, commentPage)
+    const comments = try github.json(`/repositories/${job.repositoryId}/issues/${job.number}/comments?per_page=${pageSize}&page=${page}&sort=created&direction=desc`, commentPage)
     for (const comment of comments) {
       const body = comment.body ?? ""
-      if (comment.user?.id === appellantId && commandLine.test(body)) statement = statementOf(body)
+      if (comment.user?.id === appellantId && commandLine.test(body)) return statementOf(body)
     }
     if (comments.length < pageSize) break
   }
-  return statement
+  return "(no appeal text; the author reopened the item)"
 }
 
 function identityOf(target: ReviewTarget, context: ReviewContext): ReviewIdentity {
