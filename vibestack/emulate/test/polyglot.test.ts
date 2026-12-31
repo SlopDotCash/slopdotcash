@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift clearbit-seamless-mailshake SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-clearbit-seamless-mailshake-");
+    writeFiles(root, {
+      "src/App.swift": ["import Clearbit", "import Seamless", "import Mailshake"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clearbit", "mailshake", "seamless"]);
+  });
+});
