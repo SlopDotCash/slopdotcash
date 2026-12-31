@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift millionverifier-bouncer-findthatlead SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-millionverifier-bouncer-findthatlead-");
+    writeFiles(root, {
+      "src/App.swift": ["import Millionverifier", "import Bouncer", "import Findthatlead"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bouncer", "findthatlead", "millionverifier"]);
+  });
+});
