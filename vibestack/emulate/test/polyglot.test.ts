@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin zoneandco-airwallex-mercury SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-zoneandco-airwallex-mercury-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.zoneandco.Client", "import com.airwallex.Client", "import com.mercury.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airwallex", "mercury", "zoneandco"]);
+  });
+});
