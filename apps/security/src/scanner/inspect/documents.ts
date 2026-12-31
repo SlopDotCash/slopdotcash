@@ -202,6 +202,20 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
+    if (type === "meta") {
+      let child = offset + header + 4;
+      let handlers = 0;
+      if (body.length < 4) return false;
+      while (child + 8 <= offset + size) {
+        const childType = String.fromCharCode(...bytes.subarray(child + 4, child + 8));
+        const shortSize = uint32(bytes, child);
+        const childSize = shortSize === 0 ? offset + size - child : shortSize === 1 ? uint32(bytes, child + 8) * 0x100000000 + uint32(bytes, child + 12) : shortSize;
+        if (childSize < (shortSize === 1 ? 16 : 8) || child + childSize > offset + size) return false;
+        if (childType === "hdlr") handlers += 1;
+        child += childSize;
+      }
+      if (child !== offset + size || handlers !== 1) return false;
+    }
     seen.add(type);
     offset += size;
   }
