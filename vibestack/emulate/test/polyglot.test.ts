@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust purechat-chatra-sendpulse crates", () => {
+    const root = makeTempDir("vs-emu-rust-purechat-chatra-sendpulse-");
+    writeFiles(root, {
+      "src/main.rs": ["use purechat::Client;", "use chatra::Client;", "use sendpulse::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chatra", "purechat", "sendpulse"]);
+  });
+});
