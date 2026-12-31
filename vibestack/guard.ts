@@ -116,6 +116,7 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
+  xargs: { options: true, values: new Set(["--arg-file", "--delimiter", "--eof", "--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"]), letters: "adEILnPs" },
   exec: { options: true, values: new Set(), letters: "a" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
@@ -137,6 +138,21 @@ export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    if (path.basename(words[at] ?? "") === "flock") {
+      // flock runs the command after its lock file (or descriptor): skip its options and that one operand.
+      let stage = 0;
+      for (at++; at < words.length; at++) {
+        const word = words[at]!;
+        if (stage === 1) { stage = 2; at++; break; }
+        if (word === "--") { stage = 1; continue; }
+        if (word.startsWith("-") && word !== "-") {
+          if (takesValue(word, { values: new Set(["--timeout", "--conflict-exit-code"]), letters: "wE" })) at++;
+          continue;
+        }
+        stage = 2; at++; break;
+      }
+      continue;
+    }
     const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,21 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("xargs and flock wrappers", () => {
+  it("counts deletes and writes run through xargs", () => {
+    expect(shellDeletes("xargs rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("xargs -0 -n 1 rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("xargs tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("xargs echo test/a.test.ts", "/repo")).toEqual([]);
+  });
+
+  it("counts deletes and writes run through flock's lock file", () => {
+    expect(shellDeletes("flock /tmp/lock rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("flock -x -w 5 /tmp/lock rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("flock -- /tmp/lock tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("flock 200", "/repo")).toEqual([]);
   });
 });
