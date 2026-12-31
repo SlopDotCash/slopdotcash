@@ -236,7 +236,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   }
   const morx = tables?.findLast((table) => table.tag === "morx");
   const maxp = tables?.findLast((table) => table.tag === "maxp");
-  if (end !== null && morx !== undefined && maxp === undefined) end = null;
+  if (end !== null && morx !== undefined && (maxp === undefined || maxp.length === 0)) end = null;
   return end !== null && bytes.length <= align4(end);
 }
 
