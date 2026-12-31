@@ -56,8 +56,9 @@ const Started = Layer.effect(Journey, effect {
   return { env: { SLOP_DB: try promise(() => database(mf, "SLOP_DB")) } }
 })
 
+const emptyVaults: Readonly<Record<string, string>> = { "zero-month": `0x${"1a".repeat(20)}`, "banned-month": `0x${"2b".repeat(20)}`, "payable-month": `0x${"3c".repeat(20)}` }
 function vaultOf(projectId: string) {
-  return solanaVaults[projectId] ?? (projectId === "zero-evm" ? `0x${"9a".repeat(20)}` : `0x${(vaultDigits[projectId] ?? "9").repeat(40)}`)
+  return solanaVaults[projectId] ?? emptyVaults[projectId] ?? (projectId === "zero-evm" ? `0x${"9a".repeat(20)}` : `0x${(vaultDigits[projectId] ?? "9").repeat(40)}`)
 }
 
 function railOf(projectId: string) {
@@ -94,14 +95,14 @@ effect function origin(projectId: string, actor: string) {
 const shares: ReadonlyArray<readonly [string, string]> = [["77", "100000000"], ["101", "500000000"], ["102", "400000000"]]
 const closeoutShares: ReadonlyArray<readonly [string, string]> = [["77", "30000000"], ["101", "70000000"], ["102", "50000000"]]
 
-effect function proposed(env: Env, projectId: string, closeout = false, storedAt = "2026-12-01T00:11:00.000Z") {
+effect function proposed(env: Env, projectId: string, closeout = false, storedAt = "2026-12-01T00:11:00.000Z", zero = false, actors?: ReadonlyArray<string>) {
   const manifest = manifestOf(projectId)
   const manifestSha256 = try sha256Hex(manifest)
   try seed(env, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Activated automatically', '2026-10-01T00:00:00.000Z')", projectId, manifest, manifestSha256)
   try seed(env, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z')", projectId, manifest, manifestSha256)
   if (closeout) try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at, early_close_at) VALUES (?, '2026-11', ?, ?, ?, '150000000', 3, '2026-11-19T00:30:00.000Z', '2026-11-19T00:00:00.000Z')", projectId, manifest, manifestSha256, "b".repeat(64))
   else try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (?, '2026-11', ?, ?, ?, '1000000000', 3, ?)", projectId, manifest, manifestSha256, "a".repeat(64), storedAt)
-  for (const [actor, gross] of closeout ? closeoutShares : shares) try seed(env, "INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES (?, '2026-11', ?, ?, ?, ?)", projectId, actor, `user${actor}`, gross, try origin(projectId, actor))
+  for (const [index, [shareActor, gross]] of (closeout ? closeoutShares : shares).entries()) { const actor = actors?.[index] ?? shareActor; try seed(env, "INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES (?, '2026-11', ?, ?, ?, ?)", projectId, actor, `user${actor}`, zero ? "0" : gross, try origin(projectId, actor)) }
   views.set(projectId, { projectId, revision: 1, manifestSha256, rowStatus: "Active", manifestStatus: "Active", listingTier: "Community", retirement: "NotRetired", stewardGithubId: steward, stewardAccount: userStewarded.has(projectId) ? "UserSteward" : "OrganizationSteward", listing: listers.has(projectId) ? { fromApplication: true, applicantGithubId: listers.get(projectId) } : { fromApplication: false }, repositories: [{ id: "9001", nodeId: "R_1", fullName: `slop/${projectId}`, integrationBranch: "main", aliases: [] }], closureConsent: false })
 }
 
@@ -525,6 +526,29 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     try same({ finalized: finalized.status, created: report.created.includes("delta/2026-11"), excluded, obligations, snapshotKept, states }, {
       finalized: 200, created: true, excluded: 1, obligations: 2, snapshotKept: 3,
       states: [["101", "awaiting-reservation"], ["102", "excluded"], ["77", "awaiting-reservation"]],
+    })
+  })
+
+  it.effect(`An all-zero or all-banned frozen month completes with no obligation and no vault snapshot, while a payable month still waits stale (spec/settlement/monthly.md, "Fresh finalized free funds must cover this month and every earlier unreserved obligation"; spec/settlement/monthlySettlement.md, "Obligations are created only when the vault's finalized free balance covers the month")`, () => effect {
+    const { env } = try Journey
+    clock.set(Date.parse("2026-12-02T12:00:00.000Z"))
+    try proposed(env, "zero-month", false, "2026-12-01T00:11:00.000Z", true)
+    try proposed(env, "banned-month", false, "2026-12-01T00:11:00.000Z", false, ["301", "302", "303"])
+    try proposed(env, "payable-month", false, "2026-12-01T00:11:00.000Z", false, ["201", "202", "203"])
+    for (const projectId of ["zero-month", "banned-month", "payable-month"]) {
+      const finalized = try ask(env, `/${projectId}/monthly/2026-11/finalize`, { as: steward, json: { expectedSequence: 0 } })
+      assert.equal(finalized.status, 200)
+    }
+    try banAccount(env, "banned-month", "301")
+    for (const githubId of ["302", "303"]) try seed(env, "INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_banned-month_moderator', ?, ?)", githubId, `user${githubId}`)
+    const report = try coordinate(env)
+    const mine = ["zero-month/2026-11", "banned-month/2026-11", "payable-month/2026-11"]
+    const completed = try count(env, "SELECT count(*) AS n FROM monthly_payment_runs WHERE project_id IN ('zero-month', 'banned-month') AND obligations_created_at IS NOT NULL")
+    const obligations = try count(env, "SELECT count(*) AS n FROM monthly_payment_obligations WHERE project_id IN ('zero-month', 'banned-month', 'payable-month')")
+    const exclusions = try count(env, "SELECT count(*) AS n FROM monthly_payment_exclusions WHERE project_id = 'banned-month'")
+    const snapshots = try count(env, "SELECT count(*) AS n FROM vault_snapshots WHERE project_id IN ('zero-month', 'banned-month', 'payable-month')")
+    try same({ created: report.created.filter((key) => mine.includes(key)), waiting: report.waiting.filter((entry) => mine.includes(entry.key)), failures: report.failures.filter((entry) => mine.includes(entry.key)), completed, obligations, exclusions, snapshots }, {
+      created: ["banned-month/2026-11"], waiting: [{ key: "payable-month/2026-11", reason: "stale-funding" }], failures: [], completed: 2, obligations: 0, exclusions: 3, snapshots: 0,
     })
   })
 

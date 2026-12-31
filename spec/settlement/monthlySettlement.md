@@ -110,6 +110,12 @@ total, or on which the escrow's held-back amount differs from
 less this month's own open pledge; with one pledge per period, as the
 escrow keeps, the two agree.
 
+When nothing is needed, because every share is zero or its account is
+banned and no earlier obligation is unreserved, the month completes with
+no obligation without a deployed vault or a fresh head, as
+[monthly](./monthly.md) states; any amount still payable keeps both
+requirements.
+
 Whatever the coordinator passes for earlier unreserved obligations, it and
 the other months' open pledges are never negative, so the vault's finalized free
 balance at a head at most 30 minutes old covers at least every obligation it
@@ -122,7 +128,8 @@ pure def otherOpenPledges(s: MonthlySettlement): M::Amount = E::otherOpenPledged
 pure def observation(s: MonthlySettlement, earlierUnreserved: M::Amount): MO::VaultObservation =
   { observedAt: s.headTime, free: s.escrow.free, earlierUnreserved: earlierUnreserved, otherOpenPledges: otherOpenPledges(s) }
 pure def canCreateObligations(s: MonthlySettlement, earlierUnreserved: M::Amount, bans: List[MO::BanExclusion]): bool =
-  s.escrow.deployed and s.escrow.purpose == E::OrdinaryPurpose
+  ((s.escrow.deployed and s.escrow.purpose == E::OrdinaryPurpose)
+    or MO::nothingNeeded(s.month, observation(s, earlierUnreserved), bans))
     and MO::canCreateObligations(s.month, observation(s, earlierUnreserved), bans)
 pure def createObligations(s: MonthlySettlement, earlierUnreserved: M::Amount, bans: List[MO::BanExclusion]): MonthlySettlement =
   { ...s, month: MO::createObligations(s.month, observation(s, earlierUnreserved), bans) }
@@ -132,7 +139,8 @@ pure def noteUnderfunded(s: MonthlySettlement, earlierUnreserved: M::Amount, ban
   { ...s, month: MO::noteUnderfunded(s.month, observation(s, earlierUnreserved), bans) }
 pure def headFresh(s: MonthlySettlement): bool = s.headTime <= s.month.now and s.month.now - s.headTime <= MO::freshnessSeconds
 pure def stepObligationsOnFreshCoveringHead(before: MonthlySettlement, via: str, after: MonthlySettlement): bool =
-  via == "createObligations" implies headFresh(before) and M::compareAmounts(before.escrow.free, MO::obligationTotal(after.month)) >= 0
+  via == "createObligations" implies (headFresh(before) or not(M::positiveAmount(MO::obligationTotal(after.month))))
+    and M::compareAmounts(before.escrow.free, MO::obligationTotal(after.month)) >= 0
 pure def stepUnderfundedOnFreshHead(before: MonthlySettlement, via: str, after: MonthlySettlement): bool =
   via == "noteUnderfunded" implies headFresh(before) and after.month.underfundedNotice
 ```

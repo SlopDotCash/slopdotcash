@@ -629,9 +629,10 @@ pledge in the same vault is held back from the free balance, because the
 contract never lets one month take another month's pledge
 (`otherOpenPledges` of [month pledges](./monthPledges.md); zero for a vault
 without pledge support). When nothing is needed the vault is not read for
-funds. An empty or all-zero month
-completes with no obligation. An underfunded month creates nothing and
-records one Inbox exception however often the coordinator retries.
+funds. An empty, all-zero or all-banned month with no earlier unreserved
+obligation completes with no obligation, without a fresh vault reading;
+any amount still payable keeps the fresh-reading requirement. An
+underfunded month creates nothing and records one Inbox exception however often the coordinator retries.
 
 ```quint
 type VaultObservation = { observedAt: int, free: M::Amount, earlierUnreserved: M::Amount, otherOpenPledges: M::Amount }
@@ -648,8 +649,12 @@ pure def covered(m: Monthly, observation: VaultObservation, bans: List[BanExclus
   not(M::positiveAmount(needed)) or M::compareAmounts(observation.free, M::addAmounts(needed, observation.otherOpenPledges)) >= 0
 pure def validBans(bans: List[BanExclusion]): bool = bans.every(b => b.actor > 0 and b.ban > 0 and bans.select(o => o.actor == b.actor).length() == 1)
 pure def keyFor(m: Monthly, actor: int): SourceKey = { project: m.project, period: m.period, actor: actor }
+pure def nothingNeeded(m: Monthly, observation: VaultObservation, bans: List[BanExclusion]): bool =
+  M::validAmount(observation.earlierUnreserved)
+    and not(M::positiveAmount(M::addAmounts(payableTotal(payable(m, bans)), observation.earlierUnreserved)))
 pure def canCreateObligations(m: Monthly, observation: VaultObservation, bans: List[BanExclusion]): bool =
-  m.phase == Frozen and fresh(m, observation) and validBans(bans) and covered(m, observation, bans)
+  m.phase == Frozen and validBans(bans) and covered(m, observation, bans)
+    and (fresh(m, observation) or nothingNeeded(m, observation, bans))
 pure def createObligations(m: Monthly, observation: VaultObservation, bans: List[BanExclusion]): Monthly =
   val created = payable(m, bans).listMap(s => { actor: s.actor, amount: s.amount, source: keyFor(m, s.actor), progress: Created })
   { ...m, phase: if (created.length() == 0) Completed else Funded, obligations: created,
