@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift workato-celigo-boomi SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-workato-celigo-boomi-");
+    writeFiles(root, {
+      "src/App.swift": ["import Workato", "import Celigo", "import Boomi"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boomi", "celigo", "workato"]);
+  });
+});
