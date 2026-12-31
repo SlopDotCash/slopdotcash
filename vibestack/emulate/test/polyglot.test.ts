@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin omnipresent-lano-sherpalabs SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-omnipresent-lano-sherpalabs-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.omnipresent.Client", "import com.lano.Client", "import com.sherpalabs.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lano", "omnipresent", "sherpalabs"]);
+  });
+});
