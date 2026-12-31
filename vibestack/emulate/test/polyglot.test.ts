@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift ordoro-veeqo-linnworks SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-ordoro-veeqo-linnworks-");
+    writeFiles(root, {
+      "src/App.swift": ["import Ordoro", "import Veeqo", "import Linnworks"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["linnworks", "ordoro", "veeqo"]);
+  });
+});
