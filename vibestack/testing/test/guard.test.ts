@@ -27,6 +27,13 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
   });
+
+  it("resolves writes after builtin cd in the directory it names", () => {
+    expect(shellWrites("builtin cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("builtin cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("builtin -- cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("builtin command cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
 });
 
 describe("decide remote commands", () => {
