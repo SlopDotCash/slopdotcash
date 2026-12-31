@@ -134,22 +134,42 @@ function stripHtmlComments(line: string, state: ScanState, lines: readonly strin
 
 function visibleLines(markdown: string): string[] {
   let fence: string | undefined;
+  let rawText: string | undefined;
   let state: ScanState = { inComment: false, codeRun: 0 };
   const rawLines = markdown.split(/\r?\n/u);
   const ends = paragraphEnds(rawLines);
   return rawLines.map((rawLine, index) => {
-    const line = rawLine.trimEnd();
+    let line = rawLine.trimEnd();
     if (fence !== undefined) {
       const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
       const closing = delimiter?.[1];
       if (closing?.startsWith(fence) && delimiter?.[2]?.trim() === "") fence = undefined;
       return "";
     }
+    if (rawText !== undefined) {
+      const closing = new RegExp(`</${rawText}\\s*>`, "iu").exec(line);
+      if (closing === null) return "";
+      rawText = undefined;
+      line = line.slice(closing.index + closing[0].length);
+      if (line.trim() === "") return "";
+    }
     if (!state.inComment && state.codeRun === 0) {
       const opener = fenceOpener(line);
       if (opener !== undefined) {
         fence = opener;
         return "";
+      }
+      const rawOpener = /^ {0,3}<(script|style)(?:\s[^>]*)?>/iu.exec(line);
+      if (rawOpener?.[1] !== undefined) {
+        const tag = rawOpener[1].toLowerCase();
+        const rest = line.slice(rawOpener[0].length);
+        const closing = new RegExp(`</${tag}\\s*>`, "iu").exec(rest);
+        if (closing === null) {
+          rawText = tag;
+          return "";
+        }
+        line = rest.slice(closing.index + closing[0].length);
+        if (line.trim() === "") return "";
       }
     }
     const stripped = stripHtmlComments(line, state, rawLines, index, ends[index] ?? rawLines.length);

@@ -171,6 +171,17 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
     ]);
   });
 
+  it("does not count Evidence or the participation footer inside script or style blocks", () => {
+    for (const tag of ["script", "style"]) {
+      const hidden = [`<${tag}>`, completeEvidence, `</${tag}>`].join("\n");
+      expect(hasSlopParticipationFooter(hidden)).toBe(false);
+      expect(missingSubmissionEvidence(hidden, [guide])).not.toBeNull();
+    }
+    const after = ["<script>", "const ignored = true;", "</script>", "", completeEvidence].join("\n");
+    expect(hasSlopParticipationFooter(after)).toBe(true);
+    expect(missingSubmissionEvidence(after, [guide])).toBeNull();
+  });
+
   it("activates deterministic evidence and integration branch checks on the root CONTRIBUTING.md within 64 KiB", () => {
     const rootContributing = fs.readFileSync(path.resolve(import.meta.dirname, "../../../CONTRIBUTING.md"), "utf8");
     const bytes = new TextEncoder().encode(rootContributing).length;
