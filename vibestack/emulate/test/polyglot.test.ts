@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust persado-sudowrite-wordtune crates", () => {
+    const root = makeTempDir("vs-emu-rust-persado-sudowrite-wordtune-");
+    writeFiles(root, {
+      "src/main.rs": ["use persado::Client;", "use sudowrite::Client;", "use wordtune::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["persado", "sudowrite", "wordtune"]);
+  });
+});
