@@ -266,6 +266,9 @@ layer(LiveStarted, { timeout: 300_000 })("live SLOP distribution funding through
       const stagedAfterFiling = try Effect.exit(admitDistribution({ SLOP_DISTRIBUTION_MODE: "off" }, "Staging"))
       assert.isTrue(Exit.isFailure(stagedAfterFiling) && Cause.squash(stagedAfterFiling.cause) instanceof ConfigInvalid)
       assert.deepStrictEqual(try rows(ConfigCount, sql`SELECT count(*) AS n FROM slop_distribution_config`), [{ n: 0 }])
+      const recordedOff = (try admitDistribution({ SLOP_DISTRIBUTION_MODE: "off", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcherEvidence }, "Production")).distribution
+      assert.strictEqual(recordedOff.mode, "Off")
+      assert.isTrue(recordedOff.funding.activated)
       const distribution = (try admitDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcherEvidence }, "Production")).distribution
       const signing = distributionSigning(distribution)
       try observeDistributionHead(live.chain.url)

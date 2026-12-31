@@ -139,17 +139,25 @@ export effect function admitDistribution(vars: FeeVars, environment: Environment
   const activation = (vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE ?? "").trim()
   if (state.activated && activation === "") throw kept(activationVar, "activation evidence")
   if (activation !== "" && !state.activated) {
-    if (state.mode === "Off" && candidate.mode !== "Off") {
+    if (state.mode === "Off") {
       state = try step(state, { type: "setMode", mode: "DryRun" })
       changes.push({ event: "set_mode", value: "dry_run" })
     }
     state = try step(state, { type: "recordActivation" })
     changes.push({ event: "record_activation", value: activation })
+    if (candidate.mode === "Off") {
+      state = try step(state, { type: "setMode", mode: "Off" })
+      changes.push({ event: "set_mode", value: "off" })
+    }
   }
   if (state.environment === "Staging" && environment !== "Staging") throw new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "this database was published for staging" })
   if (environment === "Staging" && state.environment !== "Staging") {
     state = try step(state, { type: "selectStaging" })
     changes.push({ event: "select_staging", value: "" })
+  }
+  if (candidate.mode === "Live" && state.mode === "Off") {
+    state = try step(state, { type: "setMode", mode: "DryRun" })
+    changes.push({ event: "set_mode", value: "dry_run" })
   }
   if (candidate.mode !== state.mode) {
     state = try step(state, { type: "setMode", mode: candidate.mode })
