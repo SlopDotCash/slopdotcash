@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names rustrover-fleet-cursor hosts", () => {
+    const root = makeTempDir("vs-emu-rustrover-fleet-cursor-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.rustrover.com\";", "export const u1 = \"https://api.fleet.com\";", "export const u2 = \"https://api.cursor.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cursor", "fleet", "rustrover"]);
+  });
+});
