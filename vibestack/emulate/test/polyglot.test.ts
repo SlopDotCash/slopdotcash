@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust talend-informatica-hevodata crates", () => {
+    const root = makeTempDir("vs-emu-rust-talend-informatica-hevodata-");
+    writeFiles(root, {
+      "src/main.rs": ["use talend::Client;", "use informatica::Client;", "use hevodata::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hevodata", "informatica", "talend"]);
+  });
+});
