@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin surveyplanet-zohoforms-gravityforms SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-surveyplanet-zohoforms-gravityforms-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.surveyplanet.Client", "import com.zohoforms.Client", "import com.gravityforms.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gravityforms", "surveyplanet", "zohoforms"]);
+  });
+});
