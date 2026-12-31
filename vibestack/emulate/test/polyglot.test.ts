@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names firm360-mangopractice-vouch hosts", () => {
+    const root = makeTempDir("vs-emu-firm360-mangopractice-vouch-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.firm360.com\";", "export const u1 = \"https://api.mangopractice.com\";", "export const u2 = \"https://api.vouch.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firm360", "mangopractice", "vouch"]);
+  });
+});
