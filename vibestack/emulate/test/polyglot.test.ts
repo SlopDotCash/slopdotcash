@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin benepass-forma-espresa SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-benepass-forma-espresa-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.benepass.Client", "import com.forma.Client", "import com.espresa.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["benepass", "espresa", "forma"]);
+  });
+});
