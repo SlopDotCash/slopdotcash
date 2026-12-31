@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names surveyplanet-zohoforms-gravityforms hosts", () => {
+    const root = makeTempDir("vs-emu-surveyplanet-zohoforms-gravityforms-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.surveyplanet.com\";", "export const u1 = \"https://api.zohoforms.com\";", "export const u2 = \"https://api.gravityforms.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gravityforms", "surveyplanet", "zohoforms"]);
+  });
+});
