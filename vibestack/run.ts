@@ -1178,9 +1178,8 @@ export function parseCommandString(command: string): ParsedCommand | undefined {
         current += ch;
       }
     } else if (ch === "\\" && i + 1 < command.length && /[\s'"]/.test(command[i + 1]!)) {
-      if (command[i + 1] !== "\n") current += command[i + 1];
+      if (command[i + 1] !== "\n") { current += command[i + 1]; inToken = true; }
       i += 1;
-      inToken = true;
     } else if (ch === "'" || ch === '"') {
       if (!sawEq) quotedBeforeEq = true;
       quote = ch;
