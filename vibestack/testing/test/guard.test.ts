@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,20 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("input redirections", () => {
+  it("does not count an input file or herestring as an operand", () => {
+    expect(shellWrites("tee gen/f < src/input.ts", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tee gen/f <<<hello", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("rm src/x.test.ts < /dev/null", "/repo")).toEqual(["/repo/src/x.test.ts"]);
+    expect(shellDeletes("rm src/x.test.ts 0<&-", "/repo")).toEqual(["/repo/src/x.test.ts"]);
+    expect(shellWrites("cat < src/input.ts > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cat <>gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tee gen/f < <(echo x)", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("rm src/x.test.ts < <(echo x)", "/repo")).toEqual(["/repo/src/x.test.ts"]);
+    expect(shellWrites("cat < <(echo x) > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tee gen/f < <(echo $(echo x) \")\")", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });

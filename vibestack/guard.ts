@@ -161,11 +161,11 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, input = false, heredocs: string[] = [];
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
-      if (redirect) { writes.push(word); redirect = false; } else words.push(word);
+      if (redirect) { writes.push(word); redirect = false; } else if (input) input = false; else words.push(word);
     }
     word = ""; quoted = false;
   };
@@ -184,7 +184,7 @@ export function segments(command: string, cwd: string): Segment[] {
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
       if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
     }
-    words = []; writes = [];
+    words = []; writes = []; input = false;
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
@@ -203,10 +203,32 @@ export function segments(command: string, cwd: string): Segment[] {
       i = close;
       continue;
     }
+    if (c === "<" && command[i + 1] === "(") {
+      input = false;
+      i = endOfSubstitution(command, i + 1);
+      continue;
+    }
     if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
       endWord();
       const tag = /^<<-?\s*(['"]?)([\w.-]+)\1/.exec(command.slice(i));
       if (tag) { heredocs.push(tag[2]!); i += tag[0].length - 1; }
+      continue;
+    }
+    if (c === "<" && command[i + 1] !== "(") {
+      if (/^\d+$/.test(word)) word = "";
+      endWord();
+      if (command[i + 1] === ">") continue;
+      if (command[i + 1] === "<") i += 2;
+      else if (command[i + 1] === "&") {
+        let at = i + 2;
+        while (command[at] === " " || command[at] === "\t") at++;
+        let end = at;
+        if (command[end] === "-") end++;
+        else while (/\d/.test(command[end] ?? "")) end++;
+        if (end > at && /[\s;|&)]/.test(command[end] ?? " ")) { i = end - 1; continue; }
+        i++;
+      }
+      input = true;
       continue;
     }
     if (c === ">") {
@@ -241,7 +263,7 @@ export function segments(command: string, cwd: string): Segment[] {
     if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
     if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
-    if (c === "#" && word === "" && !quoted && !redirect) {
+    if (c === "#" && word === "" && !quoted && !redirect && !input) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
       continue;
     }
