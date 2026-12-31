@@ -59,6 +59,10 @@ describe("shellDeletes privilege wrappers", () => {
     expect(shellDeletes("setpriv --reuid=0 --clear-groups rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("setpriv --reuid 0 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("chpst -u root rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("chpst -L /tmp/lock rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("chpst -b argv0 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("chpst -C /tmp rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("chpst -n 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("gosu root echo ok", "/repo")).toEqual([]);
   });
 });
