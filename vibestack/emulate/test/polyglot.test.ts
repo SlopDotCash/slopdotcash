@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees appointy-gettimely-touchbistro SDK imports", () => {
+    const root = makeTempDir("vs-emu-appointy-gettimely-touchbistro-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"appointy\";", "import x1 from \"gettimely\";", "import x2 from \"touchbistro\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appointy", "gettimely", "touchbistro"]);
+  });
+});
