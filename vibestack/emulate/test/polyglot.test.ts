@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust sourcetree-tower-fork crates", () => {
+    const root = makeTempDir("vs-emu-rust-sourcetree-tower-fork-");
+    writeFiles(root, {
+      "src/main.rs": ["use sourcetree::Client;", "use tower::Client;", "use fork::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fork", "sourcetree", "tower"]);
+  });
+});
