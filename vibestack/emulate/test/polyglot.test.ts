@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees karbon-taxdome-liscio SDK imports", () => {
+    const root = makeTempDir("vs-emu-karbon-taxdome-liscio-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"karbon\";", "import x1 from \"taxdome\";", "import x2 from \"liscio\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["karbon", "liscio", "taxdome"]);
+  });
+});
