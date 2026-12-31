@@ -51,3 +51,12 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellDeletes firejail wrapper", () => {
+  it("counts the command firejail runs after it", () => {
+    expect(shellDeletes("firejail rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("firejail --noprofile rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("firejail --private --whitelist=/repo rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("firejail echo ok", "/repo")).toEqual([]);
+  });
+});
