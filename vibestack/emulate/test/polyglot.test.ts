@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift fergus-servicem8-clio SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-fergus-servicem8-clio-");
+    writeFiles(root, {
+      "src/App.swift": ["import Fergus", "import Servicem8", "import Clio"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clio", "fergus", "servicem8"]);
+  });
+});
