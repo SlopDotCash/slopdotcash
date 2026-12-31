@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin commvault-druva-filebase SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-commvault-druva-filebase-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.commvault.Client", "import com.druva.Client", "import com.filebase.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["commvault", "druva", "filebase"]);
+  });
+});
