@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift nutshell-attio-salesflare SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-nutshell-attio-salesflare-");
+    writeFiles(root, {
+      "src/App.swift": ["import Nutshell", "import Attio", "import Salesflare"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["attio", "nutshell", "salesflare"]);
+  });
+});
