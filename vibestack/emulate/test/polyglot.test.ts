@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names tradeecko-unleashed-inventoryplanner hosts", () => {
+    const root = makeTempDir("vs-emu-tradeecko-unleashed-inventoryplanner-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.tradeecko.com\";", "export const u1 = \"https://api.unleashed.com\";", "export const u2 = \"https://api.inventoryplanner.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["inventoryplanner", "tradeecko", "unleashed"]);
+  });
+});
