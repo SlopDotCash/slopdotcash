@@ -268,7 +268,7 @@ function wellFormedIco(bytes: Uint8Array): boolean {
     if (offset !== end || offset + size > bytes.length || !(png || wellFormedBitmap(body))) return false;
     const depth = png ? at(body, 24) * ([1, 0, 3, 1, 2, 0, 4][at(body, 25)] ?? 0) : at(body, 14) | (at(body, 15) << 8);
     // Pillow's PNG-backed ICO writer reports the conventional 32 in the directory even for RGB PNGs (IHDR depth 24).
-    if (bitCount !== 0 && bitCount !== depth && !(png && bitCount === 32)) return false;
+    if (bitCount !== 0 && bitCount !== depth && !(png && bitCount === 32 && depth === 24)) return false;
     end = offset + size;
   }
   return end === bytes.length;
