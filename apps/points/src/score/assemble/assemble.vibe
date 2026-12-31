@@ -322,8 +322,15 @@ effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyA
   for (const [index, event] of events.entries()) {
     if (!retained.events.has(event.id)) continue
     const candidates = retained.attributions.filter((attribution) => attribution.sourceId === event.source.id)
-    const candidate = candidates[0]
-    if (candidates.length !== 1 || candidate === undefined) continue
+    const machine = candidates.filter((attribution) => attribution.format === "machine-marker" && attribution.actor?.id === event.actor.id)
+    const candidate = candidates.length === 1 ? candidates[0] : machine.length === 1 ? machine[0] : undefined
+    if (candidate === undefined) {
+      if (candidates.length > 1) {
+        rejectedSources.add(event.source.id)
+        invalidMarkers.push({ sourceId: event.source.id, sourceUrl: event.source.url, reason: "duplicate-retained-attribution" })
+      }
+      continue
+    }
     const replay = try replayed(event, candidate, sources.context, claims)
     if (replay.kind === "rejected") {
       rejectedSources.add(event.source.id)

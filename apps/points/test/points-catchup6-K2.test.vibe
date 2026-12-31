@@ -746,3 +746,22 @@ it.live('Publish pull request outcomes with footer model and client attributions
     })
   }
 })
+
+it.live('A retained review attribution beside its visible declaration still replays instead of being silently skipped (spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order")', () => effect {
+  const world = try Effect.try(() => seeded())
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    try scoped(effect {
+      const { collection } = try collected(world)
+      const actor = { id: "U_retained_reviewer", login: "retained-reviewer", avatarUrl: "", url: "https://github.com/retained-reviewer", kind: "User" }
+      const event = { id: "PR_retained0607:reviewer:U_retained_reviewer", actor, category: "substantive-review" as const, points: 1, occurredAt: new Date(Date.parse(collection.bounds.from) + day).toISOString(), repository, source: { id: "PRR_retained0607", kind: "review" as const, number: 999, title: "Retained review", url: `https://github.com/${repository}/pull/999#pullrequestreview-1` }, reason: "Retained review." }
+      const attribution = (format: "machine-marker" | "visible-declaration") => ({ id: `PRR_retained0607:${format}:0`, sourceId: "PRR_retained0607", sourceUrl: event.source.url, artifactId: "PR_retained0607", actor, provider: "openai", model: "gpt-5", identifier: "openai/gpt-5", client: null, skillRevision: null, run: null, format, status: "self-reported" })
+      const withAttributions = (attributions: ReadonlyArray<ReturnType<typeof attribution>>) => ({ ...collection, acceptedReviewHistory: { ...collection.acceptedReviewHistory, value: { events: [event], attributions } } })
+      const scope = { mode: "rolling" as const, repositories: rollingRepositories(collection) }
+      const markersOf = (snapshot: LeaderboardSnapshot) => snapshot.invalidAttributionMarkers.filter((marker) => marker.sourceId === "PRR_retained0607").map((marker) => marker.reason)
+      const pair = try assembleSnapshot(withAttributions([attribution("visible-declaration"), attribution("machine-marker")]), scope)
+      const ambiguous = try assembleSnapshot(withAttributions([attribution("visible-declaration"), { ...attribution("visible-declaration"), id: "PRR_retained0607:visible-declaration:1" }]), scope)
+      const single = try assembleSnapshot(withAttributions([attribution("visible-declaration")]), scope)
+      try same({ pair: markersOf(pair), ambiguous: markersOf(ambiguous), single: markersOf(single) }, { pair: ["receipt-verification-failed"], ambiguous: ["duplicate-retained-attribution"], single: ["not-machine-marker"] })
+    })
+  }
+})
