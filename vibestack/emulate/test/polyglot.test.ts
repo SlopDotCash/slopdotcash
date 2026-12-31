@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees tealium-heapio-sessioncam SDK imports", () => {
+    const root = makeTempDir("vs-emu-tealium-heapio-sessioncam-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"tealium\";", "import x1 from \"heapio\";", "import x2 from \"sessioncam\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["heapio", "sessioncam", "tealium"]);
+  });
+});
