@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift wpforms-ninjaforms-fluentforms SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-wpforms-ninjaforms-fluentforms-");
+    writeFiles(root, {
+      "src/App.swift": ["import Wpforms", "import Ninjaforms", "import Fluentforms"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fluentforms", "ninjaforms", "wpforms"]);
+  });
+});
