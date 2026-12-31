@@ -32,7 +32,7 @@ export function ReferralShare({ runtime }: { runtime: PageRuntime }) {
         Know a maintainer?
       </h2>
       <p>
-        Get $10 for each repo that adds Slopbot through your link.{" "}
+        Get $10 for each repo that adds Slopbot through your link, for the first 50 repos that qualify. Please keep it out of GitHub issues and pull requests.{" "}
         <a href="/referrals" className="font-medium text-primary underline-offset-4 hover:underline">
           Terms
         </a>

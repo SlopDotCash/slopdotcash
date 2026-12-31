@@ -282,11 +282,11 @@ describe("Every member has a link and something to say with it", () => {
 
     const post = new URL(shareLink().element().getAttribute("href") ?? "");
     expect([post.origin + post.pathname, post.searchParams.get("url")]).toEqual(["https://x.com/intent/post", slopbotLink]);
-    expect(post.searchParams.get("text")).toContain("I earn $10");
+    expect(post.searchParams.get("text")).toContain("I can earn $10");
     await userEvent.click(copyMessage());
     await expect.poll(() => copied.length).toBe(1);
     expect(copied[0]).toContain(slopbotLink);
-    expect(copied[0]).toContain("I earn $10");
+    expect(copied[0]).toContain("I can earn $10");
 
     await closeAll();
     await openSettings(backend);

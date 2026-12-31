@@ -19599,7 +19599,7 @@
     },
     {
       "path": "spec/frontend/referralSettings.md",
-      "sha256": "f07311212b30f7a3d15977f2d04ba8db10430936469880a623e1516e0861e341",
+      "sha256": "cb6d88f86c0c2352664ec18dfa3f119ff8eb93cf054440c76976f4b454b99ead",
       "module": "frontend__referralSettings",
       "stories": [
         {

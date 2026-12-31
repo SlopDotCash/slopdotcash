@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const referrals: TermsPage = {
   title: "Referral program",
-  stamp: "Terms set 11 November 2026. Terms updated 27 December 2026.",
+  stamp: "Terms set 11 November 2026. Terms updated 31 December 2026.",
   status: (
     <>
       <p>
@@ -48,9 +48,10 @@ export const referrals: TermsPage = {
       </p>
       <ol>
         <li>
-          Open <a href="/referral">slop.cash/referral</a>, sign in and choose a
-          name. Your link is{" "}
-          <code>slop.cash/referral/&lt;your name&gt;/slopbot</code>.
+          Open <a href="/referral">slop.cash/referral</a>, and sign in. Your link
+          is{" "}
+          <code>slop.cash/referral/&lt;your GitHub name&gt;/slopbot</code>. You
+          can choose another name there.
         </li>
         <li>
           Send it to a maintainer. They turn Slopbot on in the same browser tab
