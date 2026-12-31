@@ -36876,7 +36876,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "68a7fe095ebf7c5c3ab2f6d2636acbf55aae11ed9fb21287a16e7ef8e6f0c623",
+      "sha256": "49322ca5005305a348afcad59127b5bda8c08ae86a7e4dc29fd5fb1e2c7745e8",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -36897,11 +36897,11 @@
         },
         {
           "heading": "Story: Know when a month is due to be paid",
-          "line": 706
+          "line": 711
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 741
+          "line": 746
         }
       ],
       "rules": [
@@ -37113,6 +37113,7 @@
             "covered",
             "validBans",
             "keyFor",
+            "nothingNeeded",
             "canCreateObligations",
             "createObligations",
             "canNoteUnderfunded",
@@ -37121,7 +37122,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 663,
+          "line": 668,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -37141,7 +37142,7 @@
         },
         {
           "heading": "Story: Know when a month is due to be paid / A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has",
-          "line": 711,
+          "line": 716,
           "definitions": [
             "payDayOfMonth",
             "shortestMonthDays",
@@ -37151,7 +37152,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 743,
+          "line": 748,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -37162,21 +37163,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 783,
+          "line": 788,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 798,
+          "line": 803,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 808,
+          "line": 813,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -37185,7 +37186,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 827,
+          "line": 832,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -37196,7 +37197,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 842,
+          "line": 847,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -37211,7 +37212,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 879,
+          "line": 884,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -37340,11 +37341,11 @@
         },
         {
           "target": "./monthlyCommitment.md",
-          "line": 719
+          "line": 724
         },
         {
           "target": "./octoberImport.md",
-          "line": 745
+          "line": 750
         }
       ]
     },
@@ -37933,7 +37934,7 @@
     },
     {
       "path": "spec/settlement/monthlySettlement.md",
-      "sha256": "a7f10b1b43c742b94c8c1f5fae330a1a775d9b24dd24f7f3b01e85215c730d7d",
+      "sha256": "244f27e5c4db4497f3083489cfc823714a24fe760951554059249857a31570c7",
       "module": "settlement__monthlySettlement",
       "stories": [
         {
@@ -37942,7 +37943,7 @@
         },
         {
           "heading": "Story: The month and the vault always agree",
-          "line": 435
+          "line": 443
         }
       ],
       "rules": [
@@ -38002,7 +38003,7 @@
         },
         {
           "heading": "Story: Fund, reserve and pay one month through its own vault / The owner may prepare one funded obligation by hand, and only while no pool gross is pending",
-          "line": 140,
+          "line": 148,
           "definitions": [
             "obligationOf",
             "awardFact",
@@ -38012,7 +38013,7 @@
         },
         {
           "heading": "Story: Fund, reserve and pay one month through its own vault / The owner may also commit any source by hand on chain; the month observes it",
-          "line": 163,
+          "line": 171,
           "definitions": [
             "canCommitManualAward",
             "commitManualAward",
@@ -38034,7 +38035,7 @@
         },
         {
           "heading": "Story: Fund, reserve and pay one month through its own vault / Anyone admits the attester-signed root of exactly the month's unreserved obligations",
-          "line": 205,
+          "line": 213,
           "definitions": [
             "canAdmitRoot",
             "createdActors",
@@ -38045,7 +38046,7 @@
         },
         {
           "heading": "Story: Fund, reserve and pay one month through its own vault / On EVM each monthly call examines at most 16 proven leaves from a cursor that passes a leaf only once it is finalized",
-          "line": 236,
+          "line": 244,
           "definitions": [
             "leavesPerCall",
             "leafInCall",
@@ -38056,7 +38057,7 @@
         },
         {
           "heading": "Story: Fund, reserve and pay one month through its own vault / The executor's cursor passes a leaf only on a matching finalized award, or once the reserve is exhausted",
-          "line": 275,
+          "line": 283,
           "definitions": [
             "admittedMonth",
             "leafMatches",
@@ -38082,7 +38083,7 @@
         },
         {
           "heading": "Story: Fund, reserve and pay one month through its own vault / The vault keeps its other operations while the month is reserved",
-          "line": 376,
+          "line": 384,
           "definitions": [
             "canWithdraw",
             "withdraw",
@@ -38094,7 +38095,7 @@
         },
         {
           "heading": "Story: Fund, reserve and pay one month through its own vault / An approved service release is exactly the release the vault accepts",
-          "line": 400,
+          "line": 408,
           "definitions": [
             "releaseFor",
             "lawApprovedReleaseAccepted",
@@ -38104,7 +38105,7 @@
         },
         {
           "heading": "Story: The month and the vault always agree / An obligation is reserved, paid or conflicted only as the vault's finalized award shows",
-          "line": 437,
+          "line": 445,
           "definitions": [
             "obligationMatches",
             "alwaysObligationsMatchVault",
@@ -38144,7 +38145,7 @@
         },
         {
           "heading": "Story: The month and the vault always agree / Simulation samples",
-          "line": 581,
+          "line": 589,
           "definitions": [
             "assetValues",
             "mintValues",
@@ -38274,36 +38275,40 @@
           "line": 109
         },
         {
+          "target": "./monthly.md",
+          "line": 116
+        },
+        {
           "target": "./monthlyExecution.md",
-          "line": 299
+          "line": 307
         },
         {
           "target": "./paymentInvestigation.md",
-          "line": 380
+          "line": 388
         },
         {
           "target": "./bindingAuthority.md",
-          "line": 381
+          "line": 389
         },
         {
           "target": "./escrow.md",
-          "line": 385
+          "line": 393
         },
         {
           "target": "./reserveRelease.md",
-          "line": 402
+          "line": 410
         },
         {
           "target": "./signer.md",
-          "line": 404
+          "line": 412
         },
         {
           "target": "./monthly.md",
-          "line": 475
+          "line": 483
         },
         {
           "target": "./escrow.md",
-          "line": 476
+          "line": 484
         }
       ]
     },
