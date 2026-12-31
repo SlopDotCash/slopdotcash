@@ -334,4 +334,11 @@ describe(`Find what changed since the base (${rule})`, () => {
     const shaped = [item("PR_first", 1, ""), item("PR_fir", 2, "")]
     assert.deepStrictEqual([...relatedClosure(withJoint(collection(shaped), rows), new Set(["PR_first"]))], ["PR_first"])
   })
+
+  it("a delta follows every reference form GitHub autolinks, and no longer word", () => {
+    const { collection, item } = counted()
+    const items = [item("PR_first", 1, "Follows GH-2, https://www.github.com/ada/widgets/pull/3, https://redirect.github.com/ada/widgets/issues/4 and #05; not GH-6abc"), item("PR_second", 2, ""), item("I_third", 3, ""), item("I_fourth", 4, ""), item("PR_fifth", 5, ""), item("PR_sixth", 6, "")]
+    const none = { held: new Set<string>(), references: new Map<string, ReadonlySet<string>>() }
+    assert.deepStrictEqual([...relatedClosure(collection(items), new Set(["PR_first"]), none)].sort(), ["I_fourth", "I_third", "PR_fifth", "PR_first", "PR_second"])
+  })
 })

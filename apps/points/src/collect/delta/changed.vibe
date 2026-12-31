@@ -74,7 +74,7 @@ interface BaseItem {
 }
 
 const hub = "\u0000"
-const reference = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|#(\d+))(?!\w)/giu
+const reference = /(?:https?:\/\/(?:www\.|redirect\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|#(\d+)|(?<![\w-])GH-(\d+))(?!\w)/giu
 const token = /[A-Za-z0-9_-]{3,}/gu
 const itemId = /^(?:PR_|I_|MDEx|MDU6)[A-Za-z0-9_-]+$/u
 const itemIdToken = /(?<![A-Za-z0-9_-])(?:PR_|I_|MDEx|MDU6)[A-Za-z0-9_-]+/gu
@@ -124,9 +124,9 @@ function textOf(item: BaseItem) {
 function referencedKeys(text: string, own: string | undefined) {
   const keys: string[] = []
   for (const match of text.matchAll(reference)) {
-    if (match[1] !== undefined) keys.push(`${match[1]}/${match[2] ?? ""}#${match[3] ?? ""}`.toLowerCase())
-    else if (match[4] !== undefined) keys.push(`${match[4]}/${match[5] ?? ""}#${match[6] ?? ""}`.toLowerCase())
-    else if (own !== undefined) keys.push(`${own}#${match[7] ?? ""}`)
+    if (match[1] !== undefined) keys.push(`${match[1]}/${match[2] ?? ""}#${Number(match[3])}`.toLowerCase())
+    else if (match[4] !== undefined) keys.push(`${match[4]}/${match[5] ?? ""}#${Number(match[6])}`.toLowerCase())
+    else if (own !== undefined) keys.push(`${own}#${Number(match[7] ?? match[8])}`)
   }
   return keys
 }
