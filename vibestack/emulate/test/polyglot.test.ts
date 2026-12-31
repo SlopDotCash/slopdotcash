@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin purechat-chatra-sendpulse SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-purechat-chatra-sendpulse-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.purechat.Client", "import com.chatra.Client", "import com.sendpulse.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chatra", "purechat", "sendpulse"]);
+  });
+});
