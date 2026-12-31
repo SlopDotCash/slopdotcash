@@ -361,7 +361,7 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     closingState = pageState({ ...node.closingIssuesReferences, nodes: node.closingIssuesReferences.nodes })
   }
   pull.closingIssueIds = [...new Set(pull.closingIssueIds)]
-  if ((pull.files !== null && pull.files.length !== parsed.files?.totalCount) || pull.closingIssueIds.length !== parsed.closing.totalCount) {
+  if ((pull.files !== null && (pull.files.length !== parsed.files?.totalCount || new Set(pull.files.map((file) => file.path)).size !== pull.files.length)) || pull.closingIssueIds.length !== parsed.closing.totalCount) {
     throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; nested connection totals no longer match`, churn: true })
   }
   return pull

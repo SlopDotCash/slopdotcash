@@ -53,7 +53,7 @@ module availability {
   }
 
   /** @throws {never} */
-  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number }>>, moreFilesIds: Array<string>): Fetcher {
+  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number; readonly files?: ReadonlyArray<string> }>>, moreFilesIds: Array<string>): Fetcher {
     const rateLimit = { cost: 1, limit: 5000, remaining: 4000, resetAt: "2026-11-22T01:00:00.000Z" }
     const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
     const pageOf = (total: number, page: number) => {
@@ -116,7 +116,7 @@ module availability {
             assignees: { totalCount: 0, nodes: [] },
             comments: empty,
             reviews: empty,
-            files: pageOf(changedFiles, 1),
+            files: spec?.files === undefined ? pageOf(changedFiles, 1) : { totalCount: changedFiles, nodes: spec.files.map((path) => ({ path, additions: 1, deletions: 0 })), pageInfo: { hasNextPage: false, endCursor: null } },
             closingIssuesReferences: empty,
           }
         })
@@ -232,6 +232,15 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
   })
+
+  const repeatedSpecs = {
+    PR_repeated_file: { state: "MERGED" as const, number: 86, changedFiles: 2, files: ["src/a.ts", "src/a.ts"] },
+    PR_distinct_files: { state: "MERGED" as const, number: 87, changedFiles: 2, files: ["src/a.ts", "src/b.ts"] },
+  }
+  const repeatedLayer = githubLayer(world, pagedFilesFetcher(repeatedSpecs, []))
+  const repeated = try Effect.exit(Effect.provide(hydratePullRequests([refOf("PR_repeated_file")], "merged", target(world), world.repositoryNodeId), repeatedLayer))
+  const distinct = try Effect.provide(hydratePullRequests([refOf("PR_distinct_files")], "merged", target(world), world.repositoryNodeId), repeatedLayer)
+  try same({ repeated: Exit.isFailure(repeated), distinct: distinct[0]?.files?.map((file) => file.path) }, { repeated: true, distinct: ["src/a.ts", "src/b.ts"] })
 })
 
 it.live('Merge deduplication: one merged work unit per immutable GitHub id across split or related pull requests (spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
