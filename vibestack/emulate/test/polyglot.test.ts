@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names notesnook-amplenote-workflowy hosts", () => {
+    const root = makeTempDir("vs-emu-notesnook-amplenote-workflowy-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.notesnook.com\";", "export const u1 = \"https://api.amplenote.com\";", "export const u2 = \"https://api.workflowy.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amplenote", "notesnook", "workflowy"]);
+  });
+});
