@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names veeam-rubrik-cohesity hosts", () => {
+    const root = makeTempDir("vs-emu-veeam-rubrik-cohesity-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.veeam.com\";", "export const u1 = \"https://api.rubrik.com\";", "export const u2 = \"https://api.cohesity.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cohesity", "rubrik", "veeam"]);
+  });
+});
