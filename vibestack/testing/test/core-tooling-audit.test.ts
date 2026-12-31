@@ -169,6 +169,11 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(scrubbed.token_count).toBe(42);
     expect(findSecrets(payload).length).toBeGreaterThanOrEqual(10);
     expect(findSecrets(scrubbed)).toEqual([]);
+    for (const name of ["secretkey", "signingkey", "masterkey", "appsecret", "encryptionkey", "accesstoken", "clientsecret"]) {
+      const inline = `callback?${name}=opaque123456&page=2`;
+      expect(redactStringSecrets(inline)).toBe(`callback?${name}=[REDACTED]&page=2`);
+      expect(findSecrets(inline).length).toBeGreaterThan(0);
+    }
   });
 });
 
