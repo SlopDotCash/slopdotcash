@@ -164,6 +164,7 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
       const object = reader.object();
       if (object === null || !passive(object.names)) return false;
       if (object.names.includes("Root")) rooted = true;
+      if (object.names.includes("Type") && object.names.includes("Pages") && !object.names.includes("Catalog") && !object.names.includes("Kids")) return false;
       objects += 1;
       if (object.end === "endobj") continue;
       const data = streamData(reader, object);
