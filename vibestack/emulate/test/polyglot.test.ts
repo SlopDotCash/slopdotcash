@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fieldedge-simpro-tradify SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fieldedge-simpro-tradify-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fieldedge.Client", "import com.simpro.Client", "import com.tradify.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fieldedge", "simpro", "tradify"]);
+  });
+});
