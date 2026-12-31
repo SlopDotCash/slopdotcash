@@ -177,7 +177,7 @@ export effect function readPreviousImplementationSources(input: PreviousImplemen
     const saved = audited.get(candidate.id)
     if (saved !== undefined && (observation === undefined || observation.kind === "unresolved")) continue
     if (observation === undefined) {
-      if (input.unanswered?.has(candidate.id) !== true) remember("unavailable", candidate)
+      remember("unavailable", candidate)
       continue
     }
     if (saved !== undefined && observation.kind !== "unresolved" && memo !== undefined) {

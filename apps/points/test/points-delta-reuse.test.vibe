@@ -23,7 +23,7 @@ import { decisionSummary } from "../src/collect/delta/decisions.vibe"
 import { sameRecords } from "../src/collect/delta/sameRecord.vibe"
 import { type DeltaReuse, deltaReuse, valueReuse } from "../src/collect/delta/unchanged.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectRun } from "../src/collect/run/pipeline.vibe"
-import { Graphql, graphqlClient } from "../src/ingestion/graphql.vibe"
+import { Graphql, GraphqlUpstream, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { books } from "../src/score/book.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
@@ -190,11 +190,12 @@ function fixture(): Fixture {
   return { outcomes, nodes }
 }
 
-function graphOver(nodes: ReadonlyMap<string, unknown>, ids: Array<ReadonlyArray<string>>) {
+function graphOver(nodes: ReadonlyMap<string, unknown>, ids: Array<ReadonlyArray<string>>, unanswered?: string) {
   return Layer.succeed(Graphql, {
     effect execute(_document, variables) {
       const listed = Array.isArray(variables?.ids) ? variables.ids as ReadonlyArray<string> : []
       ids.push([...listed])
+      if (unanswered !== undefined && listed.includes(unanswered)) throw new GraphqlUpstream({ message: "GitHub gave no answer", status: 502 })
       return { nodes: listed.map((id) => nodes.get(id)) }
     },
     compareCommitPage: () => Effect.succeed({}), commitsFrom: () => Effect.succeed({}),
@@ -528,7 +529,7 @@ describe(`The check carries the first pass's answers for what it did not sample 
     const same = [4, 5].map((number) => single(number, day(number)))
     const other = [6, 7, 8].map((number) => single(number, day(number), sha(`${number}d`), 3))
     const earlierSame = single(10, "2026-10-10T00:00:00.000Z")
-    const earlierOther = [11, 12, 13].map((number) => single(number, `2026-10-${number}T00:00:00.000Z`, sha(`${number}d`), 3))
+    const earlierOther = [11, 12, 13, 14].map((number) => single(number, `2026-10-${number}T00:00:00.000Z`, sha(`${number}d`), 3))
     const singles = [...same, ...other, earlierSame, ...earlierOther]
     const honestNodes = new Map<string, unknown>([...lines.nodes, ...singles.map(({ node }) => [node.id, node] as const)])
       .set("PR_12", null).set("PR_13", { ...earlierOther[2]?.node, mergeCommit: null })
@@ -554,7 +555,7 @@ describe(`The check carries the first pass's answers for what it did not sample 
       const memo = emptyImplementationMemo()
       const answers = implementationAnswers()
       const sample = new Set(["PR_1", "PR_4"])
-      provide graphOver(wrongNodes, []) {
+      provide graphOver(wrongNodes, [], "PR_14") {
         const first = try facts(given, memo, [], undefined, false, readWith(true), { proofs: proofsWith([], true), journal, answers })
         const nodes = first.acceptanceNodes ?? new Map<string, unknown>()
         const live = try sampledEvidence(repositoriesOf(given.outcomes), nodes, answers, sample)
@@ -571,7 +572,7 @@ describe(`The check carries the first pass's answers for what it did not sample 
             assert.deepStrictEqual([...live].sort(), ["PR_1", "PR_10", "PR_4", "PR_5"])
             assert.deepStrictEqual([...answers.digests.values()].filter((answer) => answer === "unprovable" || answer === "unavailable").sort(), ["unavailable", "unprovable"])
             assert.deepStrictEqual([...answers.lines.values()].filter((answer) => typeof answer === "string").sort(), ["unavailable", "unprovable"])
-            assert.deepStrictEqual([...answers.earlier.values()].map(({ id, observation }) => [id, observation === "unavailable" ? observation : observation.kind]), [["PR_10", "candidate"], ["PR_11", "candidate"], ["PR_12", "unavailable"], ["PR_13", "unresolved"]])
+            assert.deepStrictEqual([...answers.earlier.values()].map(({ id, observation }) => [id, observation === "unavailable" ? observation : observation.kind]), [["PR_10", "candidate"], ["PR_11", "candidate"], ["PR_12", "unavailable"], ["PR_13", "unresolved"], ["PR_14", "unavailable"]])
             assert.deepStrictEqual([asked, askedDigests.sort(), askedLines], [["PR_1", "PR_10", "PR_4", "PR_5"], ["PR_10", "PR_4", "PR_5"], ["PR_1"]])
             assert.strictEqual(checked.history.acceptedImplementationDigests.get("PR_4"), digestOf(same[0]?.accepted ?? ""))
             assert.deepStrictEqual([...checked.history.previousImplementationDigests].filter((digest) => digest.includes(digestOf(sha("7a")))), [])
