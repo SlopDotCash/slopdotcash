@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names freshbooks-xero-quickbooks hosts", () => {
+    const root = makeTempDir("vs-emu-freshbooks-xero-quickbooks-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.freshbooks.com\";", "export const u1 = \"https://api.xero.com\";", "export const u2 = \"https://api.quickbooks.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["freshbooks", "quickbooks", "xero"]);
+  });
+});
