@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin synopsys-snyk-whitesource SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-synopsys-snyk-whitesource-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.synopsys.Client", "import com.snyk.Client", "import com.whitesource.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["snyk", "synopsys", "whitesource"]);
+  });
+});
