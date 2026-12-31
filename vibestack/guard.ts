@@ -299,6 +299,7 @@ function editFiles(verb: string, rest: string[]): string[] {
       for (let i = 0; i < cluster.length; i++) {
         const letter = cluster[i]!;
         if (!/[a-zA-Z]/.test(letter)) break;
+        if (letter === "i") break;
         if (scriptLetters.includes(letter)) { hasScript = true; if (i === cluster.length - 1) at++; break; }
         if (valueLetters.includes(letter)) { if (i === cluster.length - 1) at++; break; }
       }
