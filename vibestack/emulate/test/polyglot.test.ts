@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees firm360-mangopractice-vouch SDK imports", () => {
+    const root = makeTempDir("vs-emu-firm360-mangopractice-vouch-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"firm360\";", "import x1 from \"mangopractice\";", "import x2 from \"vouch\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firm360", "mangopractice", "vouch"]);
+  });
+});
