@@ -308,7 +308,7 @@ effect function budgetNetworks(text: string | undefined) {
 }
 
 effect function modeOf(name: string, text: string | undefined) {
-  const mode = modes.get(text ?? "")
+  const mode = modes.get((text ?? "").trim())
   if (mode === undefined) throw refused(`${name} must be off, dry_run or live`)
   return mode
 }

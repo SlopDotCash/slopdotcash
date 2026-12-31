@@ -26,6 +26,8 @@ layer(NodeServices.layer)("SLOP distribution release configuration", (it) => {
     assert.strictEqual(reviewed.find((entry) => entry.path === staging)?.file.vars?.SLOP_DISTRIBUTION_MODE, "off")
     assert.strictEqual(isolationIssue(reviewed), undefined)
     assert.strictEqual(isolationIssue(withVars(reviewed, staging, { SLOP_DISTRIBUTION_MODE: "dry_run" })), `${staging} enables a staging SLOP distribution`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, staging, { SLOP_DISTRIBUTION_MODE: " off " })), undefined)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: " off " })), undefined)
     assert.strictEqual(isolationIssue(withVars(reviewed, staging, { SLOP_DISTRIBUTION_MODE: undefined })), `${staging} enables a staging SLOP distribution`)
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: undefined })), `${production} must set SLOP_DISTRIBUTION_MODE to off, dry_run or live`)
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
