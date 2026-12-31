@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin tradogram-kissflow-pipefy SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-tradogram-kissflow-pipefy-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.tradogram.Client", "import com.kissflow.Client", "import com.pipefy.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kissflow", "pipefy", "tradogram"]);
+  });
+});
