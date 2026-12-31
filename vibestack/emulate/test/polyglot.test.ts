@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names profitwell-baremetrics-chartmogul hosts", () => {
+    const root = makeTempDir("vs-emu-profitwell-baremetrics-chartmogul-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.profitwell.com\";", "export const u1 = \"https://api.baremetrics.com\";", "export const u2 = \"https://api.chartmogul.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["baremetrics", "chartmogul", "profitwell"]);
+  });
+});
