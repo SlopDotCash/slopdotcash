@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mondayworkdocs-clickupdocs-wunderlist crates", () => {
+    const root = makeTempDir("vs-emu-rust-mondayworkdocs-clickupdocs-wunderlist-");
+    writeFiles(root, {
+      "src/main.rs": ["use mondayworkdocs::Client;", "use clickupdocs::Client;", "use wunderlist::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clickupdocs", "mondayworkdocs", "wunderlist"]);
+  });
+});
