@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names tradogram-kissflow-pipefy hosts", () => {
+    const root = makeTempDir("vs-emu-tradogram-kissflow-pipefy-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.tradogram.com\";", "export const u1 = \"https://api.kissflow.com\";", "export const u2 = \"https://api.pipefy.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kissflow", "pipefy", "tradogram"]);
+  });
+});
