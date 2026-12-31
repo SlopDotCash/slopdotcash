@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin adalysis-madgicx-triplewhale SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-adalysis-madgicx-triplewhale-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.adalysis.Client", "import com.madgicx.Client", "import com.triplewhale.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adalysis", "madgicx", "triplewhale"]);
+  });
+});
