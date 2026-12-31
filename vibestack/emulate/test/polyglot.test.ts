@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin ubersuggest-mangools-serpstat SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-ubersuggest-mangools-serpstat-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.ubersuggest.Client", "import com.mangools.Client", "import com.serpstat.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mangools", "serpstat", "ubersuggest"]);
+  });
+});
