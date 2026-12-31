@@ -35,8 +35,8 @@ effect function objectBytes(repository: string, args: ReadonlyArray<string>, inp
   return try gitBytes({ args: ["--git-dir", repository, ...args], input, limit: MAX_OUTPUT, seconds: 30 }, unavailable)
 }
 
-effect function objectText(repository: string, args: ReadonlyArray<string>, input?: string) {
-  return try gitText({ args: ["--git-dir", repository, ...args], input, limit: MAX_OUTPUT, seconds: 30 }, unavailable)
+effect function objectText(repository: string, args: ReadonlyArray<string>, input?: string, limit: number = MAX_OUTPUT) {
+  return try gitText({ args: ["--git-dir", repository, ...args], input, limit, seconds: 30 }, unavailable)
 }
 
 function rootsOf(inputs: ReadonlyArray<MergeInput>) {
@@ -85,6 +85,112 @@ function findPath(rootsByCommit: ReadonlyMap<string, string>, treeBytes: Readonl
     tree = entry.sha
   }
   return null
+}
+
+interface TreeStats {
+  readonly entries: number
+  readonly path: number
+}
+
+interface DiffPrefix {
+  readonly path: string
+  readonly before: TreeListing | undefined
+  readonly after: TreeListing | undefined
+  readonly bound: number
+}
+
+function listingOf(treeBytes: ReadonlyMap<string, Uint8Array>, listings: Map<string, ReadonlyArray<TreeListing>>, sha: string): ReadonlyArray<TreeListing> | string {
+  const cached = listings.get(sha)
+  if (cached !== undefined) return cached
+  const body = treeBytes.get(sha)
+  if (body === undefined) return "Incomplete Git snapshot tree"
+  const listing = treeEntries(body)
+  if (typeof listing === "string") return listing
+  listings.set(sha, listing)
+  return listing
+}
+
+function statsOf(treeBytes: ReadonlyMap<string, Uint8Array>, listings: Map<string, ReadonlyArray<TreeListing>>, stats: Map<string, TreeStats>, root: string): TreeStats | string {
+  const stack: Array<readonly [string, boolean]> = [[root, false]]
+  while (stack.length > 0) {
+    const [sha, expanded] = stack.pop() ?? [root, true]
+    if (stats.has(sha)) continue
+    const listing = listingOf(treeBytes, listings, sha)
+    if (typeof listing === "string") return listing
+    if (!expanded) {
+      stack.push([sha, true])
+      for (const entry of listing) if (entry.mode === "40000" && !stats.has(entry.sha)) stack.push([entry.sha, false])
+      continue
+    }
+    let entries = 0
+    let path = 0
+    for (const entry of listing) {
+      if (entry.mode === "40000") {
+        const child = stats.get(entry.sha)
+        if (child === undefined) return "Incomplete Git snapshot tree"
+        entries = Math.min(MAX_EXPANDED, entries + child.entries)
+        path = Math.max(path, entry.name.length + 1 + child.path)
+      } else {
+        entries = Math.min(MAX_EXPANDED, entries + 1)
+        path = Math.max(path, entry.name.length)
+      }
+    }
+    stats.set(sha, { entries, path })
+  }
+  return stats.get(root) ?? "Incomplete Git snapshot tree"
+}
+
+function prefixBound(treeBytes: ReadonlyMap<string, Uint8Array>, listings: Map<string, ReadonlyArray<TreeListing>>, stats: Map<string, TreeStats>, path: string, before: TreeListing | undefined, after: TreeListing | undefined): number | string {
+  let count = 0
+  let depth = 0
+  for (const entry of [before, after]) {
+    if (entry === undefined) continue
+    if (entry.mode === "40000") {
+      const child = statsOf(treeBytes, listings, stats, entry.sha)
+      if (typeof child === "string") return child
+      count += child.entries
+      depth = Math.max(depth, child.path + 1)
+    } else count += 1
+  }
+  return Math.min(MAX_EXPANDED + 1, count * (128 + 4 * (path.length + depth)))
+}
+
+function childPrefixes(parent: string, before: ReadonlyArray<TreeListing>, after: ReadonlyArray<TreeListing>) {
+  const children = new Map<string, { before: TreeListing | undefined; after: TreeListing | undefined }>()
+  for (const entry of before) children.set(entry.name, { before: entry, after: undefined })
+  for (const entry of after) {
+    const found = children.get(entry.name)
+    if (found === undefined) children.set(entry.name, { before: undefined, after: entry })
+    else found.after = entry
+  }
+  return [...children].map(([name, sides]) => ({ path: parent === "" ? name : `${parent}/${name}`, before: sides.before, after: sides.after }))
+}
+
+function diffPrefixes(treeBytes: ReadonlyMap<string, Uint8Array>, listings: Map<string, ReadonlyArray<TreeListing>>, stats: Map<string, TreeStats>, beforeRoot: string | undefined, afterRoot: string): ReadonlyArray<DiffPrefix> | string {
+  const beforeListing = beforeRoot === undefined ? [] : listingOf(treeBytes, listings, beforeRoot)
+  if (typeof beforeListing === "string") return beforeListing
+  const afterListing = listingOf(treeBytes, listings, afterRoot)
+  if (typeof afterListing === "string") return afterListing
+  const prefixes: DiffPrefix[] = []
+  const stack = childPrefixes("", beforeListing, afterListing)
+  while (stack.length > 0) {
+    const prefix = stack.pop()
+    if (prefix === undefined) break
+    if (prefix.before !== undefined && prefix.after !== undefined && prefix.before.sha === prefix.after.sha && prefix.before.mode === prefix.after.mode) continue
+    const bound = prefixBound(treeBytes, listings, stats, prefix.path, prefix.before, prefix.after)
+    if (typeof bound === "string") return bound
+    const splittable = (prefix.before === undefined || prefix.before.mode === "40000") && (prefix.after === undefined || prefix.after.mode === "40000") && (prefix.before?.mode === "40000" || prefix.after?.mode === "40000")
+    if (bound <= MAX_OUTPUT || !splittable) {
+      prefixes.push({ ...prefix, bound })
+      continue
+    }
+    const beforeChildren = prefix.before === undefined ? [] : listingOf(treeBytes, listings, prefix.before.sha)
+    if (typeof beforeChildren === "string") return beforeChildren
+    const afterChildren = prefix.after === undefined ? [] : listingOf(treeBytes, listings, prefix.after.sha)
+    if (typeof afterChildren === "string") return afterChildren
+    stack.push(...childPrefixes(prefix.path, beforeChildren, afterChildren))
+  }
+  return prefixes
 }
 
 export effect function requiredMergeObjects(inputs: ReadonlyArray<MergeInput>, repository: string, fileRequests: ReadonlyArray<FileRequest> = []) {
@@ -179,18 +285,44 @@ export effect function requiredMergeObjects(inputs: ReadonlyArray<MergeInput>, r
       if (typeof entry === "string") throw refused(entry)
       if (entry !== null && ["100644", "100755"].includes(entry.mode)) blobs.add(entry.sha)
     }
-  const changedEdges = [...edges.values()]
-  for (let offset = 0; offset < changedEdges.length; offset += 64) {
-    const batch = changedEdges.slice(offset, offset + 64)
-    const rows = (try objectText(repository, ["diff-tree", "--stdin", "--root", "--no-commit-id", "-r", "--raw", "--no-abbrev", "--no-renames", "--no-ext-diff", "--no-textconv", "-z"], `${batch.map(([before, after]) => (before === null ? after : `${before} ${after}`)).join("\n")}\n`)).split("\0")
-    if (rows.pop() !== "" || rows.length % 2 !== 0) throw refused("Incomplete Git change listing")
-    for (let index = 0; index < rows.length; index += 2) {
-      const match = /^:([0-7]{6}) ([0-7]{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) [AMDTUX]$/u.exec(rows[index])
-      if (match === null || rows[index + 1] === "") throw refused("Invalid Git change listing")
-      for (const [mode, sha] of [[match[1], match[3]], [match[2], match[4]]] as const) {
-        if ((mode === "000000" && sha === "0".repeat(40)) || mode === "160000") continue
-        if (!["100644", "100755", "120000"].includes(mode) || !objectId.test(sha)) throw refused("Unsupported changed Git object")
-        blobs.add(sha)
+  const listings = new Map<string, ReadonlyArray<TreeListing>>()
+  const stats = new Map<string, TreeStats>()
+  let listedBytes = 0
+  for (const [before, after] of edges.values()) {
+    const afterRoot = rootsByCommit.get(after)
+    const beforeRoot = before === null ? undefined : rootsByCommit.get(before)
+    if (afterRoot === undefined || (before !== null && beforeRoot === undefined)) throw refused("Git snapshot tree is unavailable")
+    const prefixes = diffPrefixes(treeBytes, listings, stats, beforeRoot, afterRoot)
+    if (typeof prefixes === "string") throw refused(prefixes)
+    const batches: Array<ReadonlyArray<DiffPrefix>> = []
+    let batch: DiffPrefix[] = []
+    let batchBound = 0
+    for (const prefix of prefixes) {
+      if (batch.length > 0 && (batch.length >= 512 || batchBound + prefix.bound > MAX_OUTPUT)) {
+        batches.push(batch)
+        batch = []
+        batchBound = 0
+      }
+      batch.push(prefix)
+      batchBound += prefix.bound
+    }
+    if (batch.length > 0) batches.push(batch)
+    for (const batch of batches) {
+      const bound = batch.reduce((sum, prefix) => sum + prefix.bound, 0)
+      if (bound > MAX_EXPANDED) throw refused("Required Git change listing exceeds limit")
+      const output = try objectText(repository, ["--literal-pathspecs", "diff-tree", "--root", "--no-commit-id", "-r", "--raw", "--no-abbrev", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", ...(before === null ? [after] : [before, after]), "--", ...batch.map((prefix) => prefix.path)], undefined, Math.max(MAX_OUTPUT, bound))
+      listedBytes += output.length
+      if (listedBytes > MAX_EXPANDED) throw refused("Required Git change listing exceeds limit")
+      const rows = output.split("\0")
+      if (rows.pop() !== "" || rows.length % 2 !== 0) throw refused("Incomplete Git change listing")
+      for (let index = 0; index < rows.length; index += 2) {
+        const match = /^:([0-7]{6}) ([0-7]{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) [AMDTUX]$/u.exec(rows[index])
+        if (match === null || rows[index + 1] === "") throw refused("Invalid Git change listing")
+        for (const [mode, sha] of [[match[1], match[3]], [match[2], match[4]]] as const) {
+          if ((mode === "000000" && sha === "0".repeat(40)) || mode === "160000") continue
+          if (!["100644", "100755", "120000"].includes(mode) || !objectId.test(sha)) throw refused("Unsupported changed Git object")
+          blobs.add(sha)
+        }
       }
     }
   }

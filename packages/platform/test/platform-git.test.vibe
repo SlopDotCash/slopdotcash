@@ -172,6 +172,22 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     )
   }))
 
+  it.effect('Merge object closure reads a change listing larger than one output batch: one root edge across many directories inside the expanded limit still verifies (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
+    const repository = try fixture("wide-diff")
+    const head = try orDie(Effect.try(() => {
+      const filler = repository.blob("filler\n")
+      const rows = Array.from({ length: 1_000 }, (_, index) => `100644 blob ${filler}\tf${String(index).padStart(4, "0")}.txt\n`)
+      const subtree = repository.git(["mktree"], rows.join(""))
+      const root = repository.git(["mktree"], Array.from({ length: 100 }, (_, index) => `040000 tree ${subtree}\td${String(index).padStart(3, "0")}\n`).join(""))
+      return repository.commit(root, [], "wide root")
+    }))
+    const closure = try verifyMergeObjectStore([mergeInput(head, [{ sha: head, parents: [] }], ["d000/f0000.txt"])], repository.path)
+    try same(
+      { commits: closure.commits.length, trees: closure.trees.length, blobs: closure.blobs.length, snapshots: closure.snapshots.length, inside: closure.expandedBytes < 256 * 1024 * 1024 },
+      { commits: 1, trees: 2, blobs: 1, snapshots: 1, inside: true },
+    )
+  }))
+
   it.effect('Two-parent merge counts a resolved non-ASCII path: git C-quotes the path in the patch, and the counts still read it (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
     const repository = try fixture("nonascii")
     const base = try commit(repository, try tree(repository, "café.ts", "one\ntwo\nthree\n"), [], "base")
