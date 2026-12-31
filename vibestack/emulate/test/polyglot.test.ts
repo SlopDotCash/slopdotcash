@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift mcafee-norton-symantec SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-mcafee-norton-symantec-");
+    writeFiles(root, {
+      "src/App.swift": ["import Mcafee", "import Norton", "import Symantec"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mcafee", "norton", "symantec"]);
+  });
+});
