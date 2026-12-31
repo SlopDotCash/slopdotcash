@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift safeglobal-velocityglobal-globalizationpartners SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-safeglobal-velocityglobal-globalizationpartners-");
+    writeFiles(root, {
+      "src/App.swift": ["import Safeglobal", "import Velocityglobal", "import Globalizationpartners"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["globalizationpartners", "safeglobal", "velocityglobal"]);
+  });
+});
