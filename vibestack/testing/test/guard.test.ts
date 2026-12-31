@@ -65,8 +65,8 @@ describe("shellDeletes scheduling wrappers", () => {
     expect(shellDeletes("numactl --weighted-interleave 0 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("numactl -w 0 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("prlimit --nofile=1024 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
-    expect(shellDeletes("prlimit --nofile 1024 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
-    expect(shellDeletes("prlimit --as 1024 --stack 8192 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("prlimit --nofile rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("prlimit --as=1024 --stack=8192 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("taskset 03 echo ok", "/repo")).toEqual([]);
   });
 });
