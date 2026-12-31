@@ -506,7 +506,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([try dispatchCardChecks(), try check(repo, number), try command(repo, number, { id: maintainerId, login: "mona" }, "/slopbot waive")], [0, "card:off", "card:off"])
     try same([world.hub.fake.requests.length, world.sent.length], [requests, 0])
     try same(try tables(), before)
-    try same([undefined, "", "on", "LIVE", "record", "test", "live"].map(cardModeOf), ["CardOff", "CardOff", "CardOff", "CardOff", "CardRecord", "CardTest", "CardLive"])
+    try same([undefined, "", "on", "LIVE", "record", "test", "live", " live ", "\ttest\n"].map(cardModeOf), ["CardOff", "CardOff", "CardOff", "CardOff", "CardRecord", "CardTest", "CardLive", "CardLive", "CardTest"])
     world.mode = "CardLive"
   }))
 })
