@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin freshbooks-xero-quickbooks SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-freshbooks-xero-quickbooks-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.freshbooks.Client", "import com.xero.Client", "import com.quickbooks.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["freshbooks", "quickbooks", "xero"]);
+  });
+});
