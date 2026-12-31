@@ -154,6 +154,11 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
     : entry.projectId === "widgets" ? [entry] : [])
   const unknownRestriction = registeredProjects(try registryAnswer({ ...registrySnapshot, restrictions: [{ projectId: "missing", state: "quarantined" }] })) catch (error) => error._tag
   const extraKey = registryAnswer({ ...registrySnapshot, revisions: [] }) catch (error) => error._tag
+  const duplicateProject = registeredProjects({ schemaVersion: "1", projects: [registered[0].project, registered[0].project] }) catch (error) => error._tag
+  const duplicateRepository = collectedTargets(registered.flatMap((entry) => entry.projectId === "widgets" ? [entry, { ...entry, projectId: "copy", project: { ...entry.project, id: "copy" } }] : entry.projectId === "eliza" ? [entry] : [])) catch (error) => error._tag
+  const aliasCollision = collectedTargets(registered.flatMap((entry) => entry.projectId === "eliza"
+    ? [{ ...entry, project: { ...entry.project, repositories: entry.project.repositories.map((item) => ({ ...item, aliases: [repository] })) } }]
+    : entry.projectId === "widgets" ? [entry] : [])) catch (error) => error._tag
   const target = (projectId: string, id: string, description: string, role: "primary" | "member") => {
     const [owner, name] = id.split("/")
     return { projectId, id, owner, name, displayName: id, githubUrl: `https://github.com/${id}`, description, integrationBranch: "main", aliases: [], expectedNodeId: null, countsFrom: null, role }
@@ -177,6 +182,9 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
     githubRequests: world.fake.requests.length,
     unknownRestriction,
     extraKey,
+    duplicateProject,
+    duplicateRepository,
+    aliasCollision,
   }, {
     paths: ["GET https://slop.test/api/v1/projects"],
     views: [
@@ -212,6 +220,9 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
     githubRequests: 0,
     unknownRestriction: "RegistryMalformed",
     extraKey: "RegistryMalformed",
+    duplicateProject: "RegistryMalformed",
+    duplicateRepository: "RegistryMalformed",
+    aliasCollision: "RegistryMalformed",
   })
 })
 

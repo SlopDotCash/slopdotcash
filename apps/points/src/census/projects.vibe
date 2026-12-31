@@ -117,6 +117,13 @@ export effect function registryAnswer(value: unknown) {
 }
 
 export effect function registeredProjects(answer: RegistryAnswer) {
+  const projectIds = new Set<string>()
+  for (const project of answer.projects) {
+    if (projectIds.has(project.id.toLowerCase())) {
+      throw new RegistryMalformed({ message: `Project registry lists ${project.id} more than once` })
+    }
+    projectIds.add(project.id.toLowerCase())
+  }
   const restricted = new Set<string>()
   for (const restriction of answer.restrictions ?? []) {
     if (!restrictionStates.includes(restriction.state) || !answer.projects.some((project) => project.id === restriction.projectId)) {
@@ -151,12 +158,18 @@ effect function expectedNodeId(listed: ListedRepository) {
 
 effect function listedRepositories(registered: ReadonlyArray<RegisteredProject>) {
   const listed: ListedRepository[] = []
+  const claimed = new Map<string, string>()
   for (const { project, view } of registered) {
     if (!collected(view)) continue
     for (const [index, repository] of project.repositories.entries()) {
       const url = URL.parse(repository.githubUrl)
       const [owner, name] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "")
       if (owner === undefined || name === undefined) throw new RegistryMalformed({ message: `${repository.id} has no GitHub repository URL` })
+      for (const claimedName of new Set([repository.id, `${owner}/${name}`, ...repository.aliases ?? []].map((claimedName) => claimedName.toLowerCase()))) {
+        const prior = claimed.get(claimedName)
+        if (prior !== undefined) throw new RegistryMalformed({ message: `Collected repositories ${prior} and ${repository.id} both claim ${claimedName}` })
+        claimed.set(claimedName, repository.id)
+      }
       const nodeId = index === 0 ? project.authority.repositoryNodeId : repository.nodeId
       listed.push({ projectId: project.id, contribution: project.contribution, repository, id: repository.id, owner, name, recordedNodeId: nodeId === undefined || nodeId === "" ? null : nodeId })
     }
