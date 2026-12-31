@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin safeglobal-velocityglobal-globalizationpartners SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-safeglobal-velocityglobal-globalizationpartners-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.safeglobal.Client", "import com.velocityglobal.Client", "import com.globalizationpartners.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["globalizationpartners", "safeglobal", "velocityglobal"]);
+  });
+});
