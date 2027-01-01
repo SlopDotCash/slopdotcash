@@ -381,8 +381,13 @@ export async function compareSpecs(specAPath: string, specBPath: string, opts: C
     fs.mkdirSync(specDir, { recursive: true });
     copyLocalImports(srcA.text, srcA.dir, specDir);
     copyLocalImports(srcB.text, srcB.dir, specDir);
-    fs.writeFileSync(path.join(specDir, "v1.md"), srcA.text);
-    fs.writeFileSync(path.join(specDir, "v2.md"), srcB.text);
+    for (const [name, src] of [["v1.md", srcA], ["v2.md", srcB]] as const) {
+      const dest = path.join(specDir, name);
+      if (fs.existsSync(dest) && fs.readFileSync(dest, "utf8") !== src.text) {
+        throw new Error(`local import named ${name} is reserved for the compared spec itself; rename that import`);
+      }
+      fs.writeFileSync(dest, src.text);
+    }
 
     const { specs, models, memory } = await compileScratchSpecs(scratch);
 
