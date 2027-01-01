@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift yugabytedb-tidb-vitess SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-yugabytedb-tidb-vitess-");
+    writeFiles(root, {
+      "src/App.swift": ["import Yugabytedb", "import Tidb", "import Vitess"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["tidb", "vitess", "yugabytedb"]);
+  });
+});
