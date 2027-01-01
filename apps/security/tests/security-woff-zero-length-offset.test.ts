@@ -1,0 +1,6 @@
+// Spec citation: Per the WOFF spec, when there is no metadata or private data block its offset and length fields are set to zero; a nonzero offset with zero length does not describe a block in the file.
+import { describe, expect, it } from "vitest";
+import { wellFormedImage } from "../src/scanner/inspect/images.ts";
+const u16=(v:number):number[]=>[(v>>8)&0xff,v&0xff];const u32=(v:number):number[]=>[(v>>>24)&0xff,(v>>>16)&0xff,(v>>>8)&0xff,v&0xff];const ascii=(t:string):number[]=>[...t].map(c=>c.charCodeAt(0));
+const woff=(metaOff:number,metaLen:number,privOff:number,privLen:number)=>{const entry=[...ascii("head"),...u32(64),...u32(4),...u32(4),...u32(0)];const head=[...ascii("wOFF"),...u32(0x00010000),...u32(68),...u16(1),...u16(0),...u32(32),...u16(1),...u16(0),...u32(metaOff),...u32(metaLen),...u32(metaLen),...u32(privOff),...u32(privLen)];return new Uint8Array([...head,...entry,0,0,0,0]);};
+describe("scanner WOFF zero-length metadata/private offset",()=>{it("admits absent blocks with zero offset",()=>{expect(wellFormedImage("a.woff",woff(0,0,0,0))).toBe("woff");});it("rejects a nonzero offset for a zero-length block",()=>{expect(wellFormedImage("a.woff",woff(68,0,0,0))).toBeNull();expect(wellFormedImage("a.woff",woff(0,0,68,0))).toBeNull();expect(wellFormedImage("a.woff",woff(9999,0,0,0))).toBeNull();});});
