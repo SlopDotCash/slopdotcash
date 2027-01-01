@@ -49,7 +49,26 @@ interface ChangedFiles {
 }
 
 function visible(body: string) {
-  return body.replace(/<!--[\s\S]*?(?:-->|$)/gu, " ").replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1|(?![\s\S]))/gmu, " ")
+  let out = ""
+  let index = 0
+  while (index < body.length) {
+    const fence = index === 0 || body[index - 1] === "\n" ? /^ {0,3}(`{3,}|~{3,})/u.exec(body.slice(index)) : null
+    if (fence?.[1] !== undefined) {
+      const marker = fence[1]
+      const lineEnd = body.indexOf("\n", index)
+      const closing = lineEnd === -1 ? null : new RegExp(`^ {0,3}${marker[0] ?? "`"}{${marker.length},}`, "mu").exec(body.slice(lineEnd + 1))
+      index = closing === null || lineEnd === -1 ? body.length : lineEnd + 1 + closing.index + closing[0].length
+      out += " "
+    } else if (body.startsWith("<!--", index)) {
+      const end = body.indexOf("-->", index + 4)
+      index = end === -1 ? body.length : end + 3
+      out += " "
+    } else {
+      out += body[index] ?? ""
+      index += 1
+    }
+  }
+  return out
 }
 
 function changedFilesOf(pull: MergedPull): ChangedFiles | undefined {
