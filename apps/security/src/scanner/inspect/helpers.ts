@@ -602,6 +602,25 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         } else if (name === "bun" && leading && (leading.value.includes("/") || /\.[cm]?[jt]sx?$/u.test(leading.value))) include(leading, false);
         continue;
       }
+      if (!command.dynamic && /^(?:g?awk|mawk|nawk|g?sed)$/u.test(name)) {
+        let gap = false;
+        for (let i = offset; i < words.length; i += 1) {
+          const word = words[i];
+          if (word === undefined) break;
+          if (word.dynamic) continue;
+          if (word.value === "--") break;
+          const attached = /^(?:-f|--file=)(.+)$/u.exec(word.value);
+          if (word.value === "-f" || word.value === "--file" || /^-[a-zA-Z]*f$/u.test(word.value)) {
+            const file = words[i + 1];
+            if (!file || file.dynamic) gap = true;
+            else include(file, false);
+            i += 1;
+          } else if (attached && attached[1] !== undefined) include({ value: attached[1], dynamic: false }, false);
+          else if (/^(?:-F|-v|-e|--assign|--expression)$/u.test(word.value)) i += 1;
+        }
+        if (gap) missing(source.path);
+        continue;
+      }
       if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
         const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
         if (shellCommand) {
