@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin uberflip-mutinyhq-intellimize SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-uberflip-mutinyhq-intellimize-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.uberflip.Client", "import com.mutinyhq.Client", "import com.intellimize.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["intellimize", "mutinyhq", "uberflip"]);
+  });
+});
