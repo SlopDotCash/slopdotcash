@@ -178,7 +178,7 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
   }
   return {
     members,
-    languages: languageRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
+    languages: [...new Map(languageRows.map((entry) => [entry.token.toLowerCase(), entry.token] as const)).values()].sort((left, right) => left.localeCompare(right)),
     projects: projectRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
   } satisfies RecruitingDirectoryAnswer
 }
