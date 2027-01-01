@@ -137,6 +137,8 @@ export effect function holdProtected(store: Store, known: ReadonlySet<string>, p
   }
   const kept = store.revisions.filter((row) => !held.has(numbers.get(row.id) ?? 0))
   store.revisions.splice(0, store.revisions.length, ...kept)
+  const keptKeys = new Set(kept.map((row) => row.award.key))
+  for (const key of store.unitOfKey.keys()) if (!keptKeys.has(key)) store.unitOfKey.delete(key)
   store.latest.clear()
   store.keysBySource.clear()
   store.units.clear()

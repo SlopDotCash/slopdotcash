@@ -6,7 +6,7 @@ import { type Award, type Revision, type RevisionBody, journalText } from "../sr
 import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import { reviewedMergeGroups, holdProtected } from "../src/journal/hold.vibe"
-import { instant, openStore, ownUnit, storeOf } from "../src/journal/ledger.vibe"
+import { index, instant, openStore, ownUnit, storeOf } from "../src/journal/ledger.vibe"
 import { applySnapshot, applySnapshots, jointHoldReasons, verifiedHistoricalAllocationDecision } from "../src/journal/snapshot.vibe"
 import { type CandidateRevision, type Protection, heldAfterEveryPass, mergePoolKeys } from "../gen/points__protectedMonths.effect.vibe"
 import { october2026 } from "../gen/points__periods.ts"
@@ -335,5 +335,24 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     const groups = reviewedMergeGroups([{ snapshot: { ...base, reviewedImplementationUnits: units }, digest: snapshotDigest }], repositoriesOf(registry, {}))
     const result = try heldOf([prior], [prior, replacement, retirement, independent], groups)
     try same(result, { count: 2, kept: [prior.id, independent.id] })
+  })
+
+  it.effect('A protected hold forgets the held key unit pin but keeps pins of kept rows (spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month")', () => effect {
+    const decision = { sourceId: `value:${"a".repeat(64)}`, effectiveAt: "2026-11-20T00:00:00.000Z", reason: "Accepted work completed together" }
+    const october = try revision(null, try merge("PR_original", "wu_original", 10, "2026-10-14T00:00:00.000Z", false))
+    const replacement = try revision(null, try merge("PR_replacement", "wu_replacement", 10, "2026-11-13T00:00:00.000Z", false), { ...decision, delta: 10 })
+    const retirement = try revision(october, { ...october.award, amount: 0 }, { ...decision, delta: -10 })
+    const independent = try revision(null, try merge("PR_independent", "wu_independent", 10, "2026-11-13T00:00:00.000Z", false))
+    const store = try storeOf("2026-11-20T00:00:00.000Z", [], [october, replacement, retirement, independent])
+    store.unitOfKey.set(replacement.award.key, ownUnit("eliza", "PR_coverage"))
+    store.unitOfKey.set(independent.award.key, ownUnit("eliza", "PR_kept_coverage"))
+    const count = try holdProtected(store, new Set([october.id]), octoberOnly, new Map())
+    const heldPinGone = !store.unitOfKey.has(replacement.award.key)
+    const keptPin = store.unitOfKey.get(independent.award.key)
+    const fresh = try revision(null, try merge("PR_replacement", "wu_replacement", 10, "2026-11-13T00:00:00.000Z", false))
+    try index(store, fresh)
+    try same({ count, heldPinGone, keptPin, freshUnit: store.unitOfKey.get(fresh.award.key) }, {
+      count: 2, heldPinGone: true, keptPin: ownUnit("eliza", "PR_kept_coverage"), freshUnit: ownUnit("eliza", "PR_replacement"),
+    })
   })
 })
