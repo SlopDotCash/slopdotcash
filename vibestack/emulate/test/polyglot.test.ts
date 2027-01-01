@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names langfuse-helicone-portkey hosts", () => {
+    const root = makeTempDir("vs-emu-langfuse-helicone-portkey-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.langfuse.com\";", "export const u1 = \"https://api.helicone.com\";", "export const u2 = \"https://api.portkey.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["helicone", "langfuse", "portkey"]);
+  });
+});
