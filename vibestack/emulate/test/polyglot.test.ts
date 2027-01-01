@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin securiti-bigid-transcend SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-securiti-bigid-transcend-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.securiti.Client", "import com.bigid.Client", "import com.transcend.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigid", "securiti", "transcend"]);
+  });
+});
