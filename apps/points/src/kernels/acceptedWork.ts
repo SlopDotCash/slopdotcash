@@ -28,7 +28,23 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
 
 /** @throws {never} */
 export function latestRevisions<R extends Revision>(revisions: ReadonlyArray<R>): ReadonlyArray<R> {
-  return [...new Map(revisions.map((row) => [row.award.key, row] as const)).values()];
+  const latest = new Map<string, R>();
+  for (const row of revisions) {
+    const prior = latest.get(row.award.key);
+    if (prior === undefined || recordedAfter(row.recordedAt, prior.recordedAt)) {
+      latest.set(row.award.key, row);
+    }
+  }
+  return [...latest.values()];
+}
+
+/** @throws {never} */
+function recordedAfter(candidate: string, prior: string): boolean {
+  const candidateAt = Date.parse(candidate);
+  const priorAt = Date.parse(prior);
+  if (Number.isNaN(candidateAt)) return Number.isNaN(priorAt);
+  if (Number.isNaN(priorAt)) return true;
+  return candidateAt >= priorAt;
 }
 
 /** @throws {never} */
