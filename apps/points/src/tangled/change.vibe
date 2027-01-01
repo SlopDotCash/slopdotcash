@@ -13,6 +13,7 @@ const maximumCommits = 100
 const maximumPatchCharacters = 400_000
 const maximumPolicyCharacters = 64_000
 const maximumBodyCharacters = 20_000
+const earliestCommitSeconds = -62167219200
 const latestCommitSeconds = 253402300799
 
 effect function text(clone: string, args: ReadonlyArray<string>) {
@@ -58,7 +59,7 @@ effect function commitsOf(clone: string, base: string, head: string) {
   const commits: TangledChangeCommit[] = []
   for (const entry of listing.split("\0").filter((value) => value !== "")) {
     const [sha = "", parents = "", seconds = "", message = ""] = entry.split("\u001f")
-    commits.push({ sha, parents: parents.split(" ").filter((parent) => parent !== ""), at: try isoAt(Math.min(Number(seconds), latestCommitSeconds) * 1000), message: message.trim().slice(0, 4000) })
+    commits.push({ sha, parents: parents.split(" ").filter((parent) => parent !== ""), at: try isoAt(Math.max(earliestCommitSeconds, Math.min(Number(seconds), latestCommitSeconds)) * 1000), message: message.trim().slice(0, 4000) })
   }
   return commits
 }
