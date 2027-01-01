@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift osano-trustarc-ketch SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-osano-trustarc-ketch-");
+    writeFiles(root, {
+      "src/App.swift": ["import Osano", "import Trustarc", "import Ketch"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ketch", "osano", "trustarc"]);
+  });
+});
