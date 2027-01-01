@@ -425,6 +425,7 @@ export effect function executePendingIntent(row: ProgrammeRow, intent: IntentRow
     sql`UPDATE sponsor_programmes
       SET reallocated_minor = ${nextReallocated}, refunded_minor = ${nextRefunded}, updated_at = ${at}
       WHERE id = ${row.id}
+        AND out_of_rotation = 1
         AND deposited_minor = ${row.deposited_minor}
         AND spent_minor = ${row.spent_minor}
         AND reallocated_minor = ${row.reallocated_minor}
