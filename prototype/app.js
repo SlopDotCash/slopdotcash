@@ -2997,8 +2997,18 @@
         showToast("Enter a repository as owner/name");
         return;
       }
-      DATA.requestedRepos.unshift({ repo: val, contributors: 1, lastFlagged: "Just now", flaggedByMe: true });
-      showToast("Flagged " + val);
+      var existing = DATA.requestedRepos.find(function (r) { return r.repo.toLowerCase() === val.toLowerCase(); });
+      if (existing) {
+        if (!existing.flaggedByMe) {
+          existing.flaggedByMe = true;
+          existing.contributors += 1;
+        }
+        existing.lastFlagged = "Just now";
+        showToast("Flagged " + existing.repo);
+      } else {
+        DATA.requestedRepos.unshift({ repo: val, contributors: 1, lastFlagged: "Just now", flaggedByMe: true });
+        showToast("Flagged " + val);
+      }
       render();
     } else if (action === "toggle-flag-repo") {
       var rn = el.getAttribute("data-repo");
