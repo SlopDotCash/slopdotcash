@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin zipkin-rollbar-honeybadger SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-zipkin-rollbar-honeybadger-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.zipkin.Client", "import com.rollbar.Client", "import com.honeybadger.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["honeybadger", "rollbar", "zipkin"]);
+  });
+});
