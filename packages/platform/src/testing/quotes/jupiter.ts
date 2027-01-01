@@ -65,7 +65,8 @@ export function jupiter(solanaRpc: string | undefined) {
     const inputMint = query.get("inputMint") ?? "";
     const outputMint = query.get("outputMint") ?? "";
     const amountText = query.get("amount") ?? "";
-    const slippageBps = Number(query.get("slippageBps") ?? "50");
+    const slippageText = query.get("slippageBps");
+    const slippageBps = slippageText === null ? 50 : /^\d+$/u.test(slippageText) ? Number(slippageText) : Number.NaN;
     const swapMode = query.get("swapMode") ?? "ExactIn";
     if (!decimal.test(amountText) || inputMint === "" || outputMint === "" || !Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 10_000)
       return { response: failure(400, "Query parameter is invalid", "INVALID_REQUEST"), scripted: false };
