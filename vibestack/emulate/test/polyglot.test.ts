@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust anecdotes-trustcloud-eramba crates", () => {
+    const root = makeTempDir("vs-emu-rust-anecdotes-trustcloud-eramba-");
+    writeFiles(root, {
+      "src/main.rs": ["use anecdotes::Client;", "use trustcloud::Client;", "use eramba::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anecdotes", "eramba", "trustcloud"]);
+  });
+});
