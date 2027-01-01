@@ -51,6 +51,11 @@ export interface DoctorReport {
 
 const DAFNY_VERSION = "4.11.0";
 const DOWNLOAD_TIMEOUT_MS = 120_000;
+// Largest pinned Dafny 4.11.0 release asset (x64-windows-2022.zip) is
+// 66,173,183 bytes; the other three platform assets are smaller. A 128 MiB
+// ceiling is roughly twice the largest legitimate archive, so anything past
+// it is a broken or misdirected download, not a Dafny release.
+const DAFNY_DOWNLOAD_MAX_BYTES = 128 * 1024 * 1024;
 const MIN_NODE = 26;
 
 interface DafnyAsset {
@@ -98,7 +103,44 @@ function makeExecutable(dir: string, binName: string): void {
   }
 }
 
-export async function installDafny(): Promise<string> {
+async function readBoundedDownload(
+  response: Response,
+  maxBytes: number,
+  label: string,
+): Promise<{ readonly bytes: Buffer; readonly sha256: string }> {
+  const encoding = (response.headers.get("content-encoding") ?? "").trim().toLowerCase();
+  const declared = response.headers.get("content-length");
+  if ((encoding === "" || encoding === "identity") && declared !== null) {
+    const parsedLength = Number(declared);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(`${label} exceeds ${String(maxBytes)} bytes; refusing to buffer it`);
+    }
+  }
+  const hash = createHash("sha256");
+  if (!response.body) return { bytes: Buffer.alloc(0), sha256: hash.digest("hex") };
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let received = 0;
+  try {
+    let step = await reader.read();
+    while (!step.done) {
+      received += step.value.byteLength;
+      if (received > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(`${label} exceeds ${String(maxBytes)} bytes; refusing to buffer it`);
+      }
+      hash.update(step.value);
+      chunks.push(Buffer.from(step.value));
+      step = await reader.read();
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return { bytes: Buffer.concat(chunks, received), sha256: hash.digest("hex") };
+}
+
+export async function installDafny(download: typeof fetch = fetch): Promise<string> {
   const { asset, sha256: expectedHash } = dafnyReleaseAsset();
   const url = `https://github.com/dafny-lang/dafny/releases/download/v${DAFNY_VERSION}/${asset}`;
   const targetDir = cachedDafnyDir();
@@ -112,10 +154,9 @@ export async function installDafny(): Promise<string> {
   const extracted = path.join(staging, "out");
   let backupDir: string | undefined;
   try {
-    const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    const response = await download(url, { redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`failed to download ${url}: HTTP ${response.status}`);
-    const bytes = Buffer.from(await response.arrayBuffer());
-    const actualHash = createHash("sha256").update(bytes).digest("hex");
+    const { bytes, sha256: actualHash } = await readBoundedDownload(response, DAFNY_DOWNLOAD_MAX_BYTES, `download of ${asset}`);
     if (actualHash !== expectedHash) {
       throw new Error(`checksum mismatch for ${asset}: expected ${expectedHash}, got ${actualHash}`);
     }
