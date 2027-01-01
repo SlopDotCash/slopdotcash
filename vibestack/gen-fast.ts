@@ -31,7 +31,7 @@ const ROOT_FILES_BY_LANG: Readonly<Record<TargetLang, readonly string[]>> = {
   solidity: ["foundry.toml", "remappings.txt", ".gitmodules"],
   solana: ["Anchor.toml", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "codama.json"],
   swift: ["Package.swift", "Package.resolved"],
-  kotlin: ["settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts", "gradle.lockfile"],
+  kotlin: ["settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts", "gradle.lockfile", "gradle.properties", "gradle/libs.versions.toml"],
 };
 const NON_TS_PAGE_CANDIDATES = ["static/index.html", "templates/index.html", "web/index.html", "public/index.html"] as const;
 
