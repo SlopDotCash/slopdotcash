@@ -1597,6 +1597,28 @@ export function assertProjectRegistry(values) {
   }
   for (const [field, entries] of [
     ["ids", projects.map((project) => project.id)],
+    [
+      "repository github ids",
+      projects.flatMap((project) => [
+        String(project.authority.repositoryId),
+        ...project.repositories
+          .slice(1)
+          .flatMap((repository) =>
+            repository.githubId === undefined ? [] : [repository.githubId],
+          ),
+      ]),
+    ],
+    [
+      "repository node ids",
+      projects.flatMap((project) => [
+        String(project.authority.repositoryNodeId),
+        ...project.repositories
+          .slice(1)
+          .flatMap((repository) =>
+            repository.githubId === undefined ? [] : [repository.nodeId],
+          ),
+      ]),
+    ],
     ["contributor skills", projects.map((project) => project.skill.id)],
     ["review skills", projects.map((project) => project.reviewSkill.id)],
     [
