@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin prodpad-savio-userback SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-prodpad-savio-userback-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.prodpad.Client", "import com.savio.Client", "import com.userback.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["prodpad", "savio", "userback"]);
+  });
+});
