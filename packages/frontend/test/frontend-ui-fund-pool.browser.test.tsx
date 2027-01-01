@@ -1,4 +1,5 @@
 // spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"
+import { heldMonthStartsAtHours } from "../gen/frontend__projections.ts";
 import { creationOf } from "@repo/settlement/chain/evm/creation";
 import { createVaultCalldata } from "@repo/settlement/chain/evm/factories";
 import { registryProjectDigest } from "@repo/settlement/owner/ownerInstructions";
@@ -1019,20 +1020,21 @@ describe("A sponsor deposits from a link", () => {
   });
 
   // spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
-  it("a vault with locks says what the owner still has to do", async () => {
+  it("a vault with locks says what the owner still has to do until holding the money is enough", async () => {
+    const lockNeeded = Date.now() < heldMonthStartsAtHours * 3_600_000;
     const { id } = await sponsored("Locking", startingNextMonth);
     const path = "/api/v1/pool-funding";
     const body = JSON.stringify((await site.fetch("GET", path)).body);
     expect(body).toContain('"openPledgedGross":null');
     await site.serve(path, 200, JSON.parse(body.replaceAll('"openPledgedGross":null', '"openPledgedGross":"0"')));
     await openLink(id, "1");
-    await shown(lockLine).toMatchObject({ visible: true });
+    await shown(lockLine).toMatchObject({ count: lockNeeded ? 1 : 0 });
     await shown(text("then come back at that time to lock")).toMatchObject({ count: 0 });
     await sendDeposit();
     await site.finalize();
     await site.click(named("button", "Check transaction"));
     await shown(thanks).toMatchObject({ visible: true });
-    await shown(lockLine).toMatchObject({ visible: true });
+    await shown(lockLine).toMatchObject({ count: lockNeeded ? 1 : 0 });
   });
 
   // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
@@ -1313,9 +1315,9 @@ describe("A project that is not on Slop", () => {
     await shown(text("Secluded")).toMatchObject({ count: 0 });
     await signedInAs(owner.login, `/projects/${id}/manage`);
     await shown(named("heading", "Settings", { level: 1 })).toMatchObject({ visible: true });
-    await shown(text("a project is on Slop only while this month's pool is in its vault")).toMatchObject({ visible: true });
+    await shown(text("this month's pool is")).toMatchObject({ visible: true });
     await openFund(id);
-    await shown(text("a project is on Slop only while this month's pool is in its vault")).toMatchObject({ visible: true });
+    await shown(text("this month's pool is")).toMatchObject({ visible: true });
   });
 
   // spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"

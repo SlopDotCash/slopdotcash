@@ -61,7 +61,7 @@ export function fundFacts({ project, network, row, funding, walletConfirmed, now
   const paid = exists || network === undefined || networkPays(MAINNETS[network]);
   const current = periodAt(nowMs);
   const openLocked = read?.openPledgedGross ?? undefined;
-  const onHolding = countsOnHolding(hourAt(nowMs), current, openLocked !== undefined);
+  const onHolding = countsOnHolding(hourAt(nowMs), current, !exists || openLocked !== undefined);
   const lastMonth = onHolding ? fromAmount(funding.facts.earlierAmount) : fromAmount(funding.facts.priorAmount);
   const lastMonthLocked = sumOpen(read, shiftPeriod(current, -1));
   return {

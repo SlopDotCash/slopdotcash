@@ -74,7 +74,7 @@ export interface TellInput {
 export function toldOf({ facts, asset, nowMs, timeZone, newVaults = "NewVaultsUnknown" }: TellInput): Told {
   const step = nextStep(facts);
   const { exists } = facts.vault;
-  const total = totalSteps(exists || facts.onHolding, needsLock(facts), newVaults);
+  const total = totalSteps(exists, needsLock(facts), facts.onHolding ? "NewVaultsUnknown" : newVaults);
   const locks = total === order.length;
   const kinds = order.filter((kind) => kind !== "StepLock" || locks);
   const at = step === "StepComplete" ? kinds.length : kinds.indexOf(step);

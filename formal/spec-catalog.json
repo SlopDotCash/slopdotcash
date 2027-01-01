@@ -16537,7 +16537,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "9ee738c978fb84c3fb412bd7fea7199cc611aa115ffcbb3e7451d9884178cf70",
+      "sha256": "2f72ecdd97a4c44c9d6a6caf7c442c1f837f91d3bdcbc9d714e77c1da4678908",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -16651,7 +16651,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A balance known to be old asks for nothing",
-          "line": 246,
+          "line": 247,
           "definitions": [
             "PoolReading",
             "readingUsable",
@@ -16691,7 +16691,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
-          "line": 338,
+          "line": 339,
           "definitions": [
             "ReviewAnswer",
             "reviewAnswer",
@@ -16706,7 +16706,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 368,
+          "line": 369,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -16731,7 +16731,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 419,
+          "line": 420,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -16746,7 +16746,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 460,
+          "line": 461,
           "definitions": [
             "NewVaults",
             "totalSteps",
@@ -16773,7 +16773,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A sponsor's link carries a number of months, and the page works the amount out",
-          "line": 532,
+          "line": 534,
           "definitions": [
             "linkMonths",
             "SponsorAsk",
@@ -16802,7 +16802,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 600,
+          "line": 602,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -16819,7 +16819,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 625,
+          "line": 627,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -16834,7 +16834,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 653,
+          "line": 655,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -16851,7 +16851,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 684,
+          "line": 686,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
@@ -16897,11 +16897,11 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 276
+          "line": 277
         },
         {
           "target": "./ownerVault.md",
-          "line": 278
+          "line": 279
         }
       ]
     },
