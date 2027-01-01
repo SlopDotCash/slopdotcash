@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin contentful-strapi-webflow SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-contentful-strapi-webflow-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.contentful.Client", "import com.strapi.Client", "import com.webflow.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["contentful", "strapi", "webflow"]);
+  });
+});
