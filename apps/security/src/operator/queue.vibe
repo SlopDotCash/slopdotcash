@@ -218,8 +218,8 @@ effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>, nowMs: number)
 }
 
 effect function remainingWork(nowMs: number) {
-  const screenings = (try openScreenings()).filter((entry) => entry.unlisted === 0 && screeningEligible(entry, nowMs)).length
-  const analyses = (try openReports()).filter((entry) => entry.unlisted === 0 && retryEligible(entry, nowMs)).length
+  const screenings = (try openScreenings()).filter((entry) => screeningEligible(entry, nowMs)).length
+  const analyses = (try openReports()).filter((entry) => retryEligible(entry, nowMs)).length
   return screenings + analyses
 }
 
