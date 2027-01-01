@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names opensearch-solr-vespa hosts", () => {
+    const root = makeTempDir("vs-emu-opensearch-solr-vespa-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.opensearch.com\";", "export const u1 = \"https://api.solr.com\";", "export const u2 = \"https://api.vespa.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["opensearch", "solr", "vespa"]);
+  });
+});
