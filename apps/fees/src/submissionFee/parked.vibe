@@ -43,8 +43,18 @@ export effect function park(network: string, config: SendConfig, entry: SendEntr
 export effect function probeAlone(network: string, config: SendConfig, chain: SubmissionFeeChain, batch: ReadonlyArray<SendEntry>) {
   const alone: { readonly entry: SendEntry; readonly result: ProbeResult }[] = []
   for (const entry of batch) {
-    if ((try chain.deposit(entry.id)).state !== 1) continue
-    alone.push({ entry, result: try chain.probe(entry) })
+    const looked = effect {
+      if ((try chain.deposit(entry.id)).state !== 1) return undefined
+      return try chain.probe(entry)
+    } catch effect (error) => {
+      if (error._tag === "SubmissionFeeRefused") throw error
+      return { errorTag: error._tag }
+    }
+    if (looked !== undefined && typeof looked === "object") {
+      try Effect.logInfo("submission_fee_probe_deferred", { network, depositId: entry.id, errorTag: looked.errorTag })
+      continue
+    }
+    if (looked !== undefined) alone.push({ entry, result: looked })
   }
   const through = alone.filter((probed) => probed.result === "ok").map((probed) => probed.entry)
   let parked = 0
