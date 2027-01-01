@@ -135,8 +135,8 @@ effect function publishedList(allocation: ContributorAllocation) {
   return { present: true, digest: allocation.digest, network: allocation.network, deadline: Math.floor(Date.parse(allocation.registrationClosesAt) / 1000), rows } satisfies PublishedList
 }
 
-function registeredWallet(allocation: ContributorAllocation, wallets: ReadonlyArray<AccountWallet>) {
-  return wallets.find((wallet) => wallet.chain === allocation.chain && wallet.authorized && typeof wallet.firstAuthorizedAt === "string" && Number.isFinite(Date.parse(wallet.firstAuthorizedAt)))
+function registeredWallet(allocation: ContributorAllocation, wallets: ReadonlyArray<AccountWallet>, now: number) {
+  return wallets.find((wallet) => wallet.chain === allocation.chain && wallet.authorized && typeof wallet.firstAuthorizedAt === "string" && Number.isFinite(Date.parse(wallet.firstAuthorizedAt)) && Math.floor(Date.parse(wallet.firstAuthorizedAt) / 1000) <= now)
 }
 
 function stateOf(allocation: Allocation): AllocationState | undefined {
@@ -159,7 +159,7 @@ export effect function recipientAllocation(allocation: ContributorAllocation, vi
   const actor = Number(recipient.githubId)
   const now = Math.floor(nowMillis / 1000)
   let current = try accepted({ ...initial, actor }, { event: { type: "publish", list: try publishedList(allocation) }, by: "owner" })
-  const wallet = registeredWallet(allocation, wallets)
+  const wallet = registeredWallet(allocation, wallets, now)
   if (wallet?.firstAuthorizedAt) {
     const confirmedAt = Math.floor(Date.parse(wallet.firstAuthorizedAt) / 1000)
     if (confirmedAt > current.now) current = try accepted(current, { event: { type: "observeClock", now: confirmedAt }, by: "clock" })
