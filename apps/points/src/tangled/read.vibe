@@ -99,11 +99,17 @@ effect function completedOf(copy: TangledCopy, ticket: Ticket) {
 
 export effect function completedTickets(copy: TangledCopy) {
   const tickets: CompletedTicket[] = []
+  const seen = new Set<number>()
   let cursor: string | undefined
   for (let read = 0; read < maximumPages; read += 1) {
     const params = { subject: copy.repoDid, status: "completed", limit: "100", ...(cursor === undefined ? {} : { cursor }) }
     const page = try decodedFeed(TicketPage, try json("Tangled tickets", xrpc("org.tangled.repo.listPulls", params)), "Tangled tickets", "Tangled tickets have an unexpected shape")
-    for (const ticket of page.items) tickets.push(try completedOf(copy, ticket))
+    for (const ticket of page.items) {
+      const completed = try completedOf(copy, ticket)
+      if (seen.has(completed.ticket)) throw new FeedRefused({ feed: "Tangled tickets", reason: `Tangled ticket ${completed.ticket} is listed twice` })
+      seen.add(completed.ticket)
+      tickets.push(completed)
+    }
     cursor = page.cursor
     if (cursor === undefined || page.items.length === 0) return tickets.sort((left, right) => left.ticket - right.ticket)
   }

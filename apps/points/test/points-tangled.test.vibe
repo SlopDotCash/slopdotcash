@@ -11,6 +11,7 @@ import { admitManifests } from "../src/evaluations/manifests.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import type { TangledChange } from "../src/client/tangledChange.vibe"
 import { tangled } from "../src/programs/tangled.vibe"
+import { charterCopy, completedTickets } from "../src/tangled/read.vibe"
 import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
 import { type TangledWorld, captureStamp, servedRecord, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl, slopProject } from "./support/tangled.ts"
 import { userNodeId } from "./support/u10/actors.ts"
@@ -327,4 +328,16 @@ it.live(`Prepare Slop awards from Slop's Tangled copy and refuse a project with 
       })
     })
   }
+})
+
+it.live(`Refuse a completed Tangled ticket listed twice (spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once")`, () => effect {
+  const ada = "did:plc:adaadaadaadaadaadaadaada"
+  const grace = "did:plc:gracegracegracegracegrac"
+  const head = [{ head: "a".repeat(40), createdAt: "2026-12-05T00:00:00Z" }]
+  const worldWith = (tickets: TangledWorld["tickets"]): TangledWorld => ({ tickets, links: [], unsaved: new Set(), records: new Map(), handles: new Map(), saves: [], optedIn: true, projectOutages: 0, projectReads: 0 })
+  const outcome = (tickets: TangledWorld["tickets"]): string => Effect.map(Effect.provide(completedTickets(charterCopy), outboundVia(fetcherOf(worldWith(tickets)))), (listed) => `tickets:${listed.length}`) catch (error) => error._tag
+  try same({
+    duplicate: outcome([{ ticket: 7, author: ada, heads: head, title: "First listing" }, { ticket: 7, author: grace, heads: head, title: "Second listing" }]),
+    distinct: outcome([{ ticket: 7, author: ada, heads: head, title: "One" }, { ticket: 8, author: grace, heads: head, title: "Two" }]),
+  }, { duplicate: "FeedRefused", distinct: "tickets:2" })
 })
