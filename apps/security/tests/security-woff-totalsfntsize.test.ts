@@ -1,0 +1,6 @@
+// Spec citation: Per the WOFF spec, totalSfntSize is the total size of the uncompressed font data, including the sfnt header, directory, and font tables (padded to 4-byte boundaries). It must therefore equal 12 + 16*numTables + the sum of each table's origLength padded to a multiple of 4. A header naming any other total does not describe the font its own directory declares.
+import { describe, expect, it } from "vitest";
+import { wellFormedImage } from "../src/scanner/inspect/images.ts";
+const u16=(v:number):number[]=>[(v>>8)&0xff,v&0xff];const u32=(v:number):number[]=>[(v>>>24)&0xff,(v>>>16)&0xff,(v>>>8)&0xff,v&0xff];const ascii=(t:string):number[]=>[...t].map(c=>c.charCodeAt(0));
+const woff=(total:number)=>{const entry=[...ascii("head"),...u32(64),...u32(4),...u32(4),...u32(0)];const head=[...ascii("wOFF"),...u32(0x00010000),...u32(68),...u16(1),...u16(0),...u32(total)];return new Uint8Array([...head,...new Array<number>(44-head.length).fill(0),...entry,0,0,0,0]);};
+describe("scanner WOFF totalSfntSize",()=>{it("admits totalSfntSize matching header+directory+tables",()=>{expect(wellFormedImage("a.woff",woff(32))).toBe("woff");});it("rejects totalSfntSize contradicting its directory",()=>{expect(wellFormedImage("a.woff",woff(0))).toBeNull();expect(wellFormedImage("a.woff",woff(28))).toBeNull();expect(wellFormedImage("a.woff",woff(36))).toBeNull();});});
