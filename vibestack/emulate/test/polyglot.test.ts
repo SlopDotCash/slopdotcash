@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift milanote-padlet-visme SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-milanote-padlet-visme-");
+    writeFiles(root, {
+      "src/App.swift": ["import Milanote", "import Padlet", "import Visme"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["milanote", "padlet", "visme"]);
+  });
+});
