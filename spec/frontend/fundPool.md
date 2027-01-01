@@ -204,11 +204,15 @@ pure val listedAccountValues = Set(true, false)
 ### Funding aims at this month only while it can still count, and otherwise at the next one
 
 This month is the target while it has an amount, is not funded, and money or
-a lock can still make it count: before there is a vault, in a vault with
-locks, and in a vault without locks that was not there before the month
-began. A vault without locks that was there earlier is judged by its first
-read of the 1st, so nothing sent now makes this month count and the target is
-the next month.
+a lock can still make it count. From January 2027 a month counts once the vault
+holds it ([pool funding](./projections.md), `holdsThisMonth`), so every
+unfunded month is the target (`onHolding`): in a vault without locks for the
+whole of January, whose money counts from 12 January, and in a vault with locks
+from that day, until when its lock is what counts. Before that, this month is
+the target before there is a vault, in a vault with locks, and in a vault
+without locks that was not there before the month began; one that was there
+earlier was judged by its first read of the 1st, so the target was the next
+month.
 
 ```quint
 import projections as P from "./projections"
@@ -216,18 +220,25 @@ import calendar as C from "../settlement/calendar"
 import money as M from "../settlement/money"
 type FundMonth = { cap: M::Amount, locked: M::Amount }
 type VaultFacts = { exists: bool, locks: bool, startedEarlier: bool, startRead: bool, free: M::Amount, openLocked: M::Amount }
-type FundFacts = { display: P::PoolDisplay, months: List[FundMonth], priorOwed: M::Amount, walletConfirmed: bool, vault: VaultFacts }
+type FundFacts = { display: P::PoolDisplay, months: List[FundMonth], priorOwed: M::Amount, walletConfirmed: bool, vault: VaultFacts, onHolding: bool }
+pure def countsOnHolding(hour: int, period: int, locks: bool): bool =
+  hour >= P::heldMonthStartsAtHours or (not(locks) and period >= 202701)
 pure val noMonth: FundMonth = { cap: M::zero, locked: M::zero }
 pure def monthAt(f: FundFacts, index: int): FundMonth = f.months.nthOr(index, noMonth)
 pure def targetsNow(f: FundFacts): bool =
   M::positiveAmount(monthAt(f, 0).cap) and f.display != P::PoolFunded
-    and (not(f.vault.exists) or f.vault.locks or not(f.vault.startedEarlier))
+    and (f.onHolding or not(f.vault.exists) or f.vault.locks or not(f.vault.startedEarlier))
 pure def targetPeriodOf(f: FundFacts, period: int): int = if (targetsNow(f)) period else C::addPeriods(period, 1)
 pure def targetIndex(f: FundFacts): int = if (targetsNow(f)) 0 else 1
 pure def targetCap(f: FundFacts): M::Amount = monthAt(f, targetIndex(f)).cap
 pure def lawAFundedMonthIsNeverTheTarget(f: FundFacts): bool = f.display == P::PoolFunded implies not(targetsNow(f))
 pure def lawAMissedFirstReadAimsAtNextMonth(f: FundFacts): bool =
-  (f.vault.exists and not(f.vault.locks) and f.vault.startedEarlier) implies not(targetsNow(f)) and targetCap(f) == monthAt(f, 1).cap
+  (not(f.onHolding) and f.vault.exists and not(f.vault.locks) and f.vault.startedEarlier) implies not(targetsNow(f)) and targetCap(f) == monthAt(f, 1).cap
+pure def lawAnUnfundedMonthIsTheTargetOnceHoldingCounts(f: FundFacts): bool =
+  (f.onHolding and M::positiveAmount(monthAt(f, 0).cap) and f.display != P::PoolFunded) implies targetsNow(f)
+pure val hourValues = Set(0).union(Set(P::heldMonthStartsAtHours))
+pure def lawEveryMonthCountsOnHoldingFromTheStart(period: int): bool =
+  countsOnHolding(P::heldMonthStartsAtHours, period, true) and countsOnHolding(P::heldMonthStartsAtHours, period, false)
 pure def lawALockCanStillSaveThisMonth(f: FundFacts): bool =
   (f.vault.exists and f.vault.locks and M::positiveAmount(monthAt(f, 0).cap) and f.display != P::PoolFunded) implies targetsNow(f)
 ```
@@ -361,10 +372,10 @@ its own amount, so a month without an amount asks for nothing. In a vault
 with locks a month asks only for the part of its amount not yet locked, one
 month's lock covers no other month, and the funds already locked for any
 month stay where they are. While the target is the next month, this month
-keeps its money too: in a vault without locks its whole amount, because the
-first read of the 1st must hold both, and in a vault with locks the part of
-its amount not yet locked. A vault without locks also keeps last month's
-amount while it is unpaid: until last month's cutoff the free funds still
+keeps its money too: in a vault without locks its whole amount, and in a vault
+with locks the part of its amount not yet locked. A vault without locks, and
+any vault once holding counts (`onHolding`), also keeps last month's amount
+while it is unpaid, less what is locked for it: until last month's cutoff the free funds still
 hold the money that is about to be reserved for its payout, so counting it
 for a coming month would leave that month short. What is missing is the total
 less the vault's free funds, which include the locked ones, and never less
@@ -379,7 +390,8 @@ pure def askedFor(f: FundFacts, count: int, offset: int): M::Amount =
 pure def monthsAsked(f: FundFacts, count: int): M::Amount =
   M::addAmounts(M::addAmounts(askedFor(f, count, 0), askedFor(f, count, 1)), askedFor(f, count, 2))
 pure def keptForThisMonth(f: FundFacts): M::Amount = if (targetsNow(f)) M::zero else unlockedPart(monthAt(f, 0), f.vault.locks)
-pure def keptBesides(f: FundFacts): M::Amount = if (f.vault.locks) f.vault.openLocked else f.priorOwed
+pure def keptBesides(f: FundFacts): M::Amount =
+  if (f.vault.locks and f.onHolding) M::addAmounts(f.vault.openLocked, f.priorOwed) else if (f.vault.locks) f.vault.openLocked else f.priorOwed
 pure def required(f: FundFacts, count: int): M::Amount =
   M::addAmounts(M::addAmounts(monthsAsked(f, count), keptForThisMonth(f)), keptBesides(f))
 pure def missing(f: FundFacts, count: int): M::Amount = lessOrZero(required(f, count), f.vault.free)
@@ -392,7 +404,7 @@ pure def lawTheDepositReachesTheRequiredAmount(f: FundFacts, count: int): bool =
   (validFacts(f) and count >= 1 and count <= 3 and M::compareAmounts(required(f, count), f.vault.free) > 0)
     implies M::equalAmounts(M::addAmounts(missing(f, count), f.vault.free), required(f, count))
 pure def lawLastMonthsUnpaidAmountIsKept(f: FundFacts, count: int): bool =
-  (validFacts(f) and count >= 1 and count <= 3 and not(f.vault.locks)) implies M::compareAmounts(required(f, count), f.priorOwed) >= 0
+  (validFacts(f) and count >= 1 and count <= 3 and (f.onHolding or not(f.vault.locks))) implies M::compareAmounts(required(f, count), f.priorOwed) >= 0
 pure def lawLockedFundsAreKept(f: FundFacts, count: int): bool =
   (validFacts(f) and count >= 1 and count <= 3 and f.vault.locks) implies M::compareAmounts(required(f, count), f.vault.openLocked) >= 0
 pure def lawALockedMonthAsksNothing(m: FundMonth): bool =
@@ -451,13 +463,15 @@ The step follows from the facts alone, so a reload or another device lands on
 the same one. Without an amount for the target month the step is the amount.
 Without a vault it is the wallet until one is confirmed, then the vault. A
 vault that misses money for one month needs a deposit, and one with locks
-then needs the target month locked at its amount. Only then is the page
+then needs the target month locked at its amount, unless holding counts
+(`onHolding`), when no lock is needed. Only then is the page
 complete, which says that the month is ready and never that it is funded.
 The page says so when the owner's saved wallets cannot be read, and offers to
 read them again: it does not fall back to the wallet step. The number of
 steps is given once it is known whether the vault has locks: from the vault
 itself, or before it exists from the network when every new vault there has
-them. Until then the page counts the step alone.
+them. Until then the page counts the step alone. Once holding counts a vault
+with locks has the steps of one without.
 
 ```quint
 type NewVaults = NewVaultsHaveLocks | NewVaultsUnknown
@@ -469,25 +483,26 @@ pure val vaultMadeValues = Set(true, false)
 pure val withLocksValues = Set(true, false)
 pure val newVaultsValues = Set(NewVaultsHaveLocks, NewVaultsUnknown)
 type FundStep = StepAmount | StepWallet | StepVault | StepDeposit | StepLock | StepComplete
+pure def needsLock(f: FundFacts): bool = f.vault.locks and not(f.onHolding)
 pure def nextStep(f: FundFacts): FundStep =
   if (not(M::positiveAmount(targetCap(f)))) StepAmount
   else if (not(f.vault.exists)) (if (f.walletConfirmed) StepVault else StepWallet)
   else if (M::positiveAmount(missing(f, 1))) StepDeposit
-  else if (f.vault.locks and M::compareAmounts(monthAt(f, targetIndex(f)).locked, targetCap(f)) < 0) StepLock
+  else if (needsLock(f) and M::compareAmounts(monthAt(f, targetIndex(f)).locked, targetCap(f)) < 0) StepLock
   else StepComplete
 pure def lawNoMoneyBeforeAVault(f: FundFacts): bool =
   (nextStep(f) == StepDeposit or nextStep(f) == StepLock or nextStep(f) == StepComplete) implies f.vault.exists
 pure def lawADepositIsAskedOnlyWhenMoneyIsMissing(f: FundFacts): bool =
   nextStep(f) == StepDeposit implies M::positiveAmount(missing(f, 1))
-pure def lawALockIsAskedOnlyOfAVaultWithLocks(f: FundFacts): bool = nextStep(f) == StepLock implies f.vault.locks
+pure def lawALockIsAskedOnlyOfAVaultWithLocks(f: FundFacts): bool = nextStep(f) == StepLock implies needsLock(f)
 pure def lawCompleteMeansCoveredAndLocked(f: FundFacts): bool =
   nextStep(f) == StepComplete implies M::positiveAmount(targetCap(f)) and not(M::positiveAmount(missing(f, 1)))
-    and (f.vault.locks implies M::compareAmounts(monthAt(f, targetIndex(f)).locked, targetCap(f)) >= 0)
+    and (needsLock(f) implies M::compareAmounts(monthAt(f, targetIndex(f)).locked, targetCap(f)) >= 0)
 pure val emptyVault: VaultFacts = { exists: true, locks: false, startedEarlier: true, startRead: true, free: M::zero, openLocked: M::zero }
 pure val fullMonth: FundMonth = { cap: List(0, 1), locked: M::zero }
 pure val lockedMonth: FundMonth = { cap: List(0, 1), locked: List(0, 1) }
 pure val nextMonthPool: FundFacts = { display: P::PointsOnly, months: List(noMonth, fullMonth, fullMonth, fullMonth), priorOwed: M::zero,
-  walletConfirmed: true, vault: emptyVault }
+  walletConfirmed: true, vault: emptyVault, onHolding: false }
 pure val runningPool: FundFacts = { ...nextMonthPool, display: P::PoolFunded, months: List(fullMonth, fullMonth, fullMonth, fullMonth) }
 pure val startingPool: FundFacts = { ...nextMonthPool, months: List({ cap: List(200), locked: M::zero }, fullMonth, fullMonth, fullMonth) }
 pure val fValues = Set(
@@ -500,6 +515,10 @@ pure val fValues = Set(
   { ...nextMonthPool, vault: { ...emptyVault, locks: true, free: List(0, 1) } },
   { ...nextMonthPool, months: List(noMonth, lockedMonth, fullMonth, fullMonth), vault: { ...emptyVault, locks: true, free: List(0, 1), openLocked: List(0, 1) } },
   startingPool,
+  { ...startingPool, onHolding: true },
+  { ...startingPool, onHolding: true, priorOwed: List(0, 1), vault: { ...emptyVault, locks: true, free: List(200), openLocked: List(50) } },
+  { ...startingPool, onHolding: true, vault: { ...emptyVault, locks: true, free: List(200) } },
+  { ...runningPool, onHolding: true, vault: { ...emptyVault, locks: true, free: List(0, 2) } },
   { ...startingPool, vault: { ...emptyVault, startedEarlier: false, free: List(50) } },
   { ...startingPool, vault: { ...emptyVault, locks: true, free: List(200) } },
   { ...startingPool, vault: { ...emptyVault, startedEarlier: false, startRead: false, free: List(200) } },
@@ -533,7 +552,7 @@ too.
 When the months of the link are covered the page suggests no amount and says
 that a sponsor can still add to the pool. While the month the money would be
 for has no amount, the page takes no money, except to finish a deposit that a
-wallet was already asked for. In a vault with locks it adds that the owner
+wallet was already asked for. In a vault with locks, until holding counts, it adds that the owner
 still has to lock the month before it counts, for as long as a month of the
 link is not locked at its amount. After a deposit is final the page says
 thanks and that the pool holds the money, and offers another deposit only once
@@ -556,7 +575,7 @@ pure def monthCovered(f: FundFacts, linked: int, offset: int): bool =
 pure def showsDeadline(f: FundFacts, linked: int): bool = sponsorAsk(f, linked) == SponsorPays and monthShort(f, linked, 0)
 pure def asksBesides(f: FundFacts, linked: int): M::Amount = lessOrZero(missing(f, linkMonths(linked)), monthsAsked(f, linkMonths(linked)))
 pure def keepsThisMonth(f: FundFacts): bool = M::positiveAmount(keptForThisMonth(f))
-pure def keepsLastMonth(f: FundFacts): bool = not(f.vault.locks) and M::positiveAmount(f.priorOwed)
+pure def keepsLastMonth(f: FundFacts): bool = (f.onHolding or not(f.vault.locks)) and M::positiveAmount(f.priorOwed)
 pure def lawAMonthWithoutAnAmountIsNotNamed(f: FundFacts, linked: int, offset: int): bool =
   not(M::positiveAmount(monthAt(f, targetIndex(f) + offset).cap)) implies not(monthNamed(f, linked, offset))
 pure def lawANamedMonthIsShortOrCovered(f: FundFacts, linked: int, offset: int): bool =
@@ -567,14 +586,14 @@ pure val offsetValues = Set(0, 1, 2)
 pure def monthUnlocked(f: FundFacts, linked: int, offset: int): bool =
   offset < linkMonths(linked) and M::positiveAmount(unlockedPart(monthAt(f, targetIndex(f) + offset), true))
 pure def awaitsLock(f: FundFacts, linked: int): bool =
-  f.vault.locks and (monthUnlocked(f, linked, 0) or monthUnlocked(f, linked, 1) or monthUnlocked(f, linked, 2))
+  needsLock(f) and (monthUnlocked(f, linked, 0) or monthUnlocked(f, linked, 1) or monthUnlocked(f, linked, 2))
 pure def lawALinkIsForOneOrThreeMonths(linked: int): bool = linkMonths(linked) == 1 or linkMonths(linked) == 3
 pure def lawAnyOtherNumberReadsAsOne(linked: int): bool = linked != 3 implies linkMonths(linked) == 1
 pure def lawACoveredLinkSuggestsNothing(f: FundFacts, linked: int): bool =
   sponsorAsk(f, linked) == SponsorCovered implies not(M::positiveAmount(missing(f, linkMonths(linked))))
 pure def lawAMonthWithoutAnAmountTakesNoMoney(f: FundFacts, linked: int): bool =
   not(M::positiveAmount(targetCap(f))) implies not(takesSponsorMoney(f, linked, false))
-pure def lawOnlyAVaultWithLocksAwaitsOne(f: FundFacts, linked: int): bool = awaitsLock(f, linked) implies f.vault.locks
+pure def lawOnlyAVaultWithLocksAwaitsOne(f: FundFacts, linked: int): bool = awaitsLock(f, linked) implies needsLock(f)
 pure val linkedValues = Set(0, 1, 2, 3, 12)
 ```
 
@@ -639,7 +658,7 @@ it. It says that this month is funded only while the pool funding read says
 so, and says it of no other month. A running month is never called ready.
 While its money is in but the pool funding read does not count it yet, as
 before the first reading of the month, the page says that the month is being
-checked.
+checked. Until 12 January 2027 the page says that January counts from that day.
 
 A funded month, or one being checked, comes first on the page. What is left
 to do is then for the next month alone. The page names that month everywhere
@@ -665,7 +684,8 @@ pure def lawAReadyMonthIsNotTheFundedOne(f: FundFacts): bool = (saysReady(f) and
 ### A deadline is midnight UTC on the 1st, told in the viewer's own time
 
 Money for a month that has not begun has to be in the vault when that month
-begins at 00:00 UTC on the 1st. Where the vault has locks the month can be
+begins at 00:00 UTC on the 1st, so that it counts from its first day. Until
+holding counts, where the vault has locks the month can be
 locked only from that instant on, so the owner is told to deposit by then and
 to come back then. The page writes the instant as a day and hour in the
 viewer's time zone. While this

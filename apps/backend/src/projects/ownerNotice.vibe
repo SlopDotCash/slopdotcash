@@ -1,4 +1,4 @@
-// spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"; spec/backend/listing.md, "The owner hears once before the rule starts and once when the project comes off Slop"
+// spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"; spec/backend/listing.md, "The owner hears once before the rule starts and once for each month the project comes off Slop"
 import { sql } from "@repo/platform/d1"
 
 export interface OwnerNotice {

@@ -43,7 +43,7 @@ export function configuredMinor(pool: MonthlyPoolReward, month: string): string 
 }
 
 function fundedPool(facts: PoolMonthFacts): PoolFacts {
-  return { ...facts, amount: [...facts.amount], priorAmount: [...facts.priorAmount], freeNow: [...facts.freeNow], freeAtStart: [...facts.freeAtStart], pledged: [...facts.pledged] }
+  return { ...facts, amount: [...facts.amount], priorAmount: [...facts.priorAmount], freeNow: [...facts.freeNow], freeAtStart: [...facts.freeAtStart], pledged: [...facts.pledged], freeAll: [...facts.freeAll], earlierAmount: [...facts.earlierAmount], lockedElsewhere: [...facts.lockedElsewhere], heldSinceStart: [...facts.heldSinceStart] }
 }
 
 function configuredPool(manifest: unknown, now: number): PoolFacts {
@@ -63,6 +63,11 @@ function configuredPool(manifest: unknown, now: number): PoolFacts {
     withdrawnSince: false,
     pledgeSupport: false,
     pledged: [...zero],
+    hour: Math.floor(now / 3_600_000),
+    freeAll: [...zero],
+    earlierAmount: [...zero],
+    lockedElsewhere: [...zero],
+    heldSinceStart: [...zero],
   }
 }
 

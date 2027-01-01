@@ -1,12 +1,12 @@
 // spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"
 import { formatBaseUnits, fromAmount } from "@repo/settlement/kernels/amounts";
 import { periodContaining, shiftPeriod } from "@repo/settlement/kernels/calendar";
-import { type FundFacts, type FundStep, missing, monthAt, type NewVaults, nextStep, saysChecking, saysFunded, saysReady, targetCap, targetsNow, totalSteps } from "../../../../gen/frontend__fundPool.ts";
+import { type FundFacts, type FundStep, missing, monthAt, needsLock, type NewVaults, nextStep, saysChecking, saysFunded, saysReady, targetCap, targetsNow, totalSteps } from "../../../../gen/frontend__fundPool.ts";
 import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
 import type { SuggestedAmount } from "../vault/DepositAmount.tsx";
 import { networkFeeText } from "../../../wallets/owner/networkFee.ts";
-import { deadlineText, lockOpensText, stopHereText, targetPeriod } from "./facts.ts";
+import { countsFromText, deadlineText, lockOpensText, stopHereText, targetPeriod } from "./facts.ts";
 import type { LinkMonths } from "./sponsorLink.ts";
 
 export type StepState = "done" | "current" | "later";
@@ -74,7 +74,7 @@ export interface TellInput {
 export function toldOf({ facts, asset, nowMs, timeZone, newVaults = "NewVaultsUnknown" }: TellInput): Told {
   const step = nextStep(facts);
   const { exists } = facts.vault;
-  const total = totalSteps(exists, facts.vault.locks, newVaults);
+  const total = totalSteps(exists || facts.onHolding, needsLock(facts), newVaults);
   const locks = total === order.length;
   const kinds = order.filter((kind) => kind !== "StepLock" || locks);
   const at = step === "StepComplete" ? kinds.length : kinds.indexOf(step);
@@ -95,6 +95,7 @@ export function toldOf({ facts, asset, nowMs, timeZone, newVaults = "NewVaultsUn
   };
   const lockOpens = lockOpensText(facts, nowMs, timeZone);
   const checking = saysChecking(facts);
+  const countsFrom = countsFromText(facts, nowMs);
   const stopHere = lockOpens === undefined ? stopHereText(facts, nowMs, timeZone) : undefined;
   const count = `Step ${Math.min(at + 1, kinds.length)}`;
   return {
@@ -106,7 +107,7 @@ export function toldOf({ facts, asset, nowMs, timeZone, newVaults = "NewVaultsUn
     lockOpens,
     ready: saysReady(facts) ? `When ${month} starts, the pool shows as funded and work merged that month shares it.` : undefined,
     undone: saysReady(facts) && !locks ? `Withdrawing before ${month} begins would undo this.` : undefined,
-    thisMonth: saysFunded(facts) ? { text: `${running} is funded.`, funded: true } : checking ? { text: `The money is in. ${running} is being checked.`, funded: false } : undefined,
+    thisMonth: saysFunded(facts) ? { text: `${running} is funded.`, funded: true } : checking ? { text: countsFrom === undefined ? `The money is in. ${running} is being checked.` : `The money is in. ${running} counts from ${countsFrom}.`, funded: false } : undefined,
     stopHere,
   };
 }

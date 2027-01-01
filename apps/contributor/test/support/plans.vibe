@@ -108,7 +108,7 @@ const funding: { plan: FundingPlan } = { plan: { answer: "Facts", funded: [], un
 
 function plannedFacts(vaulted: boolean): PoolMonthFacts {
   const period = Number(new Date().toISOString().slice(0, 7).replace("-", ""))
-  return { read: "PoolCurrent", monthlyPool: true, period, amount: [1], priorAmount: [0], priorPending: false, freeNow: [vaulted ? 1 : 0], monthStartRead: vaulted, freeAtStart: [vaulted ? 1 : 0], withdrawnSince: false, pledgeSupport: false, pledged: [0] }
+  return { read: "PoolCurrent", monthlyPool: true, period, amount: [1], priorAmount: [0], priorPending: false, freeNow: [vaulted ? 1 : 0], monthStartRead: vaulted, freeAtStart: [vaulted ? 1 : 0], withdrawnSince: false, pledgeSupport: false, pledged: [0], hour: 0, freeAll: [vaulted ? 1 : 0], earlierAmount: [0], lockedElsewhere: [0], heldSinceStart: [vaulted ? 1 : 0] }
 }
 
 export const plannedFunding = Layer.succeed(PoolMonthFunding, {

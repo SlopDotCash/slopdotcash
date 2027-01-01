@@ -403,7 +403,7 @@ export function HowItWorksPage() {
                 <li>Connect and confirm the wallet that will own the vault. Your GitHub identity and that address become public and permanent.</li>
                 <li>Create the vault. Your wallet pays a one-time network fee: have about 0.01 SOL on Solana, or about $1 of ETH on Base or Robinhood Chain. Contributors are paid automatically each month unless you switch that off.</li>
                 <li>Deposit. The page fills in the amount and says by when it has to arrive. Money sent straight to the vault&apos;s address does not count.</li>
-                <li>Some vaults have month locks. There, a month counts only once you lock it, and the page lets you lock it when it begins. If you deposit for a coming month, come back when that month begins to lock it.</li>
+                <li>From 12 January 2027 a month counts as soon as its full amount is in the vault, whenever that is, and last month&apos;s amount counts first until it is set aside for payout. Some vaults have month locks. Until then a month counts there only once you lock it; afterwards a lock is optional.</li>
               </ol>
               <p className="mt-3">
                 Somebody else is paying? Once your project is active, you can copy a sponsor link on the deposit step. They need no Slop account, and depositors have no refund right. After you send a transaction, do not send it again: the page keeps checking it, and you can close it meanwhile. Reloading disconnects your wallet; connect it again to go on. To withdraw money or change automatic payment later, use Settings.

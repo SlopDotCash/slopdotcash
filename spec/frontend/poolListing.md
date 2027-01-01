@@ -40,8 +40,8 @@ A monthly pool's amount is the registry's amount for the current UTC month,
 its month override resolved (`pool.amount`). A monthly pool with no open
 security program is listed on /sponsors, agent discovery and Home only when
 that amount is positive and, while the funding read is current, the month is
-Funded (`P::poolDisplay`, [projections](./projections.md)): the vaults' first
-read of the 1st held the month, or its pledges lock it. A current read that
+Funded (`P::poolDisplay`, [projections](./projections.md)): the vaults hold the
+month now, or its pledges lock it. A current read that
 shows the month unfunded or withdrawn leaves the project out, whatever the
 owner configured or promised. A zero amount leaves the project out whatever any vault holds. A
 funding read that is loading, stale or failed cannot say whether the month is

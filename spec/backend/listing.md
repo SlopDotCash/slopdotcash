@@ -119,10 +119,12 @@ A registered project, neither retired nor restricted, is on Slop while
 its vaults hold the current UTC month's pool in any asset, a stablecoin or any
 token, or its paid security program is open, or its reward is an outside prize
 (operator decision, 1 January 2027). There is no minimum and no judgement of a
-token's value. A funding read that is loading, stale or failed removes nobody,
-and neither does a month whose first vault read is not in yet while the vault
-still holds what the month needs. The rule starts on 12 January 2027 at
-00:00 UTC, at least seven days after owners were told; before that every
+token's value. A month counts from the moment its money is in, whatever the
+vault held on the 1st, and no month lock is needed (`F::holdsThisMonth`, which
+runs from the same hour). Money an earlier month is still due counts for that
+month first, and a withdrawal that leaves the month short takes the project off.
+A funding read that is loading, stale or failed removes nobody. The rule starts
+on 12 January 2027 at 00:00 UTC, at least seven days after owners were told; before that every
 registered project shows as it did. A project comes back by itself on the next
 read that shows its month funded, and a new project starts off Slop until then.
 
@@ -130,12 +132,9 @@ read that shows its month funded, and a new project starts off Slop until then.
 import poolListing as L from "../frontend/poolListing"
 import projections as F from "../frontend/projections"
 import money as M from "../settlement/money"
-pure val onSlopStartsAtHours = 499920
+pure val onSlopStartsAtHours = F::heldMonthStartsAtHours
 pure def onSlopRuleRuns(now: int): bool = now >= onSlopStartsAtHours
-pure def monthNotReadYet(pool: F::PoolFacts): bool =
-  pool.read == F::PoolCurrent and pool.monthlyPool and M::positiveAmount(pool.amount) and not(pool.monthStartRead)
-    and M::compareAmounts(pool.freeNow, F::owedNow(pool)) >= 0
-pure def paysThisMonth(facts: L::ListingFacts): bool = L::listedThisMonth(facts) or monthNotReadYet(facts.pool)
+pure def paysThisMonth(facts: L::ListingFacts): bool = L::listedThisMonth(facts) or F::holdsThisMonth(facts.pool)
 pure def onSlop(facts: L::ListingFacts, now: int): bool = not(onSlopRuleRuns(now)) or paysThisMonth(facts)
 pure def lawEveryoneIsOnSlopBeforeTheStart(facts: L::ListingFacts, now: int): bool =
   not(onSlopRuleRuns(now)) implies onSlop(facts, now)
@@ -147,18 +146,22 @@ pure def lawUnusableReadRemovesNobody(facts: L::ListingFacts, now: int): bool =
   (not(L::fundingUsable(facts.pool)) and M::positiveAmount(facts.pool.amount)) implies onSlop(facts, now)
 pure def lawUnfundedMonthIsOffSlop(facts: L::ListingFacts, now: int): bool =
   (onSlopRuleRuns(now) and facts.pool.monthlyPool and not(facts.securityOpen) and L::fundingUsable(facts.pool)
-    and facts.pool.monthStartRead and F::poolDisplay(facts.pool) != F::PoolFunded) implies not(onSlop(facts, now))
+    and not(F::holdsThisMonth(facts.pool)) and F::poolDisplay(facts.pool) != F::PoolFunded) implies not(onSlop(facts, now))
+pure def lawHeldMonthIsOnSlop(facts: L::ListingFacts, now: int): bool = F::holdsThisMonth(facts.pool) implies onSlop(facts, now)
 pure def lawListedProjectIsOnSlop(facts: L::ListingFacts, now: int): bool = L::listedThisMonth(facts) implies onSlop(facts, now)
 pure val factsValues = Set(
   { securityOpen: false, pool: F::fundedPool },
-  { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0) } },
+  { securityOpen: false, pool: F::heldPool },
+  { securityOpen: false, pool: { ...F::heldPool, freeAll: List(15) } },
+  { securityOpen: false, pool: { ...F::heldPool, freeAll: List(0), heldSinceStart: List(0) } },
+  { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0), freeAll: List(0) } },
   { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), monthStartRead: false } },
-  { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0), monthStartRead: false } },
-  { securityOpen: true, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0) } },
+  { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0), freeAll: List(0), monthStartRead: false } },
+  { securityOpen: true, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0), freeAll: List(0) } },
   { securityOpen: false, pool: { ...F::fundedPool, read: F::PoolFailed, freeAtStart: List(0) } },
   { securityOpen: false, pool: { ...F::fundedPool, read: F::PoolFailed, amount: List(0) } },
   { securityOpen: false, pool: { ...F::fundedPool, monthlyPool: false, amount: List(0) } })
-pure val nowValues = Set(0, onSlopStartsAtHours - 1, onSlopStartsAtHours, onSlopStartsAtHours + 24)
+pure val nowValues = Set(0).union(Set(onSlopStartsAtHours - 1)).union(Set(onSlopStartsAtHours)).union(Set(onSlopStartsAtHours + 24))
 ```
 
 ### A project that is not on Slop is on no public list and its public reads answer not found
@@ -226,13 +229,16 @@ pure def lawClosedProjectTakesNoDeposit(read: PublicRead, hasVault: bool): bool 
   read != Listed implies not(fundingRecordServed(read, hasVault))
 ```
 
-### The owner hears once before the rule starts and once when the project comes off Slop
+### The owner hears once before the rule starts and once for each month the project comes off Slop
 
 From the release on, the owner of a project that would not be on Slop gets one
-Inbox notice with the date and a link to the fund page. Once the rule runs, a
-project that was registered before the start, or whose vault held an earlier
-month, gets one more when it is not on Slop. A project that was never on Slop
-hears nothing. The notices use the `project_revision` kind and recipients of
+Inbox notice with the date and a link to the fund page. Once the rule runs, the
+owner gets one for each UTC month in which the project comes off, and never a
+second for the same month. It comes off when it was on: for its first such
+notice because it was registered before the start, and in any month because its
+vaults held last month's or this month's amount at some point since the month's
+first read (`heldLately`). A project that only stays off hears nothing more, and
+one that was never on Slop hears nothing. The notices use the `project_revision` kind and recipients of
 the [backlog rule](./backlogRule.md), under the key prefix `on-slop:`, send no
 new kind of email, and no key is sent twice. A funding read that cannot be
 used sends nothing.
@@ -245,13 +251,26 @@ pure def onSlopNotice(facts: L::ListingFacts, now: int, wasOn: bool): OnSlopNoti
   else if (wasOn) CameOffNotice else NoOnSlopNotice
 pure def onSlopNoticeKind(notice: OnSlopNotice): str =
   if (notice == ComingOffNotice) "preview" else if (notice == CameOffNotice) "off" else ""
-pure def noticeUnsent(kind: str, sentKinds: Set[str]): bool = kind != "" and not(sentKinds.contains(kind))
+pure def heldLately(pool: F::PoolFacts): bool =
+  (M::positiveAmount(pool.amount) and M::compareAmounts(pool.heldSinceStart, pool.amount) >= 0)
+    or (M::positiveAmount(pool.earlierAmount) and M::compareAmounts(pool.heldSinceStart, pool.earlierAmount) >= 0)
+pure def wasOnSlop(pool: F::PoolFacts, registeredBefore: bool, offSent: bool): bool =
+  (registeredBefore and not(offSent)) or heldLately(pool)
+pure def noticeMark(kind: str, period: int): int = if (kind == "preview") 1 else if (kind == "off") period else 0
+pure def noticeUnsent(kind: str, period: int, sentMarks: Set[int]): bool =
+  noticeMark(kind, period) > 0 and not(sentMarks.contains(noticeMark(kind, period)))
 pure def lawNoticeNeverForAProjectThatPays(facts: L::ListingFacts, now: int, wasOn: bool): bool =
   paysThisMonth(facts) implies onSlopNotice(facts, now, wasOn) == NoOnSlopNotice
 pure def lawPreviewOnlyBeforeTheStart(facts: L::ListingFacts, now: int, wasOn: bool): bool =
   onSlopNotice(facts, now, wasOn) == ComingOffNotice implies not(onSlopRuleRuns(now))
-pure def lawEachNoticeIsSentOnce(kind: str, sentKinds: Set[str]): bool =
-  sentKinds.contains(kind) implies not(noticeUnsent(kind, sentKinds))
+pure def lawEachNoticeIsSentOnce(kind: str, period: int, sentMarks: Set[int]): bool =
+  not(noticeUnsent(kind, period, sentMarks.union(Set(noticeMark(kind, period)))))
+pure def lawAnotherMonthIsToldAgain(period: int): bool = noticeUnsent("off", period, Set(1).union(Set(period - 1)))
+pure def lawAProjectThatOnlyStaysOffIsNotToldAgain(pool: F::PoolFacts, registeredBefore: bool): bool =
+  not(heldLately(pool)) implies not(wasOnSlop(pool, registeredBefore, true))
 pure val kindValues = Set("", "preview", "off")
-pure val sentKindsValues = Set(Set(), Set("preview"), Set("preview", "off"))
+pure val periodValues = Set(202701, 202702)
+pure val sentMarksValues = Set(Set(), Set(1), Set(1, 202701))
+pure val poolValues = factsValues.map(facts => facts.pool)
+pure val registeredBeforeValues = Set(true, false)
 ```

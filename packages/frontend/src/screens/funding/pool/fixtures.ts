@@ -28,6 +28,7 @@ function factsOf({ cap = 1_000_000_000n, capNow = 0n, confirmed = false, vault =
     priorOwed: toAmount(0n),
     walletConfirmed: confirmed || vault,
     vault: { exists: vault, locks, startedEarlier: false, startRead: read, free: toAmount(free), openLocked: toAmount(0n) },
+    onHolding: false,
   };
 }
 

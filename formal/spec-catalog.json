@@ -2448,7 +2448,7 @@
     },
     {
       "path": "spec/backend/listing.md",
-      "sha256": "52a850c844fee529695970ac1d278f93afda89ee09f69aeca767a986575d2209",
+      "sha256": "2bab82611eb54895ec70e0d02e38afd1be49c2000b7b1bbeddae3cdf1ffd9e0a",
       "module": "backend__listing",
       "stories": [
         {
@@ -2499,7 +2499,6 @@
           "definitions": [
             "onSlopStartsAtHours",
             "onSlopRuleRuns",
-            "monthNotReadYet",
             "paysThisMonth",
             "onSlop",
             "lawEveryoneIsOnSlopBeforeTheStart",
@@ -2507,6 +2506,7 @@
             "lawOpenProgramOrOutsidePrizeIsOnSlop",
             "lawUnusableReadRemovesNobody",
             "lawUnfundedMonthIsOffSlop",
+            "lawHeldMonthIsOnSlop",
             "lawListedProjectIsOnSlop",
             "factsValues",
             "nowValues"
@@ -2514,7 +2514,7 @@
         },
         {
           "heading": "Story: Show only projects that pay / A project that is not on Slop is on no public list and its public reads answer not found",
-          "line": 164,
+          "line": 167,
           "definitions": [
             "Reader",
             "ruleHours",
@@ -2534,25 +2534,33 @@
         },
         {
           "heading": "Story: Show only projects that pay / The owner and a sponsor can still open a project that is not on Slop to fund it",
-          "line": 211,
+          "line": 214,
           "definitions": [
             "fundingRecordServed",
             "lawClosedProjectTakesNoDeposit"
           ]
         },
         {
-          "heading": "Story: Show only projects that pay / The owner hears once before the rule starts and once when the project comes off Slop",
-          "line": 229,
+          "heading": "Story: Show only projects that pay / The owner hears once before the rule starts and once for each month the project comes off Slop",
+          "line": 232,
           "definitions": [
             "OnSlopNotice",
             "onSlopNotice",
             "onSlopNoticeKind",
+            "heldLately",
+            "wasOnSlop",
+            "noticeMark",
             "noticeUnsent",
             "lawNoticeNeverForAProjectThatPays",
             "lawPreviewOnlyBeforeTheStart",
             "lawEachNoticeIsSentOnce",
+            "lawAnotherMonthIsToldAgain",
+            "lawAProjectThatOnlyStaysOffIsNotToldAgain",
             "kindValues",
-            "sentKindsValues"
+            "periodValues",
+            "sentMarksValues",
+            "poolValues",
+            "registeredBeforeValues"
           ]
         }
       ],
@@ -2600,15 +2608,15 @@
         },
         {
           "target": "../contributor/publication.md",
-          "line": 168
+          "line": 171
         },
         {
           "target": "./revisionReceipts.md",
-          "line": 172
+          "line": 175
         },
         {
           "target": "./backlogRule.md",
-          "line": 236
+          "line": 242
         }
       ]
     },
@@ -16525,7 +16533,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "3c7203d0c79b6a9ad487b93f92af35c5eff29dc9c8ab2ee65113e872fd582490",
+      "sha256": "9ee738c978fb84c3fb412bd7fea7199cc611aa115ffcbb3e7451d9884178cf70",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -16622,6 +16630,7 @@
             "FundMonth",
             "VaultFacts",
             "FundFacts",
+            "countsOnHolding",
             "noMonth",
             "monthAt",
             "targetsNow",
@@ -16630,12 +16639,15 @@
             "targetCap",
             "lawAFundedMonthIsNeverTheTarget",
             "lawAMissedFirstReadAimsAtNextMonth",
+            "lawAnUnfundedMonthIsTheTargetOnceHoldingCounts",
+            "hourValues",
+            "lawEveryMonthCountsOnHoldingFromTheStart",
             "lawALockCanStillSaveThisMonth"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / A balance known to be old asks for nothing",
-          "line": 235,
+          "line": 246,
           "definitions": [
             "PoolReading",
             "readingUsable",
@@ -16675,7 +16687,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
-          "line": 327,
+          "line": 338,
           "definitions": [
             "ReviewAnswer",
             "reviewAnswer",
@@ -16690,7 +16702,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 357,
+          "line": 368,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -16715,7 +16727,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 407,
+          "line": 419,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -16730,7 +16742,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 448,
+          "line": 460,
           "definitions": [
             "NewVaults",
             "totalSteps",
@@ -16740,6 +16752,7 @@
             "withLocksValues",
             "newVaultsValues",
             "FundStep",
+            "needsLock",
             "nextStep",
             "lawNoMoneyBeforeAVault",
             "lawADepositIsAskedOnlyWhenMoneyIsMissing",
@@ -16756,7 +16769,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A sponsor's link carries a number of months, and the page works the amount out",
-          "line": 513,
+          "line": 532,
           "definitions": [
             "linkMonths",
             "SponsorAsk",
@@ -16785,7 +16798,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 581,
+          "line": 600,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -16802,7 +16815,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 606,
+          "line": 625,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -16817,7 +16830,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 634,
+          "line": 653,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -16834,7 +16847,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 665,
+          "line": 684,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
@@ -16875,12 +16888,16 @@
           "line": 128
         },
         {
+          "target": "./projections.md",
+          "line": 208
+        },
+        {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 265
+          "line": 276
         },
         {
           "target": "./ownerVault.md",
-          "line": 267
+          "line": 278
         }
       ]
     },
@@ -17533,7 +17550,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "956aa3fb190efe055632e6314e5d2421a5e4c980679462504502284724e0ace0",
+      "sha256": "790a75d2c55a87427d2f0fc6594f76c264d0688d21d2a51e4e7ec60b88164e19",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -17864,7 +17881,7 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "7a46120bf4524c96772335f3919567a7a49d785d2713093ce784ae419dad3d5d",
+      "sha256": "ebf9a74078284971883c4a07e4e4388a4abceb392eca9e4fddd84bc79651dbed",
       "module": "frontend__poolListing",
       "stories": [
         {
@@ -18700,7 +18717,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "e50bf5bdc393a9dfe9a6d3a32e8be68a834c665641e129ef7ff0ce62710bb3a1",
+      "sha256": "347b01409da516ab45dba7f343a9058670b1bf45f0d2676e32301ed27672c6ce",
       "module": "frontend__projections",
       "stories": [
         {
@@ -18725,15 +18742,15 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 701
+          "line": 743
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 764
+          "line": 806
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 917
+          "line": 959
         }
       ],
       "rules": [
@@ -18925,12 +18942,20 @@
             "PoolDisplay",
             "PoolFacts",
             "fundedOnFirstFrom",
+            "heldMonthStartsAtHours",
+            "heldRuleRuns",
+            "heldOwed",
             "owedNow",
+            "shownPool",
+            "holdsThisMonth",
             "promisedAtStart",
             "poolDisplay",
             "lawOnlyCurrentReadsShowMoney",
             "lockedByPledges",
             "lawFundedIsCovered",
+            "lawAHeldMonthIsFunded",
+            "lawTheFirstReadDecidesNothingOnceHeldCounts",
+            "lawAnEarlierMonthStillOwedCountsFirst",
             "lawPromiseNeedsTheFirst",
             "lawWithdrawnNeedsWithdrawal",
             "lawPledgedMonthIsLockedFunded",
@@ -18940,7 +18965,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so",
-          "line": 525,
+          "line": 559,
           "definitions": [
             "FundingTag",
             "fundingUnverifiedText",
@@ -18955,7 +18980,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / A project's month shows shares while funded and merged pull requests otherwise",
-          "line": 561,
+          "line": 595,
           "definitions": [
             "MonthMeasure",
             "monthMeasure",
@@ -18970,7 +18995,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / A month that is not Funded says it is unfunded, and an owner's own text adds no amount",
-          "line": 605,
+          "line": 639,
           "definitions": [
             "unfundedNoticeText",
             "pledgedBountyText",
@@ -18985,7 +19010,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / A pool says what it pays in and nothing about its value",
-          "line": 648,
+          "line": 682,
           "definitions": [
             "paidInShown",
             "paidInPrefix",
@@ -18996,12 +19021,14 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 668,
+          "line": 702,
           "definitions": [
+            "keptNow",
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
             "lawUnpromisedMonthNeverRefuses",
             "fundedPool",
+            "heldPool",
             "poolValues",
             "withdrawalValues",
             "vaultFreeValues"
@@ -19009,7 +19036,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 703,
+          "line": 745,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -19021,7 +19048,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 729,
+          "line": 771,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -19038,7 +19065,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 770,
+          "line": 812,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -19056,7 +19083,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / A public deposit asks the wallet only while the project stands as it was reviewed",
-          "line": 807,
+          "line": 849,
           "definitions": [
             "ProjectRead",
             "DepositStanding",
@@ -19071,7 +19098,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 844,
+          "line": 886,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -19088,7 +19115,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 881,
+          "line": 923,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -19100,7 +19127,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 923,
+          "line": 965,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -19123,7 +19150,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 982,
+          "line": 1024,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -19204,59 +19231,59 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 474
+          "line": 487
         },
         {
           "target": "./vaultLocks.md",
-          "line": 480
+          "line": 493
         },
         {
           "target": "./poolListing.md",
-          "line": 531
+          "line": 565
         },
         {
           "target": "../backend/projects.md",
-          "line": 537
+          "line": 571
         },
         {
           "target": "./views.md",
-          "line": 613
+          "line": 647
         },
         {
           "target": "./vaultLocks.md",
-          "line": 677
+          "line": 712
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 705
+          "line": 747
         },
         {
           "target": "./requests.md",
-          "line": 708
+          "line": 750
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 732
+          "line": 774
         },
         {
           "target": "./ownerVault.md#a-deposit-asks-the-wallet-only-while-the-vault-holds-no-more-than-its-review-showed",
-          "line": 816
+          "line": 858
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 883
+          "line": 925
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 891
+          "line": 933
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 935
+          "line": 977
         },
         {
           "target": "../ui/status.md",
-          "line": 992
+          "line": 1034
         }
       ]
     },
@@ -19590,7 +19617,7 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "c7e57f80de5787ed81c37e615c9d7c5ec4765b6f34f02ca1eb5763ab4e6f2ad7",
+      "sha256": "02802052175cfd54c94010cb31bb27df78ef066462fa0a677d10ab0abc60ff6a",
       "module": "frontend__recordPages",
       "stories": [
         {
@@ -19603,11 +19630,11 @@
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits",
-          "line": 208
+          "line": 207
         },
         {
           "heading": "Story: See what members earned each month",
-          "line": 264
+          "line": 263
         }
       ],
       "rules": [
@@ -19673,7 +19700,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / An unverified authority links to what it means and the step its owner takes",
-          "line": 181,
+          "line": 180,
           "definitions": [
             "verifiedAuthorityLabel",
             "unverifiedAuthorityLabel",
@@ -19684,7 +19711,7 @@
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing",
-          "line": 214,
+          "line": 213,
           "definitions": [
             "ArchivedCap",
             "ArchivedPool",
@@ -19698,7 +19725,7 @@
         },
         {
           "heading": "Story: See what members earned each month / A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once",
-          "line": 275,
+          "line": 274,
           "definitions": [
             "BoardRecipient",
             "BoardReceipt",
@@ -19712,7 +19739,7 @@
         },
         {
           "heading": "Story: See what members earned each month / A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted",
-          "line": 292,
+          "line": 291,
           "definitions": [
             "BoardMember",
             "memberLogin",
@@ -19726,7 +19753,7 @@
         },
         {
           "heading": "Story: See what members earned each month / Each month lists every member and every project with what they were paid",
-          "line": 316,
+          "line": 315,
           "definitions": [
             "BoardProject",
             "BoardMonth",
@@ -19761,19 +19788,19 @@
         },
         {
           "target": "../backend/listing.md#story-show-only-projects-that-pay",
-          "line": 114
+          "line": 113
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 189
+          "line": 188
         },
         {
           "target": "../backend/projects.md",
-          "line": 196
+          "line": 195
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 220
+          "line": 219
         }
       ]
     },
@@ -20434,7 +20461,7 @@
     },
     {
       "path": "spec/frontend/vaultLocks.md",
-      "sha256": "beda28f4e790db2febcef37b9f3a3aa5cdb3365e47c6485b918d0f1953a8bb15",
+      "sha256": "2ca832fe3536dcc21ac51753ba042472d824f9e9f32cfce1f5e2c5a400fb3479",
       "module": "frontend__vaultLocks",
       "stories": [
         {
@@ -20486,7 +20513,7 @@
           ]
         },
         {
-          "heading": "Story: Withdraw only funds the month's promise or locks leave free / A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them",
+          "heading": "Story: Withdraw only funds the month's promise or locks leave free / A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard covers what no lock does",
           "line": 118,
           "definitions": [
             "VaultLocks",
@@ -20498,6 +20525,7 @@
             "lawUnreadLocksLeaveItToTheContract",
             "lawLockVaultSkipsThePageGuard",
             "lawVaultWithoutLocksKeepsThePromise",
+            "lawUnlockedMoneyThatFundsAMonthIsGuarded",
             "noLocks",
             "locksValues"
           ]
@@ -20541,7 +20569,7 @@
         },
         {
           "target": "../settlement/monthPledges.md",
-          "line": 136
+          "line": 139
         }
       ]
     },
@@ -42810,7 +42838,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "5ced99b1aab66a78af7d576c4dd182689557d3eb14bf597e1f51b38d135ef84a",
+      "sha256": "1832f1fa69773fa0bd4d45ba9275abc9a525ea0bd27f77624f4a754ae3b516ca",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -42831,11 +42859,11 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read",
-          "line": 578
+          "line": 579
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero",
-          "line": 619
+          "line": 620
         }
       ],
       "rules": [
@@ -43038,7 +43066,7 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read / An ordinary vault read stores its month pledges, keeping the newest read of each month",
-          "line": 580,
+          "line": 581,
           "definitions": [
             "withMonthPledges",
             "alwaysPledgesOfTheOrdinaryVault",
@@ -43053,7 +43081,7 @@
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A failed refresh keeps the last totals marked stale",
-          "line": 621,
+          "line": 622,
           "definitions": [
             "Freshness",
             "ShownBalance",
@@ -43069,7 +43097,7 @@
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A page that asks for money can read a vault's latest totals, which are never stored or shown as funds",
-          "line": 649,
+          "line": 650,
           "definitions": [
             "LatestRead",
             "latestServed",
@@ -43099,15 +43127,15 @@
         },
         {
           "target": "../frontend/projections.md",
-          "line": 551
+          "line": 552
         },
         {
           "target": "./monthPledges.md",
-          "line": 583
+          "line": 584
         },
         {
           "target": "../frontend/ownerVault.md",
-          "line": 661
+          "line": 662
         }
       ]
     },
