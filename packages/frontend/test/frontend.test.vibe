@@ -3,6 +3,7 @@ import { TestClock } from "effect/testing"
 import { CallerLive } from "@repo/backend/caller"
 import { api as backendApi, emailVerification, emailVerify } from "@repo/backend/client"
 import { backend, backendServices, slopbotAccess } from "@repo/backend/live"
+import { registryReaders } from "@repo/backend/placement"
 import { api as contributorApi } from "@repo/contributor/client"
 import { contributorAudience } from "@repo/points/live"
 import { api as feesApi } from "@repo/fees/client"
@@ -3823,6 +3824,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           paymentNetworks({}),
           reservedAwardFeedAccess(undefined),
           slopbotAccess(undefined),
+          registryReaders({}),
           Layer.succeed(PublicSecurity, { restrictions: () => Effect.succeed([]), vetting: () => Effect.succeed({ state: "cleared" }) }),
         )
         return Layer.provideMerge(Layer.provideMerge(EnforcementRowsLive, Layer.mergeAll(noticePorts, contributorAudience)), base)
