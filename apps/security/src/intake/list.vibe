@@ -144,7 +144,7 @@ function listedRoles(actor: Actor, standing: CaseStanding, stored: StoredIntake,
 
 effect function candidatesOf(actor: Actor, scoped: ReadonlyArray<string>, moderator: boolean) {
   const scope = scoped.length === 0 ? sql`` : sql` OR c.project_id IN (SELECT value FROM json_each(${JSON.stringify(scoped)}))`
-  const disputes = moderator ? sql` OR c.appeal_state <> 'none' OR c.related_party_review <> 'not-applicable'` : sql``
+  const disputes = moderator ? sql` OR c.appeal_state = 'open' OR c.related_party_review = 'pending'` : sql``
   return try rows(SubmissionRow, sql`SELECT s.* FROM security_submissions s JOIN security_submission_intake i ON i.submission_id=s.id JOIN security_cases c ON c.id=i.case_id WHERE s.reporter_github_id<>${actor.githubId} AND NOT ${depositHeldOn("c.id")} AND (c.id IN (SELECT case_id FROM security_case_members WHERE github_id=${actor.githubId} AND revoked_at IS NULL)${scope}${disputes}) ORDER BY s.created_at DESC LIMIT ${listLimit}`)
 }
 
