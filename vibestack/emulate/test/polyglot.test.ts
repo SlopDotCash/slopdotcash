@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust paddle-lemonsqueezy-chargebee crates", () => {
+    const root = makeTempDir("vs-emu-rust-paddle-lemonsqueezy-chargebee-");
+    writeFiles(root, {
+      "src/main.rs": ["use paddle::Client;", "use lemonsqueezy::Client;", "use chargebee::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chargebee", "lemonsqueezy", "paddle"]);
+  });
+});
