@@ -51,7 +51,7 @@ const intakeCapOf = Schema.is(IntakeCapField)
 const rewardAssetOf = Schema.is(RewardAssetField)
 
 function limbsOf(minor: string): Amount {
-  if (!minorDigits.test(minor)) return [1]
+  if (!minorDigits.test(minor)) return [...zero]
   const limbs: number[] = []
   for (let end = minor.length; end > 0; end -= 3) limbs.push(Number(minor.slice(Math.max(0, end - 3), end)))
   return limbs
