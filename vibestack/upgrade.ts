@@ -1290,7 +1290,7 @@ export async function upgradeProject(root: string, options: UpgradeOptions = {})
         nextFiles[rel] = nextHash;
       } else {
         conflicts.push(rel);
-        nextFiles[rel] = prevHash ?? currentHash;
+        if (prevHash) nextFiles[rel] = prevHash;
         warn(`Preserved locally modified ${rel} (pass --force to overwrite)`);
       }
     }
