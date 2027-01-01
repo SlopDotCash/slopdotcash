@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin devcycle-softr-bamboohr SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-devcycle-softr-bamboohr-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.devcycle.Client", "import com.softr.Client", "import com.bamboohr.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bamboohr", "devcycle", "softr"]);
+  });
+});
