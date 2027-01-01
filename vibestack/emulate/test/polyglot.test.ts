@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin eventbrite-meetup-partiful SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-eventbrite-meetup-partiful-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.eventbrite.Client", "import com.meetup.Client", "import com.partiful.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["eventbrite", "meetup", "partiful"]);
+  });
+});
