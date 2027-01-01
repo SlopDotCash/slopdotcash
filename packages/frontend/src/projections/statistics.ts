@@ -396,7 +396,7 @@ function bucketOf<T>(map: Map<string, T>, key: string, create: () => T): T {
 
 /** @throws {never} */
 function clientOf(attribution: ModelAttribution): string | null {
-  return clientKey(attribution.client ?? attribution.run?.client);
+  return clientKey(attribution.client) ?? clientKey(attribution.run?.client);
 }
 
 /** @throws {never} */
