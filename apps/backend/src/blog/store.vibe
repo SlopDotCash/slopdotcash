@@ -105,11 +105,19 @@ effect function postOf(row: PostRow) {
   return post
 }
 
-export effect function publishedPosts() {
-  const found = try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE ${live(try isoNow())} ORDER BY published_at DESC, id ASC LIMIT 200`)
+effect function livePosts(limit: number) {
+  const found = try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE ${live(try isoNow())} ORDER BY published_at DESC, id ASC LIMIT ${limit}`)
   const media = try mediaById(found.flatMap(attached))
   const now = try Clock.currentTimeMillis
   return found.map((row) => summaryOf(row, media, now))
+}
+
+export effect function publishedPosts() {
+  return try livePosts(200)
+}
+
+export effect function sitemapPosts() {
+  return try livePosts(50000)
 }
 
 export effect function everyPost() {

@@ -2,7 +2,7 @@
 import { type ShareCard, maxFeedPosts, playerWidth, shareCardOf } from "../../gen/backend__blog.effect.vibe"
 import { validSlug } from "./body.ts"
 import { feedXml, lastChanged, playerAddress, postAddress, postingJson, siteImage, siteOrigin, sitemapXml } from "./feed.ts"
-import { publishedPost, publishedPosts } from "./store.vibe"
+import { publishedPost, publishedPosts, sitemapPosts } from "./store.vibe"
 
 export interface BlogImage {
   readonly url: string
@@ -49,7 +49,7 @@ export effect function blogPostHead(slug: string) {
 }
 
 export effect function blogSitemap() {
-  return sitemapXml(try publishedPosts())
+  return sitemapXml(try sitemapPosts())
 }
 
 export effect function blogFeed() {
