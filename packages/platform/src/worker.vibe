@@ -169,7 +169,7 @@ effect function routable<E, R>(app: HttpServerResponse.HttpServerResponse!E!R) {
   const path = end === -1 ? request.url : request.url.slice(0, end)
   const decodable = Exit.isSuccess(try exit(Effect.try(() => decodeURI(path))))
   if (decodable) return try app
-  return try provideService(app, HttpServerRequest.HttpServerRequest, request.modify({ url: `${path.replaceAll("%", "%25")}${request.url.slice(path.length)}` }))
+  return try provideService(app, HttpServerRequest.HttpServerRequest, request.modify({ url: `${path.replace(/%(?![0-9A-Fa-f]{2})/gu, "%25")}${request.url.slice(path.length)}` }))
 }
 
 export interface Site<Env extends object, S, LE, K extends string> {
