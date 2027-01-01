@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust litellm-braintrust-arize crates", () => {
+    const root = makeTempDir("vs-emu-rust-litellm-braintrust-arize-");
+    writeFiles(root, {
+      "src/main.rs": ["use litellm::Client;", "use braintrust::Client;", "use arize::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arize", "braintrust", "litellm"]);
+  });
+});
