@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees atlan-alation-collibra SDK imports", () => {
+    const root = makeTempDir("vs-emu-atlan-alation-collibra-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"atlan\";", "import x1 from \"alation\";", "import x2 from \"collibra\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alation", "atlan", "collibra"]);
+  });
+});
