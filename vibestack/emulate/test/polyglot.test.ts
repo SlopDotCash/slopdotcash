@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift victoriametrics-materialize-risingwave SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-victoriametrics-materialize-risingwave-");
+    writeFiles(root, {
+      "src/App.swift": ["import Victoriametrics", "import Materialize", "import Risingwave"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["materialize", "risingwave", "victoriametrics"]);
+  });
+});
