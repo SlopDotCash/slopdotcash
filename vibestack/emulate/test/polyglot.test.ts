@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust yugabytedb-tidb-vitess crates", () => {
+    const root = makeTempDir("vs-emu-rust-yugabytedb-tidb-vitess-");
+    writeFiles(root, {
+      "src/main.rs": ["use yugabytedb::Client;", "use tidb::Client;", "use vitess::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["tidb", "vitess", "yugabytedb"]);
+  });
+});
