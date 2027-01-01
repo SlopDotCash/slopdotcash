@@ -198,7 +198,7 @@ function traceBound(row: Qualification, pull: TracedPull, merged: number): boole
   if (row.endCommit.toLowerCase() !== pull.headSha.toLowerCase()) return false
   const started = row.sessionStartedAt === null ? Number.NaN : millisOf(row.sessionStartedAt)
   const ended = row.sessionEndedAt === null ? Number.NaN : millisOf(row.sessionEndedAt)
-  return Number.isSafeInteger(started) && Number.isSafeInteger(ended) && started >= millisOf(row.runCreatedAt) && ended <= merged
+  return Number.isSafeInteger(started) && Number.isSafeInteger(ended) && started <= ended && started >= millisOf(row.runCreatedAt) && ended <= merged
 }
 
 export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, ReadonlyArray<Qualification>>, registry: Registry): TraceBinding | undefined {

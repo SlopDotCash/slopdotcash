@@ -1449,6 +1449,7 @@ import { seededGithub, slopbotFake } from fakes
           wrongEndCommit: bound([row("run_x", { endCommit: "e".repeat(40), sessionStartedAt: "2026-12-02T08:30:00.000Z", sessionEndedAt: "2026-12-02T09:30:00.000Z" })]),
           sessionBeforeRun: bound([row("run_x", { endCommit: "d".repeat(40), sessionStartedAt: "2026-12-02T07:59:00.000Z", sessionEndedAt: "2026-12-02T09:30:00.000Z" })]),
           sessionAfterMerge: bound([row("run_x", { endCommit: "d".repeat(40), sessionStartedAt: "2026-12-02T08:30:00.000Z", sessionEndedAt: "2026-12-02T10:00:01.000Z" })]),
+          sessionInverted: bound([row("run_x", { endCommit: "d".repeat(40), sessionStartedAt: "2026-12-02T09:59:00.000Z", sessionEndedAt: "2026-12-02T08:01:00.000Z" })]),
         },
         doubled: scoring.ledger.filter((event) => event.category === "trace-doubling").map((event) => [event.id, event.actor.login, event.scoreThirds, event.workUnitId, event.traceRunId]).sort(),
         standings: scoring.leaders.map((leader) => [leader.actor.login, leader.scoreThirds, leader.pointThirds.mergedPullRequests, leader.acceptedOutcomes.mergedPullRequests]).sort(),
@@ -1470,6 +1471,7 @@ import { seededGithub, slopbotFake } from fakes
           wrongEndCommit: null,
           sessionBeforeRun: null,
           sessionAfterMerge: null,
+          sessionInverted: null,
         },
         doubled: [
           ["PR_801:merged:trace", "alice", 1, "wu_slopdotcash_slop_pr_801", "run_alias"],
