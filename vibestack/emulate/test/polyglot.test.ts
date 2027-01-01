@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust brightflag-procore-autodesk crates", () => {
+    const root = makeTempDir("vs-emu-rust-brightflag-procore-autodesk-");
+    writeFiles(root, {
+      "src/main.rs": ["use brightflag::Client;", "use procore::Client;", "use autodesk::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["autodesk", "brightflag", "procore"]);
+  });
+});
