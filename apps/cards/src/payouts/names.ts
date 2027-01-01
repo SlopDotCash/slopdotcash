@@ -34,7 +34,21 @@ function covers(first: readonly string[], second: readonly string[]): boolean {
   const [short, long] = first.length <= second.length ? [first, second] : [second, first];
   if (short.length === 0) return false;
   if (short.length === 1 && long.length > 1) return false;
-  return short.every((word) => long.some((other) => word === other || oneLetterApart(word, other)));
+  const takenBy = new Array<number>(long.length).fill(-1);
+  const place = (index: number, seen: boolean[]): boolean => {
+    const word = short[index] ?? "";
+    for (let other = 0; other < long.length; other += 1) {
+      const candidate = long[other] ?? "";
+      if (seen[other] || (word !== candidate && !oneLetterApart(word, candidate))) continue;
+      seen[other] = true;
+      if (takenBy[other] === -1 || place(takenBy[other] ?? -1, seen)) {
+        takenBy[other] = index;
+        return true;
+      }
+    }
+    return false;
+  };
+  return short.every((_, index) => place(index, new Array<boolean>(long.length).fill(false)));
 }
 
 /** @throws {never} */
