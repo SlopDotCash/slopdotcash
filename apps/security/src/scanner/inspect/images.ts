@@ -232,7 +232,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
     const offset = uint32(bytes, offsetAt);
     const length = uint32(bytes, lengthAt);
     if (end === null || length === 0) continue;
-    end = offset < directoryEnd || offset + length > bytes.length ? null : Math.max(end, offset + length);
+    end = offset < directoryEnd || offset + length > bytes.length || (tables ?? []).some((table) => offset < table.offset + table.length && table.offset < offset + length) ? null : Math.max(end, offset + length);
   }
   return end !== null && bytes.length <= align4(end);
 }
