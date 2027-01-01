@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees convertcom-funnelenvy-tealiumiq SDK imports", () => {
+    const root = makeTempDir("vs-emu-convertcom-funnelenvy-tealiumiq-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"convertcom\";", "import x1 from \"funnelenvy\";", "import x2 from \"tealiumiq\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["convertcom", "funnelenvy", "tealiumiq"]);
+  });
+});
