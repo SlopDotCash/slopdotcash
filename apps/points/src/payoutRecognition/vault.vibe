@@ -3,6 +3,7 @@ import { boundedBytes } from "@repo/platform/browser"
 import { type PublicVaultPayment, PublicVaultPaymentPage } from "@repo/ports/settlement"
 import { payoutPageReadAgain } from "../../gen/points__payoutRecognition.effect.vibe"
 import type { Award } from "../kernels/records/canonical.ts"
+import { instantOf } from "../kernels/records/instants.ts"
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
@@ -32,6 +33,8 @@ const unavailable = "Published payout history unavailable"
 const invalidPage = "Invalid published payout history"
 const refusals = { history: "Invalid payout history", duplicate: "Duplicate payout record", count: "Payout history count differs", incomplete: "Incomplete payout history" }
 const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
+const projectPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+const exactUtcPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u
 const baseUnitsPattern = /^(?:0|[1-9][0-9]{0,38})$/u
 const maxBaseUnits = "340282366920938463463374607431768211455"
 
@@ -57,10 +60,15 @@ function baseUnits(text: string) {
     (text.length < maxBaseUnits.length || (text.length === maxBaseUnits.length && text <= maxBaseUnits))
 }
 
+function exactUtc(text: string) {
+  return exactUtcPattern.test(text) && instantOf(text) !== null
+}
+
 export function paymentValid(payment: PublicVaultPayment) {
   return Number.isSafeInteger(payment.assetDecimals) && payment.assetDecimals >= 0 && payment.assetDecimals <= 36 &&
     baseUnits(payment.netBase) && (payment.contributionMonth === null || monthPattern.test(payment.contributionMonth)) &&
-    payment.transactionId !== "" && escrowTestnets.has(payment.network) && Number.isFinite(Date.parse(payment.indexedAt))
+    payment.projectId.length <= 512 && projectPattern.test(payment.projectId) &&
+    payment.transactionId !== "" && escrowTestnets.has(payment.network) && exactUtc(payment.indexedAt)
 }
 
 function count(value: number | null) {
