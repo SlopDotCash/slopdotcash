@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin hopin-descript-opusclip SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-hopin-descript-opusclip-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.hopin.Client", "import com.descript.Client", "import com.opusclip.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["descript", "hopin", "opusclip"]);
+  });
+});
