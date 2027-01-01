@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees captivate-buzzsprout-transistor SDK imports", () => {
+    const root = makeTempDir("vs-emu-captivate-buzzsprout-transistor-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"captivate\";", "import x1 from \"buzzsprout\";", "import x2 from \"transistor\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["buzzsprout", "captivate", "transistor"]);
+  });
+});
