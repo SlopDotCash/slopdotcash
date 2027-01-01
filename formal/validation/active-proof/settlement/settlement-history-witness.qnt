@@ -1,8 +1,8 @@
 module settlement_history_witness {
-  import settlement__money as M from "../../../gen/settlement__money"
-  import settlement__vault as V from "../../../gen/settlement__vault"
-  import settlement__payment as P from "../../../gen/settlement__payment"
-  import settlement__composition as C from "../../../gen/settlement__composition"
+  import settlement__money as M from "../../../../gen/settlement__money"
+  import settlement__vault as V from "../../../../gen/settlement__vault"
+  import settlement__payment as P from "../../../../gen/settlement__payment"
+  import settlement__composition as C from "../../../../gen/settlement__composition"
 
   var clock: int
   action init = clock' = 0
