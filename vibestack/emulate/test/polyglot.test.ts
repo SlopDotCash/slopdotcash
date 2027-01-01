@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust convertkit-klaviyo-omnisend crates", () => {
+    const root = makeTempDir("vs-emu-rust-convertkit-klaviyo-omnisend-");
+    writeFiles(root, {
+      "src/main.rs": ["use convertkit::Client;", "use klaviyo::Client;", "use omnisend::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["convertkit", "klaviyo", "omnisend"]);
+  });
+});
