@@ -542,19 +542,38 @@ async function submitSkill(
   token: string,
 ): Promise<{ readonly ok: true; readonly receipt: PublishReceipt } | { readonly ok: false; readonly message: string; readonly receipt: PublishReceipt }> {
   const payload = payloadFor(skill);
-  const response = await fetch(registry.endpoint, {
-    method: "POST",
-    redirect: "manual",
-    signal: AbortSignal.timeout(30_000),
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      accept: "application/json",
-      authorization: `Bearer ${token}`,
-      "user-agent": "slop-cli",
-    },
-    body: JSON.stringify(payload),
-  });
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(registry.endpoint, {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+        "user-agent": "slop-cli",
+      },
+      body: JSON.stringify(payload),
+    });
+    text = await response.text();
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      message: `Registry ${registry.id} request for "${skill.name}" failed before a response was read; whether the server published it is unknown: ${error instanceof Error ? error.message : String(error)}`,
+      receipt: {
+        name: skill.name,
+        sha256: skill.sha256,
+        digest: skill.digest,
+        revision: skill.revision,
+        revisionStatus: skill.revisionStatus,
+        endpoint: registry.endpoint,
+        installCommand: registry.installCommand(skill.name),
+        published: false,
+      },
+    };
+  }
   let parsed: unknown;
   try {
     parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
