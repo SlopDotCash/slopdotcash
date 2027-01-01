@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust kestra-mageai-bruin crates", () => {
+    const root = makeTempDir("vs-emu-rust-kestra-mageai-bruin-");
+    writeFiles(root, {
+      "src/main.rs": ["use kestra::Client;", "use mageai::Client;", "use bruin::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bruin", "kestra", "mageai"]);
+  });
+});
