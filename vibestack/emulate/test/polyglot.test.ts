@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees appcues-pendo-gainsight SDK imports", () => {
+    const root = makeTempDir("vs-emu-appcues-pendo-gainsight-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"appcues\";", "import x1 from \"pendo\";", "import x2 from \"gainsight\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appcues", "gainsight", "pendo"]);
+  });
+});
