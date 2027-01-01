@@ -577,6 +577,34 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         if (entered !== null && entered !== "" && !files.some((file) => file.path.startsWith(`${entered}/`))) directory = null;
         continue;
       }
+      if (!command.dynamic && /^(?:ccl|clisp|ecl|gosh|chicken-csi|csi)$/u.test(name)) {
+        let script: Word | undefined;
+        let gap = false;
+        let inline = false;
+        for (let i = offset; i < words.length; i += 1) {
+          const word = words[i];
+          if (word === undefined) break;
+          if (word.dynamic) { gap = true; break; }
+          const v = word.value;
+          if (v === "--") { script = words[i + 1]; break; }
+          if (/^(?:--version|-version|-v|-V|-h|--help)$/u.test(v)) { inline = true; break; }
+          if ((name === "ccl" && /^(?:-e|--eval)$/u.test(v)) || (name === "clisp" && v === "-x") || (name === "ecl" && /^(?:-eval|--eval)$/u.test(v)) || (name === "gosh" && v === "-e") || (/^(?:chicken-csi|csi)$/u.test(name) && /^(?:-e|-p|--eval)$/u.test(v))) { inline = true; break; }
+          if ((name === "ccl" && /^(?:-l|--load)$/u.test(v)) || (name === "clisp" && /^(?:-i|-c)$/u.test(v)) || (name === "ecl" && /^(?:-l|--load|-shell)$/u.test(v)) || (name === "gosh" && v === "-l") || (/^(?:chicken-csi|csi)$/u.test(name) && /^(?:-s|-script)$/u.test(v))) { script = words[i + 1]; break; }
+          if (!v.startsWith("-")) {
+            // ccl/ecl without --load/-l do not run a named file: keep the existing fallthrough for those.
+            if (name !== "ccl" && name !== "ecl") script = word;
+            break;
+          }
+          if ((name === "gosh" && /^(?:-I|-A|-u|-L)$/u.test(v)) || (/^(?:chicken-csi|csi)$/u.test(name) && /^(?:-R|-I|-D|-feature|-require-extension)$/u.test(v)) || (name === "clisp" && v === "-E")) i += 1;
+          else if (!/^(?:--batch|-batch|-q|-Q|--quiet|--no-init|-n|-norc|--norc|-ansi|-modern|-b|-w|-k|--disable-debugger)$/u.test(v)) { gap = true; break; }
+        }
+        if (inline) { /* inline code / version probe stays admitted */ }
+        else if (gap || !script || script.dynamic || script.value === "-" || /^[a-z][a-z0-9+.-]*:\/\//iu.test(script.value)) {
+          if (gap || script) missing(source.path, script);
+          else if (name !== "ccl" && name !== "ecl") missing(source.path, script);
+        } else include(script, false);
+        continue;
+      }
       if (/^(?:npm|pnpm|yarn|bun)$/u.test(name)) {
         for (const argument of words.slice(offset)) {
           if (argument.value === "--") break;
