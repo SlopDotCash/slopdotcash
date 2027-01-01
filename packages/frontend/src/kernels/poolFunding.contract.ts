@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"
 import { type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { lockedByPledges, type PoolDisplay } from "../../gen/frontend__projections.ts";
-import { cyclePoolFunding, type FundingMonthStart, type FundingPledge, type FundingVault, type PoolCap, type PoolFunding, poolFunding, promisedOwed, zeroedPoolCap } from "./poolFunding.ts";
+import { cyclePoolFunding, payingVaultFreeMinor, type FundingMonthStart, type FundingPledge, type FundingVault, type PoolCap, type PoolFunding, poolFunding, promisedOwed, zeroedPoolCap } from "./poolFunding.ts";
 import { vectors } from "./vectors.ts";
 
 const VAULT = "0x4F891b8c3d3fab9150fcdc94176b96863cd02899";
@@ -171,7 +171,15 @@ interface CycleFundingCase {
   readonly committedMinor?: bigint;
   readonly vaults: ReadonlyArray<Partial<FundingVault>>;
   readonly now: string;
+  readonly twoVaults?: boolean;
 }
+
+const runCycleFunding = ({ cycleId, fundingState, committedMinor, vaults, now, twoVaults = false }: CycleFundingCase): ReturnType<typeof cyclePoolFunding> => {
+  const fullVaults: ReadonlyArray<FundingVault> = vaults.map((vault) => ({ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance: 250_000_000n, ...vault }));
+  const funding = fundingOf({ vaults, now, twoVaults });
+  const deployments = twoVaults ? [{ network: "base-mainnet", vault: VAULT }, { network: "base-mainnet", vault: OTHER_VAULT }] : [{ network: "base-mainnet", vault: VAULT }];
+  return cyclePoolFunding({ cycleId, fundingState, committedMinor, funding, deployments, vaults: fullVaults, networkPays });
+};
 
 export const openCyclesReadVaultFundingWhileClosedCyclesKeepCommittedMinor = vectors<CycleFundingCase, ReturnType<typeof cyclePoolFunding>>([
   [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
@@ -184,11 +192,40 @@ export const openCyclesReadVaultFundingWhileClosedCyclesKeepCommittedMinor = vec
   [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 100_000_000n, monthStarts: [start(100_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 100_000_000n }],
   [{ cycleId: "2026-11", fundingState: "committed", committedMinor: 125_000_000n, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 125_000_000n }],
   [{ cycleId: "2026-11", fundingState: "pledged", committedMinor: 0n, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 0n }],
-], ({ cycleId, fundingState, committedMinor, vaults, now }) => {
-  const fullVaults: ReadonlyArray<FundingVault> = vaults.map((vault) => ({ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance: 250_000_000n, ...vault }));
-  const funding = fundingOf({ vaults, now });
-  return cyclePoolFunding({ cycleId, fundingState, committedMinor, funding, deployments: [{ network: "base-mainnet", vault: VAULT }], vaults: fullVaults, networkPays });
-});
+], runCycleFunding);
+const shortPledgeVault: Partial<FundingVault> = {
+  vault: OTHER_VAULT,
+  freeBalance: 900_000_000n,
+  openPledgedGross: 100_000_000n,
+  pledges: [pledge(december, 100_000_000n)],
+  monthStarts: [start(900_000_000n)],
+};
+
+export const cycleFundingNeverCountsFreeFundsOfPledgeSupportedVaults = vectors<CycleFundingCase, ReturnType<typeof cyclePoolFunding>>([
+  [{ cycleId: "2026-12", fundingState: "pledged", twoVaults: true, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }, shortPledgeVault], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", twoVaults: true, vaults: [{ freeBalance: 100_000_000n, monthStarts: [start(100_000_000n)] }, shortPledgeVault], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 100_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ ...shortPledgeVault, vault: VAULT }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 0n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 900_000_000n, openPledgedGross: 0n, pledges: [], monthStarts: [start(900_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 0n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 600_000_000n, openPledgedGross: null, pledges: [], monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", twoVaults: true, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }, shortPledgeVault, shortPledgeVault], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "committed", committedMinor: 125_000_000n, vaults: [{ ...shortPledgeVault, vault: VAULT }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 125_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", twoVaults: true, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }, { ...shortPledgeVault, freeBalance: null }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", twoVaults: true, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }, { vault: OTHER_VAULT, freeBalance: 900_000_000n, openPledgedGross: null, pledges: [], monthStarts: [start(900_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 1_500_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", twoVaults: true, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }, { ...shortPledgeVault, openPledgedGross: 250_000_000n, pledges: [pledge(december, 250_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 250_000_000n }],
+], runCycleFunding);
+
+export const payingVaultFreeMinorSumsOnlyVaultsWithoutPledgeSupport = vectors<ReadonlyArray<Partial<FundingVault>>, bigint | undefined>([
+  [[{ freeBalance: 600_000_000n }], 600_000_000n],
+  [[{ freeBalance: 600_000_000n }, { vault: OTHER_VAULT, freeBalance: 900_000_000n, openPledgedGross: 100_000_000n }], 600_000_000n],
+  [[{ vault: OTHER_VAULT, freeBalance: 900_000_000n, openPledgedGross: 0n }], undefined],
+  [[{ freeBalance: 600_000_000n, openPledgedGross: null }, { vault: OTHER_VAULT, freeBalance: 900_000_000n, openPledgedGross: null }], 1_500_000_000n],
+  [[{ freeBalance: null }, { vault: OTHER_VAULT, freeBalance: 900_000_000n, openPledgedGross: 100_000_000n }], undefined],
+  [[{ freeBalance: 600_000_000n }, { freeBalance: 600_000_000n }], 600_000_000n],
+], (vaults) => payingVaultFreeMinor(
+  [{ network: "base-mainnet", vault: VAULT }, { network: "base-mainnet", vault: OTHER_VAULT }],
+  vaults.map((vault) => ({ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance: 250_000_000n, ...vault })),
+  networkPays,
+));
 
 export const aVaultCreatedMidMonthIsPromisedFromItsFirstRead = vectors<readonly [ReadonlyArray<FundingMonthStart>, bigint, string], Shown>([
   [[[start(200_000_000n, 0n, "2026-12-01T14:27:00Z")], 200_000_000n, "2026-12-02T14:00:00Z"], { display: "PoolFunded", period: december, owed: 200_000_000n }],
