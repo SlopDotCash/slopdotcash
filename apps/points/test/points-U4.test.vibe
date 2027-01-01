@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { Fetcher } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { outboundVia } from "@repo/platform/http"
 import { settableClock } from "@repo/platform/testing/clock"
@@ -11,7 +12,7 @@ import { Graphql, SourceNodeUnavailable, graphqlClient } from "../src/ingestion/
 import { atomicWrite } from "../src/snapshot/files.vibe"
 import { type WindowBounds, publishRefresh, startWindow, observe, windowBounds, windowRun } from "../src/window/window.vibe"
 import { type GitHubFake } from "@repo/platform/testing/github"
-import { fetcherOf, hydratedFromWorld, nodeIdOf, openedDuringPage, registrySnapshot, repository, seeded, servedRegistry, start, unchangedPage } from "./support/u4/github.ts"
+import { fetcherOf, hydratedFromWorld, keyedRegistry, nodeIdOf, openedDuringPage, registrySnapshot, repository, seeded, servedRegistry, start, unchangedPage } from "./support/u4/github.ts"
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
@@ -267,4 +268,25 @@ it.live('A changed review census recollects every source once and a second chang
     const reconciled = try reconcileReviewCensus(census, [detail])
     try same(reconciled.get(pull.id)?.reviewCount, counted)
   }
+})
+
+it.live('Collection reads every registered project with its operator key and stops on a list that leaves any out (spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/points/census.md, "Collection starts only for a collected project and never moves its window back")', () => effect {
+  const key = "collector-key-for-the-registry-journey"
+  const { fetcher: answering, offers } = keyedRegistry(registrySnapshot, key)
+  effect function readWith(settings: Readonly<Record<string, string>>, origin = "https://slop.cash", fetcher: Fetcher = answering) {
+    return Effect.provide(fetchRegistry(origin), Layer.mergeAll(outboundVia(fetcher), ConfigProvider.layer(ConfigProvider.fromUnknown(settings)))) catch (error) => error.message
+  }
+  const ids = (read: string | ReadonlyArray<{ readonly projectId: string }>) => typeof read === "string" ? read : read.map((project) => project.projectId).sort()
+  const everyone = registrySnapshot.projects.map((project) => project.id).sort()
+  const needsKey = "The project list leaves out projects that are not on Slop; set POINTS_PROTECTION_TOKEN to the operator key to read every registered project"
+
+  try same({
+    keyed: ids(try readWith({ POINTS_PROTECTION_TOKEN: key })),
+    feedKeyed: ids(try readWith({ OPERATOR_FEED_TOKEN: key })),
+    missing: ids(try readWith({})),
+    wrong: ids(try readWith({ POINTS_PROTECTION_TOKEN: "another-key-that-is-not-held-there" })),
+    elsewhere: ids(try readWith({ POINTS_PROTECTION_TOKEN: key }, "https://slop.test")),
+    beforeTheRule: ids(try readWith({}, "https://slop.cash", servedRegistry(registrySnapshot).fetcher)),
+  }, { keyed: everyone, feedKeyed: everyone, missing: needsKey, wrong: needsKey, elsewhere: needsKey, beforeTheRule: everyone })
+  try same(offers, [`Bearer ${key}`, `Bearer ${key}`, null, "Bearer another-key-that-is-not-held-there", null])
 })
