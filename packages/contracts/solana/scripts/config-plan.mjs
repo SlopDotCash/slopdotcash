@@ -125,6 +125,12 @@ export async function configPlan(input, runtime) {
  */
 export async function listProjects(input, runtime) {
   const { connection, program, config } = await connect(input, runtime);
+  // The runbook input is reviewed: refuse to report pinned/migration state from
+  // fixed offsets when the deployed program is not that reviewed build, as
+  // `plan` and `migrate` already do. A listing without the reviewed fields
+  // (internal callers) keeps working unverified.
+  if ("codeSha256" in input || "upgradeAuthority" in input)
+    await verifyProgram(connection, program.programId, input);
   const pinned = await program.account.config.fetchNullable(
     config,
     "finalized",
