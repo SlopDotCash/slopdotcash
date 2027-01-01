@@ -22,7 +22,7 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
   const language = params.get("language")?.trim() ?? "";
   const project = params.get("project")?.trim() ?? "";
   const hasFilter = language !== "" || project !== "";
-  const cacheKey = hasFilter ? `recruiting-directory:${language.toLowerCase()}:${project.toLowerCase()}` : "recruiting-directory";
+  const cacheKey = hasFilter ? `recruiting-directory:${JSON.stringify([language.toLowerCase(), project.toLowerCase()])}` : "recruiting-directory";
   const state = useOnce(runtime, cacheKey, () => loadRecruitingDirectory(hasFilter ? { language, project } : undefined));
 
   const filtered = state.status === "done" ? state.value.members.filter((member) => matchesFilter(member, language, project)) : [];
