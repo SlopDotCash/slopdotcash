@@ -198,9 +198,6 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     end = Math.max(end, table.offset + table.length);
   }
   const maxp = tables.find((table) => table.tag === "maxp");
-  // maxp declares numGlyphs as a uint16 at offset 4, so a maxp shorter
-  // than 6 bytes declares no glyph count (WOFF: origLength, not the
-  // compressed length, bounds numGlyphs).
   if (tags.has("EBSC") && (maxp === undefined || (maxp.origLength ?? maxp.length) < 6)) return null;
   return end;
 }
