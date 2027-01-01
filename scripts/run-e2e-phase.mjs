@@ -161,6 +161,11 @@ export function runE2ePhase({
   return new Promise((resolvePhase) => {
     const stdout = onStdout ? { write: onStdout } : process.stdout;
     const stderr = onStderr ? { write: onStderr } : process.stderr;
+    if (signal?.aborted) {
+      stderr.write(`[${label}] canceled\n`);
+      resolvePhase(1);
+      return;
+    }
     const ownershipDirectory =
       browserOwnership && process.platform !== "win32"
         ? mkdtempSync(join(tmpdir(), "slop-browser-ownership-"))
