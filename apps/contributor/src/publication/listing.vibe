@@ -61,7 +61,7 @@ function securityOpen(manifest: unknown, now: number): boolean {
   if (!openStatus(manifest)) return false
   if (!closingProgramOf(manifest)) return true
   const closesAt = Date.parse(manifest.securityBounty.capacity.closesAt)
-  return !(Number.isFinite(closesAt) && closesAt <= now)
+  return Number.isFinite(closesAt) && closesAt > now
 }
 
 function utcMonth(now: number): string {
