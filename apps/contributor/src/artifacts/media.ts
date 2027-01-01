@@ -391,7 +391,7 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   if (first?.type !== "ftyp" || first.truncated || first.end - first.payloadStart < 8 || (first.end - first.payloadStart) % 4 !== 0) return null;
   const brands = [ascii(bytes, first.payloadStart, first.payloadStart + 4)];
   for (let offset = first.payloadStart + 8; offset + 4 <= first.end; offset += 4) brands.push(ascii(bytes, offset, offset + 4));
-  if (!brands.some((brand) => isoBmffVideoBrands.has(brand) || isoBmffVideoOnlyBrands.has(brand))) return null;
+  if (!brands.some((brand) => isoBmffVideoBrands.has(brand) || isoBmffVideoOnlyBrands.has(brand) || isoVideoCodecs.has(brand))) return null;
   const hasVideoBrandClaim = brands.some((brand) => isoVideoCodecs.has(brand) || isoBmffVideoOnlyBrands.has(brand));
   const view = viewOf(bytes);
   let offset = first.end;
