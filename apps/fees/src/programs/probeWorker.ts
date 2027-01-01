@@ -26,7 +26,30 @@ export default {
         try {
           const response = await fetch(endpoint, {method:"POST",redirect:"manual",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(15000)});
           httpStatus = response.status;
-          const body = await response.json().catch(() => null);
+          // Every legitimate result here is tiny (genesis hash, slot,
+          // getBlock with transactionDetails "none" and rewards off, the
+          // 82-byte mint account, first available block), so cap the RPC
+          // body at a loose 1 MiB and treat anything larger as invalid
+          // JSON instead of buffering it whole in the preview Worker.
+          let body = null;
+          if (response.body) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let received = 0;
+            let rpcText = "";
+            let oversize = false;
+            let step = await reader.read();
+            while (!step.done) {
+              received += step.value.byteLength;
+              if (received > 1048576) { oversize = true; await reader.cancel().catch(() => undefined); break; }
+              rpcText += decoder.decode(step.value, { stream: true });
+              step = await reader.read();
+            }
+            if (!oversize) {
+              rpcText += decoder.decode();
+              try { body = JSON.parse(rpcText); } catch { body = null; }
+            }
+          }
           const ok = response.ok && body?.jsonrpc === "2.0" && body.id === 1 && !body.error && body.result !== undefined;
           row.reads.push({method,ok,httpStatus,rpcCode:Number.isSafeInteger(body?.error?.code)?body.error.code:null,errorCategory:ok?null:(!body?"invalid-json":(response.status>=300&&response.status<400?"redirect":"rpc-refused"))});
           return ok ? body.result : undefined;
