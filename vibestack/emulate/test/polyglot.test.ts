@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin terminus-rollworks-pathfactory SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-terminus-rollworks-pathfactory-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.terminus.Client", "import com.rollworks.Client", "import com.pathfactory.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pathfactory", "rollworks", "terminus"]);
+  });
+});
