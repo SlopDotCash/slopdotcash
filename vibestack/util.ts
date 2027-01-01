@@ -661,7 +661,7 @@ export function readSrc(root: string): SrcFile[] {
       putDigestCache(full, { stamp: at, sha: createHash("sha256").update(buf).digest("hex"), hasContract });
     }
     if (!hasContract) continue;
-    out.push({ file: f, code: buf.toString("utf8"), ts: /\.ts$/.test(f) });
+    out.push({ file: f, code: buf.toString("utf8"), ts: /\.(?:[mc]?ts|tsx)$/.test(f) });
   }
   return out;
 }
