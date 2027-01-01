@@ -683,6 +683,9 @@ const RUST_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   octocrab: "github",
   slack_morphism: "slack",
   teloxide: "telegram",
+  redshift: "redshift",
+  motherduck: "motherduck",
+  firebolt: "firebolt",
 };
 
 const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
