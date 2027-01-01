@@ -577,6 +577,36 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         if (entered !== null && entered !== "" && !files.some((file) => file.path.startsWith(`${entered}/`))) directory = null;
         continue;
       }
+      if (!command.dynamic && /^(?:chibi-scheme|gsi|scheme|chezscheme|petite)$/u.test(name)) {
+        const chez = /^(?:scheme|chezscheme|petite)$/u.test(name);
+        let script: Word | undefined;
+        let gap = false;
+        let inline = false;
+        for (let i = offset; i < words.length; i += 1) {
+          const word = words[i];
+          if (word === undefined) break;
+          if (word.dynamic) { gap = true; break; }
+          const v = word.value;
+          if (v === "--") { if (!chez) script = words[i + 1]; break; }
+          if (/^(?:--version|--help|-h)$/u.test(v) || (name === "chibi-scheme" && v === "-V")) { inline = true; break; }
+          if ((name === "chibi-scheme" || name === "gsi") && v === "-e") { inline = true; break; }
+          if ((name === "chibi-scheme" && v === "-l") || (chez && /^(?:--script|--program|--load)$/u.test(v))) { script = words[i + 1]; break; }
+          if (!v.startsWith("-")) {
+            // Chez without --script/--program/--load keeps the existing fallthrough.
+            if (!chez) script = word;
+            break;
+          }
+          if ((name === "chibi-scheme" && v === "-m") || (chez && /^(?:--libdirs|--libexts|--optimize-level)$/u.test(v))) i += 1;
+          else if (name === "gsi" && v.startsWith("-:")) { /* Gambit runtime option, attached value */ }
+          else if (!/^(?:-q|--quiet|-i|--interactive)$/u.test(v)) { gap = true; break; }
+        }
+        if (inline) { /* inline code / version probe stays admitted */ }
+        else if (gap || !script || script.dynamic || script.value === "-" || /^[a-z][a-z0-9+.-]*:\/\//iu.test(script.value)) {
+          if (gap || script) missing(source.path, script);
+          else if (!chez) missing(source.path, script);
+        } else include(script, false);
+        continue;
+      }
       if (/^(?:npm|pnpm|yarn|bun)$/u.test(name)) {
         for (const argument of words.slice(offset)) {
           if (argument.value === "--") break;
