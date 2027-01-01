@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names pinot-druid-ksql hosts", () => {
+    const root = makeTempDir("vs-emu-pinot-druid-ksql-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.pinot.com\";", "export const u1 = \"https://api.druid.com\";", "export const u2 = \"https://api.ksql.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["druid", "ksql", "pinot"]);
+  });
+});
