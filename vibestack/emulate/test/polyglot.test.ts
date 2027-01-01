@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees flourish-datawrapper-tableau SDK imports", () => {
+    const root = makeTempDir("vs-emu-flourish-datawrapper-tableau-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"flourish\";", "import x1 from \"datawrapper\";", "import x2 from \"tableau\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["datawrapper", "flourish", "tableau"]);
+  });
+});
