@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees airbrake-logdna-baselime SDK imports", () => {
+    const root = makeTempDir("vs-emu-airbrake-logdna-baselime-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"airbrake\";", "import x1 from \"logdna\";", "import x2 from \"baselime\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airbrake", "baselime", "logdna"]);
+  });
+});
