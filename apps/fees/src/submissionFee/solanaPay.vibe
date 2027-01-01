@@ -146,25 +146,38 @@ function ok(body: unknown) {
   return json(body, 200, noStore)
 }
 
-const rateBuckets = new Map<string, { count: number; resetAt: number }>()
-
-function consumeRate(key: string, limit: number, now: number): number {
-  const existing = rateBuckets.get(key)
-  if (existing === undefined || existing.resetAt <= now) {
-    rateBuckets.set(key, { count: 1, resetAt: now + 60_000 })
-    return 0
+export function createSolanaPayRateLimiter() {
+  const buckets = new Map<string, { count: number; resetAt: number }>()
+  const retryAfterOf = (key: string, limit: number, now: number): number => {
+    const existing = buckets.get(key)
+    return existing !== undefined && existing.resetAt > now && existing.count >= limit ? Math.ceil((existing.resetAt - now) / 1000) : 0
   }
-  if (existing.count >= limit) return Math.ceil((existing.resetAt - now) / 1000)
-  existing.count += 1
-  return 0
+  const consume = (key: string, now: number): void => {
+    const existing = buckets.get(key)
+    if (existing === undefined || existing.resetAt <= now) buckets.set(key, { count: 1, resetAt: now + 60_000 })
+    else existing.count += 1
+  }
+  return {
+    retryAfter(ip: string, repositoryId: number, pullNumber: number, now: number): number {
+      if (buckets.size > 256) for (const [key, bucket] of buckets) if (bucket.resetAt <= now) buckets.delete(key)
+      const keys: ReadonlyArray<readonly [string, number]> = [["all", SOLANA_PAY_LIMITS.all], [`ip:${ip}`, SOLANA_PAY_LIMITS.address], [`item:${repositoryId}:${pullNumber}`, SOLANA_PAY_LIMITS.item]]
+      for (const [key, limit] of keys) {
+        const retryAfter = retryAfterOf(key, limit, now)
+        if (retryAfter > 0) return retryAfter
+      }
+      for (const [key] of keys) consume(key, now)
+      return 0
+    },
+    size(): number {
+      return buckets.size
+    },
+  }
 }
 
+const solanaPayRateLimiter = createSolanaPayRateLimiter()
+
 function rateLimitRetryAfter(ip: string, repositoryId: number, pullNumber: number, now: number): number {
-  const all = consumeRate("all", SOLANA_PAY_LIMITS.all, now)
-  if (all > 0) return all
-  const address = consumeRate(`ip:${ip}`, SOLANA_PAY_LIMITS.address, now)
-  if (address > 0) return address
-  return consumeRate(`item:${repositoryId}:${pullNumber}`, SOLANA_PAY_LIMITS.item, now)
+  return solanaPayRateLimiter.retryAfter(ip, repositoryId, pullNumber, now)
 }
 
 interface ReadCounter {
