@@ -69,7 +69,8 @@ export async function runDelegatedTool(
         ? parsed.error
         : undefined;
     const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
-    return { ok: false, message, exitCode, ...(parsed !== undefined ? { data: parsed } : {}) };
+    const data = parsed ?? (trimmedOut.length > 0 ? { exitCode, output: trimmedOut } : undefined);
+    return { ok: false, message, exitCode, ...(data !== undefined ? { data } : {}) };
   }
   if (errText.length > 0) {
     ctx.io.writeErr(rawErr.endsWith("\n") ? rawErr : `${rawErr}\n`);

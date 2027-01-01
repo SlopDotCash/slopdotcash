@@ -265,6 +265,24 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
       expect("lines" in silentRes).toBe(false);
       expect(silentRec.out()).toBe("");
       expect(silentRec.err()).toBe("warning: minor diagnostic\n");
+
+      const failRec = createRecorder();
+      const failRes = await runDelegatedTool(
+        "qa",
+        ["run"],
+        ["run", "--json"],
+        { rootDir: root, cwd: root, json: true, io: failRec.io },
+        (_argv, _rootDir, io) => {
+          io.stdout("qa exploded: bad fixture\n");
+          return Promise.resolve(1);
+        },
+      );
+      expect(failRes).toEqual({
+        ok: false,
+        message: "qa run exited with code 1",
+        exitCode: 1,
+        data: { exitCode: 1, output: "qa exploded: bad fixture" },
+      });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
