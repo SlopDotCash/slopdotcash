@@ -78,7 +78,8 @@ export effect function mergeActivityAnswer() {
 
 effect function publicActivity() {
   const activity = try mergeActivityAnswer()
-  const { onSlop } = try placementOf(try (try RegistryManifests).current())
+  const { onSlop, ruleRuns } = try placementOf(try (try RegistryManifests).current())
+  if (!ruleRuns) return activity
   return { ...activity, projects: activity.projects.filter((project) => onSlop.has(project.projectId)) } satisfies MergeActivityAnswer
 }
 
