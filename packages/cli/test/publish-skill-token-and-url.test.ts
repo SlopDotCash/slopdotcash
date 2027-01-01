@@ -153,6 +153,8 @@ describe("publish-skill bearer token redaction, base URL routing, and frontmatte
       for (const loopbackRegistry of [
         "http://127.0.0.2:8787/v1/skills",
         "http://[::ffff:127.0.0.1]:8787/v1/skills",
+        "http://app.localhost:8787/v1/skills",
+        "http://app.localhost.:8787/v1/skills",
       ]) {
         const loopRec = createRecorder();
         expect(
@@ -173,6 +175,32 @@ describe("publish-skill bearer token redaction, base URL routing, and frontmatte
             io: loopRec.io,
           }),
         ).toBe(0);
+      }
+
+      for (const lookalikeRegistry of [
+        "http://localhost.evil.test:8787/v1/skills",
+        "http://notlocalhost:8787/v1/skills",
+        "http://evil-localhost:8787/v1/skills",
+      ]) {
+        const lookalikeRec = createRecorder();
+        expect(
+          await runCli({
+            argv: [
+              "publish-skill",
+              "publish",
+              "--skill",
+              "slop-contributor",
+              "--registry",
+              lookalikeRegistry,
+              "--dry-run",
+              "--json",
+            ],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: lookalikeRec.io,
+          }),
+        ).toBe(2);
       }
 
       process.env.CLAWHUB_BASE_URL = "https://gateway.example.com/clawhub?api_key=secret-base-query";

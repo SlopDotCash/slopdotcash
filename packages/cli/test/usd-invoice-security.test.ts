@@ -194,4 +194,51 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  test("allows http:// *.localhost operator origins as loopback and still rejects lookalike hosts", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ invoices: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const scratch = os.tmpdir();
+
+    for (const loopbackOrigin of ["http://app.localhost:8787", "http://app.localhost.:8787"]) {
+      const rec = createRecorder();
+      const code = await runCli({
+        argv: ["usd-invoice", "list", "--url", loopbackOrigin, "--cookie", "slop_session=loopback-cookie", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: rec.io,
+      });
+      expect(code).not.toBe(2);
+      expect(rec.out()).not.toContain("Refusing insecure HTTP origin");
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockClear();
+    for (const lookalikeOrigin of [
+      "http://localhost.evil.test:8787",
+      "http://notlocalhost:8787",
+      "http://evil-localhost:8787",
+    ]) {
+      const rec = createRecorder();
+      expect(
+        await runCli({
+          argv: ["usd-invoice", "list", "--url", lookalikeOrigin, "--cookie", "slop_session=loopback-cookie", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        }),
+      ).toBe(2);
+      expect(rec.out()).toContain("Refusing insecure HTTP origin");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

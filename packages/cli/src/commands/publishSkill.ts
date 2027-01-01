@@ -112,7 +112,7 @@ const HYPHEN_NAME_PATTERN = /^[a-z0-9-]+$/u;
 
 function isLoopbackHostname(rawHostname: string): boolean {
   const host = rawHostname.toLowerCase().replace(/\.$/u, "");
-  if (host === "localhost" || host === "::1" || host === "[::1]") return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "[::1]") return true;
   if (/^127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/u.test(host)) return true;
   if (host.startsWith("[::ffff:7f") && host.endsWith("]")) {
     const tail = host.slice(8, -1);
