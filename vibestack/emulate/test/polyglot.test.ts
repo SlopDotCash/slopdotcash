@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin drizzle-mikroorm-knex SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-drizzle-mikroorm-knex-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.drizzle.Client", "import com.mikroorm.Client", "import com.knex.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drizzle", "knex", "mikroorm"]);
+  });
+});
