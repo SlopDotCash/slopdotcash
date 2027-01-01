@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees doris-greenplum-cockroachdb SDK imports", () => {
+    const root = makeTempDir("vs-emu-doris-greenplum-cockroachdb-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"doris\";", "import x1 from \"greenplum\";", "import x2 from \"cockroachdb\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cockroachdb", "doris", "greenplum"]);
+  });
+});
