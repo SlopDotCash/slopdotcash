@@ -1049,7 +1049,7 @@ export function workspaceGlobs(root: string): WorkspaceGlobs {
   const yamlPath = path.join(root, "pnpm-workspace.yaml");
   if (fs.existsSync(yamlPath)) {
     const parsed = parsePnpmWorkspacePackages(fs.readFileSync(yamlPath, "utf8"));
-    if (parsed !== undefined) return normalizeWorkspacePatterns(parsed);
+    return normalizeWorkspacePatterns(parsed ?? []);
   }
   const rootPkgPath = path.join(root, "package.json");
   if (fs.existsSync(rootPkgPath)) {
