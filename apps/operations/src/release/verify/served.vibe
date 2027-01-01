@@ -79,6 +79,7 @@ function headerRules(text: string) {
   let global = false
   for (const line of text.split(/\r?\n/u)) {
     if (line.trim() === "") continue
+    if (line.trimStart().startsWith("#")) continue
     if (!line.startsWith(" ") && !line.startsWith("\t")) {
       global = line.trim() === "/*"
       continue
