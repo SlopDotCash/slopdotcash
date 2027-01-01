@@ -63,7 +63,7 @@ async function createProject(owner: User, fullName: string, name: string, links:
   await signIn(owner.login, "/projects/new");
   await fillProject(fullName, name, links);
   await site.click(named("button", "Next"));
-  await shown(field("Points only")).toMatchObject({ checked: true });
+  await shown(field("No paid pool")).toMatchObject({ checked: true });
   await site.click(named("button", "Next"));
   await shown(named("article", "Listing preview")).toMatchObject({ text: expect.stringContaining(name) as unknown });
   await site.click(named("button", "Create project"));
@@ -203,7 +203,7 @@ describe("Complete project setup with explicit independent", () => {
     await shown(field("Integration branch")).toMatchObject({ disabled: false });
 
     await site.click(named("button", "Next"));
-    await shown(field("Points only")).toMatchObject({ checked: true });
+    await shown(field("No paid pool")).toMatchObject({ checked: true });
     await site.click(named("button", "Next"));
     await shown(named("article", "Listing preview")).toMatchObject({ text: expect.stringContaining("Engine") as unknown });
     await shown(text("Auto-close")).toMatchObject({ visible: true });

@@ -37,7 +37,7 @@ export const meta: ComponentMeta<SetupSummaryProps> = {
     // spec/frontend/presentation.md, "Setup readiness shows authority, Slopbot, security and funding separately"
     InstallSlopbot: async () => {
       await expect(screen.getByRole("link", { name: "Install Slopbot" }).getAttribute("href")).toBe(installNeeded.nextAction.href);
-      await expect(screen.getByText(/Points only/)).toBeTruthy();
+      await expect(screen.getByText(/No paid pool/)).toBeTruthy();
       await expect(screen.getByRole("link", { name: "Fund pool" }).getAttribute("href")).toBe("/projects/engine/fund");
     },
     // spec/frontend/fundPool.md, "Every way into a pool leads to this page"

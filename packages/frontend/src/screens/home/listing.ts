@@ -137,7 +137,7 @@ export function cardReward(project: ListedProject): CardReward {
   if (month.tag === "Vaulted") return { amount: bounty ? securityBountyAmountLabel(bounty) : vaultedDisplay(project, month.amount), unit: "/mo", tag: month.tag };
   if (bounty) return { amount: securityBountyAmountLabel(bounty), unit: `/ ${eligibilityWord(bounty)}` };
   if (project.reward.kind === "external-prize-share") return { amount: "Points", unit: "+ external prize" };
-  return { amount: fundingUnverified(project.funding) ? fundingUnverifiedText : "Points only" };
+  return { amount: fundingUnverified(project.funding) ? fundingUnverifiedText : unfundedAmountText };
 }
 
 /** @throws {RangeError} */

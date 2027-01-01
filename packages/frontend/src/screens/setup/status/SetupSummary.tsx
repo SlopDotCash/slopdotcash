@@ -34,7 +34,7 @@ function FundingValue({ funding, slug, linksToPool }: { funding: SetupFunding | 
   if (funding.mode === "none")
     return (
       <>
-        <span className="text-muted-foreground">Points only</span>
+        <span className="text-muted-foreground">No paid pool</span>
         {linksToPool ? <FundLink slug={slug} /> : null}
       </>
     );

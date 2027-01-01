@@ -28,13 +28,13 @@ const cycleCapSeparateBounty = named(separateBounty("open"), "cycle-cap-separate
 
 export const cardsTagAPositiveMonthAndNameAnOpenOfferAPrizeOrPointsOnly = vectors<ListedProject, CardReward>([
   [pool, { amount: "$5k", unit: "/mo", tag: "Vaulted" }],
-  [configured, { amount: "Points only" }],
+  [configured, { amount: "No pool this month" }],
   [unreadable(configured, "PoolFailed"), { amount: "Vault funding unverified" }],
-  [{ ...pool, funding: withdrawn(5_000_000_000n) }, { amount: "Points only" }],
-  [{ ...pool, funding: pointsOnly }, { amount: "Points only" }],
+  [{ ...pool, funding: withdrawn(5_000_000_000n) }, { amount: "No pool this month" }],
+  [{ ...pool, funding: pointsOnly }, { amount: "No pool this month" }],
   [bounty, { amount: "$50k", unit: "/ Critical" }],
   [separateBounty("open"), { amount: "$50k", unit: "/ Finding" }],
-  [separateBounty("closed"), { amount: "Points only" }],
+  [separateBounty("closed"), { amount: "No pool this month" }],
   [prize, { amount: "Points", unit: "+ external prize" }],
 ], cardReward);
 

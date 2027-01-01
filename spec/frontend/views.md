@@ -19,11 +19,12 @@ or milliseconds) before these decisions see it.
 Variants derive only from the registry's reward policy. An external prize
 share's card reads "Points + external prize", and its project page names the
 prize ("<compact advertised amount> external prize", or "External prize"
-without an amount). A points-only card reads "Points only" alone. Otherwise a monthly pool with a cap above
+without an amount). A points-only project has no reward line: its card reads "No pool this
+month" and its project page carries the unfunded notice alone. Otherwise a monthly pool with a cap above
 zero shows its cap (a stablecoin pool in dollars, a token pool with its ticker
 and explorer link), unless the security program is bounty-only. A security
 program, separate or bounty-only, adds its own variant with its amount, status
-and eligibility. A project with none of these shows Points only. A bounty-only
+and eligibility. A project with none of these is points-only. A bounty-only
 program replaces ordinary work: its project page is the bounty overview, its
 title says "security bounty", and Home and community lists show it only while
 the program is open. A card also names a separate bounty when that bounty is

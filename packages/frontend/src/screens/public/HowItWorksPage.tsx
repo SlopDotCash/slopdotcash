@@ -94,7 +94,7 @@ const contributorSteps: ReadonlyArray<PathStep> = [
   },
   { icon: GitPullRequest, title: "2. Submit a PR" },
   { icon: ShieldCheck, title: "3. Maintainer review" },
-  { icon: Wallet, title: "4. Points and payout", href: "/earnings" },
+  { icon: Wallet, title: "4. Payout", href: "/earnings" },
 ];
 
 const maintainerSteps: ReadonlyArray<PathStep> = [
@@ -238,8 +238,8 @@ export function HowItWorksPage() {
         <Path id="contributor-path" title="For contributors" steps={contributorSteps} />
       </div>
       <div className="flex flex-col gap-6">
-        <Explained id="points" title="Points" aside={<ContributionPointTiers />}>
-          <p className="text-sm leading-prose text-muted-foreground">Min 10 points per accepted merge.</p>
+        <Explained id="points" title="How a pool is split" aside={<ContributionPointTiers />}>
+          <p className="text-sm leading-prose text-muted-foreground">Every merge counts for at least 10 points, and a bigger piece of work counts for more. Points only set how a funded pool is split. With no funded pool, there is nothing to split and no payout.</p>
         </Explained>
         <Explained id="penalties" title="Penalties" aside={<PenaltyPointTable />} />
         <Explained
@@ -285,7 +285,7 @@ export function HowItWorksPage() {
             <Answer question="When will my work show up?">
               <p>At the next site update.</p>
             </Answer>
-            <Answer question="How do points work?">
+            <Answer question="How is my share worked out?">
               <p className="flex flex-wrap items-center gap-2">
                 {formula.slice(0, -2).map((part, index) =>
                   index % 2 === 1 ? (
@@ -320,18 +320,23 @@ export function HowItWorksPage() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CircleSlash aria-hidden />
-                  {pointsNotice}
+                  No funded pool, no payout
                 </li>
               </ul>
             </Answer>
-            <Answer question="What is a Point worth?">
+            <Answer question="Are Points worth anything?">
               <p>
-                No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. Slop&apos;s fee of {payoutFeeBasisPoints / 100}% comes out of your share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
+                Not by themselves. {pointsNotice} They only decide how a funded pool is split: your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. Slop&apos;s fee of {payoutFeeBasisPoints / 100}% comes out of your share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
               </p>
             </Answer>
-            <Answer question="Do reviews earn Points?">
+            <Answer question="What if a project is unfunded?">
               <p>
-                Yes. Up to five reviewers of a merged pull request can earn Points, with a pool no larger than the pull request&apos;s own size. A review counts when it was submitted before the merge, is not on your own work, and says something specific about the change. From 1 January 2027, you can earn Points for up to five reviews of the same author&apos;s pull requests per project each month. Later ones stay on the record without Points.
+                Its page says Unfunded and shows no amount. Merged work stays on your record, but it is not paid unless the owner funds that month, and only the owner can say if they will. Check that the project page shows a monthly amount before you start.
+              </p>
+            </Answer>
+            <Answer question="Do reviews count?">
+              <p>
+                Yes. Up to five reviewers of a merged pull request can get a share, together no more than the pull request itself counts for. A review counts when it was submitted before the merge, is not on your own work, and says something specific about the change. From 1 January 2027, up to five of your reviews of the same author&apos;s pull requests count per project each month. Later ones stay on the record but do not count.
               </p>
             </Answer>
             <Answer question="Who decides how big my work is?">
@@ -345,7 +350,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="When are payouts sent?">
               <Milestones label="Monthly payout timeline" milestones={payoutTimeline} />
-              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. A month that is not funded or not sent by its pay day stays due until it is, and nothing is forfeited.</p>
+              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. Once a month is set up to pay, an amount its vault cannot cover yet stays due until it can. A project with no vault has nothing to pay from.</p>
             </Answer>
             <Answer question="Can maintainers be paid?">
               <p>

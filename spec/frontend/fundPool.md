@@ -127,7 +127,7 @@ An owner can start from four places, and each of them opens this page.
 Settings shows "Set up a paid pool" above its form while no vault is recorded,
 to whoever may create the vault. Anybody else who can open Settings reads the
 server's sentence naming who can. The setup summary has "Fund pool" beside
-"Points only" or the monthly amount: before a vault is recorded only for
+"No paid pool" or the monthly amount: before a vault is recorded only for
 somebody who may create it, afterwards only while an amount is saved. The
 screen after a project is created has one "Fund pool" button once an amount is
 saved, and its setup summary then does not repeat it. The project's navigation
