@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees incidentio-firehydrant-rootly SDK imports", () => {
+    const root = makeTempDir("vs-emu-incidentio-firehydrant-rootly-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"incidentio\";", "import x1 from \"firehydrant\";", "import x2 from \"rootly\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firehydrant", "incidentio", "rootly"]);
+  });
+});
