@@ -1295,6 +1295,8 @@ function validateProjectDefinition(
     max: MAX_PROJECT_ID_LENGTH,
     pattern: PROJECT_ID,
   });
+  if (id === "new")
+    throw new TypeError("project.id is reserved by the new-project route");
   if (project.slug !== id)
     throw new TypeError("project.slug must equal project.id");
   text(project.name, "project.name", { max: 80, min: 2 });
