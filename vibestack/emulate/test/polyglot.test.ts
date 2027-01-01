@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees peakon-glint-fifteenfive SDK imports", () => {
+    const root = makeTempDir("vs-emu-peakon-glint-fifteenfive-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"peakon\";", "import x1 from \"glint\";", "import x2 from \"fifteenfive\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fifteenfive", "glint", "peakon"]);
+  });
+});
