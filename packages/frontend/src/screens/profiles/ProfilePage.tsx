@@ -21,7 +21,7 @@ import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
 import { formatMonth, projectAsset, projectName } from "../projects/index.ts";
 import { loadRead, loadWork, type ProjectReads, type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type ShownRead, type Work } from "../projects/reads.vibe";
-import { messageOf, retryOnce, type Settled, useAction, useOnce } from "../../app/hooks.ts";
+import { messageOf, retryOnce, type Settled, useAction, useMounted, useOnce } from "../../app/hooks.ts";
 import { useBoundaryTime } from "../cycles/boundary.ts";
 import { pointsText } from "../cycles/labels.ts";
 import { useStandingHistory } from "../points/hooks.ts";
@@ -411,7 +411,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
 }
 
 function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean }) {
-  const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
+  const read = useMounted(runtime, () => readRecruitingProfile(login));
   const [company, setCompany] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -512,7 +512,7 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
       <Payments board={board} githubId={githubId} shares={shares} cycles={cycles.value !== undefined} />
     );
   const shared = { login, actorId: actor.id, census, history, own, joined, joinStatus, x: product ? x : undefined, payments };
-  const recruiting = <RecruitingCard runtime={runtime} login={actor.login} signedIn={signedIn} isOwn={own !== undefined} />;
+  const recruiting = <RecruitingCard key={actor.login.toLowerCase()} runtime={runtime} login={actor.login} signedIn={signedIn} isOwn={own !== undefined} />;
   if (!matched && shares.length === 0 && global === undefined) {
     return (
       <main className={pageClass}>
