@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust duckdb-clickhouse-timescale crates", () => {
+    const root = makeTempDir("vs-emu-rust-duckdb-clickhouse-timescale-");
+    writeFiles(root, {
+      "src/main.rs": ["use duckdb::Client;", "use clickhouse::Client;", "use timescale::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clickhouse", "duckdb", "timescale"]);
+  });
+});
