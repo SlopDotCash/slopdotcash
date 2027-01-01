@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust starburst-dremio-denodo crates", () => {
+    const root = makeTempDir("vs-emu-rust-starburst-dremio-denodo-");
+    writeFiles(root, {
+      "src/main.rs": ["use starburst::Client;", "use dremio::Client;", "use denodo::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["denodo", "dremio", "starburst"]);
+  });
+});
