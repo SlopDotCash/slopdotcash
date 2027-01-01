@@ -70,7 +70,7 @@ function exactUtc(text: string) {
 }
 
 function contributorProblem(contributor: PaidContributor) {
-  if (!bounded(contributor.actor.id) || !bounded(contributor.actor.login, loginPattern)) return "a contributor's actor is invalid"
+  if (!bounded(contributor.actor.id) || numericGithubId(contributor.actor.id) === undefined || !bounded(contributor.actor.login, loginPattern)) return "a contributor's actor is invalid"
   if (!bounded(contributor.paidMinor, minorPattern)) return "a contributor's paidMinor is not canonical minor units"
   return undefined
 }
@@ -82,13 +82,13 @@ function cycleProblem(cycle: PaidCycle) {
   const settlement = cycle.files.settlement
   if (settlement !== null && (!digestPattern.test(settlement.sha256) || settlement.url !== `/data/cycles/${cycle.projectId}/${cycle.cycleId}/settlement.json`)) return "a cycle's settlement file is not the canonical cycle artifact"
   if ((settlement === null) !== (cycle.settledAt === null) || (settlement !== null && cycle.state !== "paid")) return "a cycle's settlement contradicts its state"
-  if (new Set(cycle.contributors.map((contributor) => contributor.actor.id)).size !== cycle.contributors.length) return "a cycle repeats a contributor"
+  if (new Set(cycle.contributors.map((contributor) => numericGithubId(contributor.actor.id) ?? contributor.actor.id)).size !== cycle.contributors.length) return "a cycle repeats a contributor"
   return cycle.contributors.map(contributorProblem).find((problem) => problem !== undefined)
 }
 
 function indexProblem(index: PaidCycleIndex) {
   if (!exactUtc(index.generatedAt)) return "the cycle index generatedAt is not a UTC timestamp"
-  const keys = index.cycles.map((cycle) => `${cycle.projectId}\u0000${cycle.cycleId}`)
+  const keys = index.cycles.map((cycle) => `${cycle.projectId}^@${cycle.cycleId}`)
   if (new Set(keys).size !== keys.length) return "the cycle index repeats a project cycle"
   for (let position = 1; position < index.cycles.length; position += 1) {
     const previous = index.cycles[position - 1]
@@ -208,7 +208,7 @@ export effect function vaultRecognitions(vaults: ReadonlyArray<ActorVaultPayment
 }
 
 export function recognitionScope(award: Award) {
-  return `${award.projectId}\u0000${award.sourceId.split(":")[1] ?? ""}\u0000${numericGithubId(award.actor.id) ?? award.actor.id}`
+  return `${award.projectId}^@${award.sourceId.split(":")[1] ?? ""}^@${numericGithubId(award.actor.id) ?? award.actor.id}`
 }
 
 function eventOf(item: Recognition, actor: number, month: number): Event {
