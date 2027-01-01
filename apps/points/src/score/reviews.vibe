@@ -467,7 +467,7 @@ effect function closedReviews(pull: ClosedPull, authorReviews: AuthorReviews, co
   if (closedAt < valuePolicyAt || pull.feeUnpaid === true || !closedReviewsCredit(pull.author?.id ?? "", pull.closedBy?.id ?? "")) return
   const candidates: Candidate[] = []
   let sizeFloor = context.rolling ? sizePoints(0) : 0
-  for (const review of pull.reviews) {
+  for (const review of orderedReviews(pull.reviews)) {
     const submitted = review.submittedAt === null ? -1 : try millisAt(review.submittedAt, review.id)
     if (submitted >= 0 && submitted < valuePolicyAt) sizeFloor = Math.max(sizeFloor, assessedSize(pull, review, context))
     if (context.ledger.scored(pull.repository, review.id)) continue
