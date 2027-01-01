@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names outreachio-apolloio-clearbitdata hosts", () => {
+    const root = makeTempDir("vs-emu-outreachio-apolloio-clearbitdata-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.outreachio.com\";", "export const u1 = \"https://api.apolloio.com\";", "export const u2 = \"https://api.clearbitdata.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apolloio", "clearbitdata", "outreachio"]);
+  });
+});
