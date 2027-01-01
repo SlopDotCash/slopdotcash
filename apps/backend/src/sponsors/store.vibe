@@ -229,7 +229,10 @@ export effect function listIntents(programmeId: string) {
 schema TxReceiptRow { readonly found: number }
 
 function txMatches(network: string, txHash: string) {
-  return network === "solana" ? sql`tx_hash = ${txHash}` : sql`lower(tx_hash) = lower(${txHash})`
+  return network === "solana"
+    ? sql`tx_hash = ${txHash}`
+    : sql`(CASE WHEN substr(lower(tx_hash), 1, 2) = '0x' THEN substr(lower(tx_hash), 3) ELSE lower(tx_hash) END)
+        = (CASE WHEN substr(lower(${txHash}), 1, 2) = '0x' THEN substr(lower(${txHash}), 3) ELSE lower(${txHash}) END)`
 }
 
 export effect function receiptWithTx(programmeId: string, kind: SponsorReceiptKind, network: string, txHash: string) {
