@@ -62,6 +62,14 @@ function extensionFromPath(pathname: string): string | undefined {
   }
 }
 
+function canonicalFileName(segment: string): string | undefined {
+  try {
+    return encodeURIComponent(decodeURIComponent(segment))
+  } catch {
+    return undefined
+  }
+}
+
 function urlReferences(text: string): ReadonlyArray<Reference> {
   const references: Reference[] = []
   const seen = new Map<string, number>()
@@ -96,7 +104,8 @@ function trustedArtifact(reference: Reference, paths: RepositoryPaths): TrustedA
     if (userAttachmentPath.test(url.pathname) || paths.legacyAsset?.test(url.pathname) === true) return { ...base, identity: `${url.origin}${url.pathname.toLowerCase()}`, kind: "opaque-upload" }
     if (paths.releaseAsset?.test(url.pathname) === true) {
       const segments = url.pathname.split("/")
-      const fileName = encodeURIComponent(decodeURIComponent(segments.at(-1) ?? ""))
+      const fileName = canonicalFileName(segments.at(-1) ?? "")
+      if (fileName === undefined) return undefined
       const identity = `${url.origin}/${segments.slice(1, 5).join("/").toLowerCase()}/${segments[5]}/${fileName}`
       return { ...base, identity, kind: "release-upload" }
     }
