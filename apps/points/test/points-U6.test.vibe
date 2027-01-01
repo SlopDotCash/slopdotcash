@@ -185,6 +185,23 @@ it.live('Value history pages agree with the first through sequence and total cou
   }
 })
 
+it.live('A joint history that never ends is refused at its page bound (spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count")', () => effect {
+  const net = scripted()
+  const pages = Array.from({ length: 10_000 }, (_, index) => ({ json: jointPage("R_widgets", 9, [historyRow(index + 1, { sequence: index + 1 })], index + 1, 1_000_000_000, 1_000_000_000) }))
+  net.reply(/work-unit-assessments.*pull=9/u, ...pages)
+  provide outboundVia(net.fetcher), webCrypto {
+    try same({
+      endless: try outcome(workUnitHistory(source, 9, "R_widgets")),
+      requests: net.seen.length,
+      unexpected: net.unexpected,
+    }, {
+      endless: "FeedRefused: Value history exceeds its page bound",
+      requests: 10_000,
+      unexpected: [],
+    })
+  }
+})
+
 it.live('Banned account gets no new credit (spec/backend/access.md, "A ban blocks new awards while funded awards stay payable")', () => effect {
   const fake = try Effect.try(() => githubFake())
   try Effect.try(() => fake.world.addUser({ id: 42, login: "ada", nodeId: "U_kgDOAAAAKg" }))

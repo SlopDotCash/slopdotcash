@@ -7,6 +7,7 @@ const valueFeed = "value history"
 const pageRefused = "Value history page has invalid identity or pagination"
 const boundaryRefused = "Joint value history has an invalid snapshot boundary"
 const digest = /^[0-9a-f]{64}$/u
+const maximumPages = 10_000
 
 export interface HistorySource {
   readonly repository: string
@@ -80,12 +81,13 @@ export effect function workUnitHistoryPage(source: HistorySource, pull: number, 
 export effect function valueHistoryRecords(source: HistorySource, pull: number, repositoryNodeId?: string, timeoutMs = feedTimeoutMs) {
   const records: unknown[] = []
   let after = 0
-  while (true) {
+  for (let pages = 0; pages < maximumPages; pages += 1) {
     const page = try valueHistoryPage(source, pull, after, repositoryNodeId, timeoutMs)
     records.push(...page.records)
     if (page.nextAfter === null) return records
     after = page.nextAfter
   }
+  return try refuse("Value history exceeds its page bound")
 }
 
 export effect function workUnitHistory(source: HistorySource, pull: number, repositoryNodeId?: string, timeoutMs = feedTimeoutMs) {
@@ -94,7 +96,8 @@ export effect function workUnitHistory(source: HistorySource, pull: number, repo
   let after = 0
   let through: number | null = null
   let total: number | null = null
-  while (true) {
+  let ended = false
+  for (let pages = 0; pages < maximumPages; pages += 1) {
     const page = try workUnitHistoryPage(source, pull, after, through, repositoryNodeId, timeoutMs)
     if (page.throughSequence < after || page.totalRecords < 0 || (through !== null && through !== page.throughSequence) || (total !== null && total !== page.totalRecords)) try refuse("Joint history pagination boundary changed")
     through = page.throughSequence
@@ -106,9 +109,10 @@ export effect function workUnitHistory(source: HistorySource, pull: number, repo
       rows.push(row)
       after = row.sequence
     }
-    if (page.nextAfter === null) break
+    if (page.nextAfter === null) { ended = true; break }
     if (page.records.length === 0 || page.nextAfter !== after) try refuse("Joint history cursor did not advance")
   }
+  if (!ended) try refuse("Value history exceeds its page bound")
   if (rows.length !== total) try refuse("Joint history coverage is incomplete")
   return { rows, throughSequence: through ?? 0, totalRecords: total ?? 0 } satisfies JointHistory
 }
@@ -144,7 +148,8 @@ effect function journalOf(query: JournalQuery) {
   let total: number | null = null
   let requests = 0
   let named: Pick<RepositoryJournal, "repository" | "repositoryNodeId">
-  while (true) {
+  let ended = false
+  for (let pages = 0; pages < maximumPages; pages += 1) {
     const url = new URL(joint ? workUnitHistoryPath : valueHistoryPath, historyOrigin)
     url.searchParams.set(immutable ? "repositoryNodeId" : "repository", immutable ? repositoryNodeId ?? "" : source.repository)
     url.searchParams.set("journal", "1")
@@ -167,9 +172,10 @@ effect function journalOf(query: JournalQuery) {
       rows.push(row)
       after = row.sequence
     }
-    if (nextAfter === null) break
+    if (nextAfter === null) { ended = true; break }
     if (page.records.length === 0 || nextAfter !== after) try refuse("Value journal cursor did not advance")
   }
+  if (!ended) try refuse("Value history exceeds its page bound")
   return { ...named, rows, throughSequence: through ?? 0, totalRecords: total ?? 0, requests } satisfies RepositoryJournal
 }
 
