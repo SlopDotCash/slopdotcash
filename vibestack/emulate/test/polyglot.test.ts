@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin xata-fauna-mailgun SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-xata-fauna-mailgun-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.xata.Client", "import com.fauna.Client", "import com.mailgun.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fauna", "mailgun", "xata"]);
+  });
+});
