@@ -1,0 +1,6 @@
+// Spec citation: Per the WOFF2 spec, the header flavor field carries the sfnt version of the input font (0x00010000 for TrueType-flavored, 'OTTO' for CFF-flavored, 'true' for Apple TrueType), the same versions a bare sfnt font may start with. A WOFF2 header naming any other flavor does not wrap a font this scanner would admit unwrapped.
+import { describe, expect, it } from "vitest";
+import { wellFormedImage } from "../src/scanner/inspect/images.ts";
+const u16=(v:number):number[]=>[(v>>8)&0xff,v&0xff];const u32=(v:number):number[]=>[(v>>>24)&0xff,(v>>>16)&0xff,(v>>>8)&0xff,v&0xff];const ascii=(t:string):number[]=>[...t].map(c=>c.charCodeAt(0));
+const woff2=(flavor:number[])=>{const head=[...ascii("wOF2"),...flavor,...u32(48),...u16(1),...u16(0)];return new Uint8Array([...head,...new Array<number>(48-head.length).fill(0)]);};
+describe("scanner WOFF2 flavor",()=>{it("admits sfnt flavors",()=>{expect(wellFormedImage("a.woff2",woff2(u32(0x00010000)))).toBe("woff2");expect(wellFormedImage("a.woff2",woff2(ascii("OTTO")))).toBe("woff2");expect(wellFormedImage("a.woff2",woff2(ascii("true")))).toBe("woff2");});it("rejects other flavors",()=>{expect(wellFormedImage("a.woff2",woff2(ascii("XXXX")))).toBeNull();expect(wellFormedImage("a.woff2",woff2(u32(0)))).toBeNull();});});
