@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust voiceflow-botpress-dialogflow crates", () => {
+    const root = makeTempDir("vs-emu-rust-voiceflow-botpress-dialogflow-");
+    writeFiles(root, {
+      "src/main.rs": ["use voiceflow::Client;", "use botpress::Client;", "use dialogflow::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["botpress", "dialogflow", "voiceflow"]);
+  });
+});
