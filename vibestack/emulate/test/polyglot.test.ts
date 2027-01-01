@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift kestra-mageai-bruin SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-kestra-mageai-bruin-");
+    writeFiles(root, {
+      "src/App.swift": ["import Kestra", "import Mageai", "import Bruin"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bruin", "kestra", "mageai"]);
+  });
+});
