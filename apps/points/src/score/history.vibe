@@ -38,7 +38,7 @@ effect function cutoff(value: string) {
 }
 
 function pullNumber(url: string, prefix: string) {
-  if (!url.startsWith(prefix)) return undefined
+  if (url.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return undefined
   const tail = url.slice(prefix.length)
   if (!pullTail.test(tail)) return undefined
   const number = Number(tail)
