@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin bigquery-snowflake-databricks SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-bigquery-snowflake-databricks-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.bigquery.Client", "import com.snowflake.Client", "import com.databricks.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigquery", "databricks", "snowflake"]);
+  });
+});
