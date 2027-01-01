@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust pipedream-plasmic-draftbit crates", () => {
+    const root = makeTempDir("vs-emu-rust-pipedream-plasmic-draftbit-");
+    writeFiles(root, {
+      "src/main.rs": ["use pipedream::Client;", "use plasmic::Client;", "use draftbit::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["draftbit", "pipedream", "plasmic"]);
+  });
+});
