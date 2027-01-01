@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin flourish-datawrapper-tableau SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-flourish-datawrapper-tableau-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.flourish.Client", "import com.datawrapper.Client", "import com.tableau.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["datawrapper", "flourish", "tableau"]);
+  });
+});
