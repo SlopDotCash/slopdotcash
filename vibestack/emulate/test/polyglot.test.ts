@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin ghost-sender-revue SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-ghost-sender-revue-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.ghost.Client", "import com.sender.Client", "import com.revue.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ghost", "revue", "sender"]);
+  });
+});
