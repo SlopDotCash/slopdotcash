@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust peakon-glint-fifteenfive crates", () => {
+    const root = makeTempDir("vs-emu-rust-peakon-glint-fifteenfive-");
+    writeFiles(root, {
+      "src/main.rs": ["use peakon::Client;", "use glint::Client;", "use fifteenfive::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fifteenfive", "glint", "peakon"]);
+  });
+});
