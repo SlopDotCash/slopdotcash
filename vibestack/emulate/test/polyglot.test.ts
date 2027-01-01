@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin magento-woocommerce-squarespace SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-magento-woocommerce-squarespace-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.magento.Client", "import com.woocommerce.Client", "import com.squarespace.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["magento", "squarespace", "woocommerce"]);
+  });
+});
