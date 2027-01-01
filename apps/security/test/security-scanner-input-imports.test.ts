@@ -20,6 +20,16 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
     );
   });
 
+  it("keeps the specifier after a quote-bearing regex following throw or default", () => {
+    assert.deepStrictEqual(
+      [
+        codeImports('export default /"/; import value from "./target.ts";'),
+        codeImports('throw /"/.source; import value from "./target.ts";'),
+      ],
+      [["./target.ts"], ["./target.ts"]],
+    );
+  });
+
   it("refuses blank, rooted, and scheme specifiers instead of treating them as external", () => {
     assert.deepStrictEqual(
       ["   ", ".", "..", "/packages/platform/src/index.ts", "file:///etc/passwd"].map((specifier) => resolveImport("apps/security/src/a.ts", specifier, workspace).kind),
