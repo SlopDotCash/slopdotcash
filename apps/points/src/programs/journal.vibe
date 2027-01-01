@@ -230,8 +230,9 @@ effect function heldAtAssembly(path: string, value: unknown) {
   const holds: AssemblyHold[] = []
   for (const hold of listed.assemblyHolds ?? []) {
     const at = Date.parse(hold.occurredAt)
-    if (!Number.isFinite(at)) throw new JournalInputInvalid({ path, message: `${path} holds ${hold.pullRequestId} at an invalid time` })
-    holds.push({ ...hold, occurredAt: new Date(at).toISOString() })
+    const canonical = Number.isFinite(at) ? new Date(at).toISOString() : ""
+    if (hold.occurredAt !== canonical && hold.occurredAt !== canonical.replace(".000Z", "Z")) throw new JournalInputInvalid({ path, message: `${path} holds ${hold.pullRequestId} at an invalid time` })
+    holds.push({ ...hold, occurredAt: canonical })
   }
   return holds
 }
