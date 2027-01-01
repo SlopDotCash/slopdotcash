@@ -652,6 +652,13 @@ export const publishSkillCommand = defineCommand({
 
     const summaries = validated.map(summarizeSkill);
 
+    if (rawAction === "validate" && (flags.out !== undefined || flags.registry !== undefined || flags["token-env"] !== undefined || flags["dry-run"] || flags["allow-working-tree"])) {
+      return { ok: false, message: "--out, --registry, --token-env, --dry-run and --allow-working-tree have no effect with validate; remove them or use package/publish.", exitCode: 2 };
+    }
+    if (rawAction === "package" && (flags.registry !== undefined || flags["token-env"] !== undefined || flags["allow-working-tree"])) {
+      return { ok: false, message: "--registry, --token-env and --allow-working-tree only take effect with publish.", exitCode: 2 };
+    }
+
     if (rawAction === "validate") {
       return {
         ok: true,
