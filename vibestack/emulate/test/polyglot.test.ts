@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names vantagecircle-perkbox-rewardgateway hosts", () => {
+    const root = makeTempDir("vs-emu-vantagecircle-perkbox-rewardgateway-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.vantagecircle.com\";", "export const u1 = \"https://api.perkbox.com\";", "export const u2 = \"https://api.rewardgateway.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["perkbox", "rewardgateway", "vantagecircle"]);
+  });
+});
