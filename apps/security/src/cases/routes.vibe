@@ -135,7 +135,7 @@ effect function visibleCases(actor: Actor) {
   let authorityUnavailable = projects.authorityUnavailable
   const moderator = try (try Roles).has(actor.githubId, "moderator")
   const scope = scoped.length === 0 ? sql`` : sql` OR c.project_id IN (SELECT value FROM json_each(${JSON.stringify(scoped)}))`
-  const disputes = moderator ? sql` OR c.appeal_state <> 'none' OR c.related_party_review <> 'not-applicable'` : sql``
+  const disputes = moderator ? sql` OR c.appeal_state = 'open' OR c.related_party_review = 'pending'` : sql``
   const candidates = try allRows(CaseRow, sql`SELECT ${caseColumns} FROM security_cases c WHERE (c.reporter_github_id = ${actor.githubId} OR c.id IN (SELECT case_id FROM security_case_members WHERE github_id = ${actor.githubId} AND revoked_at IS NULL)${scope}${disputes}) AND (c.reporter_github_id = ${actor.githubId} OR NOT ${depositHeldOn("c.id")}) ORDER BY c.created_at DESC LIMIT ${listLimit}`)
   const evaluated = try Effect.forEach(candidates, (candidate) => effect {
     const record = try listedRecord(candidate.id)
