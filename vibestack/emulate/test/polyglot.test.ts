@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees osano-trustarc-ketch SDK imports", () => {
+    const root = makeTempDir("vs-emu-osano-trustarc-ketch-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"osano\";", "import x1 from \"trustarc\";", "import x2 from \"ketch\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ketch", "osano", "trustarc"]);
+  });
+});
