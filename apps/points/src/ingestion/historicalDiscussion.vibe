@@ -57,7 +57,7 @@ export function historicalDiscussionHasRateLimit(value: unknown) {
 function completePage(value: unknown, requireTotal = true): ReadonlyArray<unknown> | undefined {
   const data = record(value)
   const nodes = data?.nodes
-  if (!Array.isArray(nodes) || nodes.length >= pageSize || (requireTotal && data?.totalCount !== nodes.length) || record(data?.pageInfo)?.hasNextPage !== false) return undefined
+  if (!Array.isArray(nodes) || nodes.length > pageSize || (requireTotal && data?.totalCount !== nodes.length) || record(data?.pageInfo)?.hasNextPage !== false) return undefined
   return nodes
 }
 
@@ -141,7 +141,7 @@ export function validateHistoricalDiscussion(value: unknown, expected: ExpectedD
     threadIds.add(thread.id)
     inline.push(...threadPage)
   }
-  if (inline.length !== pull.review_comments || inline.length >= pageSize) return undefined
+  if (inline.length !== pull.review_comments) return undefined
   const commentBodies = discussionBodies(comments, expected.url, "issuecomment-")
   const inlineBodies = discussionBodies(inline, expected.url, "discussion_r")
   const timeline = incomingReferences(events)
