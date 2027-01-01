@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees aiven-mongodb-couchbase SDK imports", () => {
+    const root = makeTempDir("vs-emu-aiven-mongodb-couchbase-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"aiven\";", "import x1 from \"mongodb\";", "import x2 from \"couchbase\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aiven", "couchbase", "mongodb"]);
+  });
+});
