@@ -103,8 +103,8 @@ function snapshot(tree: string, roots: readonly string[], rename: (file: string)
     const specs = readSpecs(dir);
     for (const code of codeDirs(dir)) {
       const found = staticTestFindings(dir, code, specs);
-      for (const printed of found.uncited) add("uncited", printed, (file) => file);
-      for (const printed of found.generatedOnly) add("generatedOnly", printed, (file) => file);
+      for (const printed of found.uncited) add("uncited", printed, (file, rest) => file + rest);
+      for (const printed of found.generatedOnly) add("generatedOnly", printed, (file, rest) => file + rest);
       for (const printed of found.dangling) add("dangling", printed, (file, rest) => file + rest.replace(/^(\s+)([^,]+)/, (_, gap: string, spec: string) => gap + rename(prefix + spec)));
       for (const printed of found.driverImports) add("driverImport", printed, (file, rest) => file + rest);
     }
