@@ -639,6 +639,20 @@ it.effect('Author review limit: from January 2027 a reviewer earns credit for th
   }))
 })
 
+it.effect('Ratified merge with a stale assessment: the ratification decides the merge and the superseded assessment does not refuse its reviews (spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it")', () => effect {
+  const stale = pull(1350, "2026-11-10T12:00:00Z", alice, [commit("r1350", alice, 10, 2)], {
+    assessment: assessment("medium", "head-before-ratification", "e", "Sized an earlier head."),
+    reviewValues: [valued("PRR_r1350", "deep")],
+    reviews: [review("PRR_r1350", rev1, "APPROVED", "2026-11-10T09:00:00Z", substantive)],
+    ratification: ratification(mia, "head-1350"),
+  })
+  const ledger = try credited(facts([stale]))
+  try Effect.try(() => assert.deepStrictEqual(ledger, [
+    ["PR_1350:merged", 9],
+    ["PR_1350:ratifier:IC_head-1350", 1],
+  ]))
+})
+
 it.effect('Closed window bound: a closed unmerged pull request closed exactly at the window end is outside its census, while one closed a millisecond earlier is admitted (spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
   const atWindowEnd = closed(804, "2026-11-16T00:00:00.000Z", oscar, [commit("o4", oscar, 3, 0)], {
     assessment: assessment("small", "head-804", "a", "Closed change."),

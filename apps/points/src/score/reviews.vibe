@@ -114,8 +114,8 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
   }
   const assessment = pull.assessment
   if (assessment === null) return null
-  if (assessment.head !== pull.headRefOid) throw new FactsRefused({ reason: "Value review decision does not match the current head", sourceId: review.id, pullRequestIds: [pull.id] })
   if (!singleDecided(pull, context)) return null
+  if (assessment.head !== pull.headRefOid) throw new FactsRefused({ reason: "Value review decision does not match the current head", sourceId: review.id, pullRequestIds: [pull.id] })
   const value = pull.reviewValues.find((item) => item.reviewId === review.id)
   if (value === undefined) throw new FactsRefused({ reason: "Value decision omitted a collected formal review", sourceId: review.id, pullRequestIds: [pull.id] })
   return { value, sizePoints: counted(sizeOf(assessment.tier), pull), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: counted(reviewTierPoints(value.tier), pull), provisional: false } satisfies Valued
