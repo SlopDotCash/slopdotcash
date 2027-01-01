@@ -1,4 +1,5 @@
-// spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
+import { leavesProjectsOut, operatorKeyNeeded, operatorReadHeaders } from "@repo/backend/operatorRead"
 import { boundedBytes } from "@repo/platform/browser"
 import { ProjectContribution } from "@repo/ports/backend"
 import { type ProjectView, collected } from "../../gen/points__census.effect.vibe"
@@ -213,8 +214,9 @@ export effect function fetchRegistry(origin: string = defaultRegistryOrigin) {
     throw new RegistryMalformed({ message: "Project registry URL must use HTTPS" })
   }
   const client = try HttpClient.HttpClient
+  const key = try operatorReadHeaders(url.origin)
   const read = effect {
-    const response = try client.execute(HttpClientRequest.get(url.href, { headers: { accept: "application/json" } }))
+    const response = try client.execute(HttpClientRequest.get(url.href, { headers: { accept: "application/json", ...key } }))
     if (response.status === 404 && response.headers[contractHeader] === undefined) throw new RegistryNotDeployed({ origin: url.origin })
     if (response.status < 200 || response.status >= 300) throw new RegistryUnavailable({ message: `${url.pathname} returned HTTP ${response.status}` })
     return boundedBytes(response, maxRegistryBytes, url.pathname) catch effect (error) => {
@@ -229,5 +231,6 @@ export effect function fetchRegistry(origin: string = defaultRegistryOrigin) {
   const value = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => {
     throw new RegistryMalformed({ message: `${url.pathname} returned malformed JSON` })
   }
+  if (leavesProjectsOut(value)) throw new RegistryMalformed({ message: operatorKeyNeeded })
   return try registeredProjects(try registryAnswer(value))
 }

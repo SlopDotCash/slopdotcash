@@ -16,6 +16,7 @@ import { AccessJournalLive, AuditLive, EnforcementRowsLive, ProjectEventsLive, P
 import { BindingAttemptsLive } from "../../../src/payments/bindingAttempts.vibe"
 import { dispatchPayment, executors } from "../../../src/payments/dispatch.vibe"
 import { failureTag } from "../../../src/payments/terms.vibe"
+import { PoolMonthFundingLive } from "../../../src/public/monthFunding.vibe"
 import { SecurityProgramFundsLive } from "../../../src/securityScope/programFunds.vibe"
 import { bindingAsset, bindingDeployment } from "./deployment.vibe"
 
@@ -45,7 +46,7 @@ function services(env: Env) {
   const base = Layer.mergeAll(d1(env.SLOP_DB), webCrypto, outbound, noEdgeCache, rolesFrom(env), noBearers, BindingAttemptsLive, executors({ solana: env.SOLANA_PAYMENT_EXECUTOR }))
   const settings = Layer.provideMerge(Layer.merge(backendServices(env), securityBindings(env)), base)
   const notices = Layer.provideMerge(Layer.merge(noticePorts, contributorAudience), settings)
-  const security = Layer.provideMerge(Layer.mergeAll(AccessJournalLive, AuditLive, PublicSecurityLive), Layer.provideMerge(EnforcementRowsLive, notices))
+  const security = Layer.provideMerge(Layer.mergeAll(PoolMonthFundingLive, AccessJournalLive, AuditLive, PublicSecurityLive), Layer.provideMerge(EnforcementRowsLive, notices))
   const ports = Layer.provideMerge(Layer.mergeAll(CallerLive, MembersLive, ProjectAudienceLive, RegistryLive, RegistryManifestsLive, RestrictionsLive, WalletsLive, AuthorityLive, EmailConsentLive, EmailEnrollmentLive, ReferralAttributionsLive, Layer.provideMerge(SecurityProgramPublicationLive, SecurityProgramFundsLive)), security)
   return Layer.provideMerge(ScanRequestsLive, Layer.provideMerge(ProjectEventsLive, ports))
 }

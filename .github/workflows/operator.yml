@@ -243,6 +243,8 @@ jobs:
           NODE
       - run: pnpm all build --filter=@repo/operations --filter=@repo/settlement
       - name: Snapshot the production registry for leaderboard validation
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: node apps/operations/dist/programs/main.js release registry production "$RUNNER_TEMP/asi-closeout"
       - name: Validate and optionally import the private closeout proposal
         env:

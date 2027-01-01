@@ -122,6 +122,8 @@ jobs:
           NODE
       - run: pnpm all build --filter=@repo/operations --filter=@repo/points --filter=@repo/slopbot
       - name: Snapshot the current project registry for verification
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: |
           set -euo pipefail
           node apps/operations/dist/programs/main.js release registry production "$RUNNER_TEMP/slop-release"
@@ -153,6 +155,7 @@ jobs:
       - name: Read and verify the complete historical assessment catalog
         if: inputs.operation != 'publish-reviewed'
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           OPERATION: ${{ inputs.operation }}
           COLLECTOR_APP_CLIENT_ID: ${{ steps.collector-token.outputs.installation-id && vars.COLLECTOR_APP_CLIENT_ID || '' }}
           COLLECTOR_APP_PRIVATE_KEY: ${{ steps.collector-token.outputs.installation-id && secrets.COLLECTOR_APP_PRIVATE_KEY || '' }}
@@ -188,6 +191,7 @@ jobs:
       - name: Rebuild and verify owner-reviewed historical Points
         if: inputs.operation == 'publish-reviewed'
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           HISTORICAL_REPLAY_ACTIONS_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

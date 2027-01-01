@@ -60,6 +60,7 @@ jobs:
           permission-actions: write
       - name: Dispatch a fresh collection unless one is running
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           DISPATCH_APP_CLIENT_ID: ${{ steps.dispatch-token.outputs.installation-id && vars.SCAN_DISPATCH_APP_CLIENT_ID || '' }}
           DISPATCH_APP_PRIVATE_KEY: ${{ steps.dispatch-token.outputs.installation-id && secrets.SCAN_DISPATCH_APP_PRIVATE_KEY || '' }}
@@ -107,6 +108,7 @@ jobs:
           permission-actions: write
       - name: Publish a superseded collection or resume a failed one
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           DISPATCH_APP_CLIENT_ID: ${{ steps.dispatch-token.outputs.installation-id && vars.SCAN_DISPATCH_APP_CLIENT_ID || '' }}
           DISPATCH_APP_PRIVATE_KEY: ${{ steps.dispatch-token.outputs.installation-id && secrets.SCAN_DISPATCH_APP_PRIVATE_KEY || '' }}

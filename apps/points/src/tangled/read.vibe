@@ -1,4 +1,5 @@
-// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+import { operatorReadHeaders } from "@repo/backend/operatorRead"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ProjectDetail, TangledLinkEntry, TangledLinks, publicProject, tangledLinks } from "@repo/backend/client"
 import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "../collect/feeds/authoritative.vibe"
@@ -69,8 +70,8 @@ export interface CompletedTicket {
   readonly head: string | undefined
 }
 
-effect function json(feed: string, url: string) {
-  return try feedJson({ feed, url, unavailable: `${feed} is unavailable`, oversized: `${feed} exceeds its bound`, notFoundIsOutage: false, timeoutMs: feedTimeoutMs, retryDelaysMs })
+effect function json(feed: string, url: string, headers: Readonly<Record<string, string>> = {}) {
+  return try feedJson({ feed, url, headers, unavailable: `${feed} is unavailable`, oversized: `${feed} exceeds its bound`, notFoundIsOutage: false, timeoutMs: feedTimeoutMs, retryDelaysMs })
 }
 
 function xrpc(method: string, params: Readonly<Record<string, string>>) {
@@ -122,7 +123,7 @@ export effect function linkedAccounts() {
 
 export effect function projectRecord(projectId: string) {
   const url = `${slopOrigin}${publicProject.path.replace(":id", encodeURIComponent(projectId))}`
-  const detail = try decodedFeed(ProjectDetail, try json("project record", url), "project record", "The project record has an unexpected shape")
+  const detail = try decodedFeed(ProjectDetail, try json("project record", url, try operatorReadHeaders(slopOrigin)), "project record", "The project record has an unexpected shape")
   const project = try decodedFeed(SnapshotProject, detail.project, "project record", "The project record has an unexpected shape")
   const policy = try decodedFeed(ProjectPolicy, detail.project, "project record", "The project record has no readable reward policy")
   if (project.id !== projectId) throw new FeedRefused({ feed: "project record", reason: `The project record is not ${projectId}` })

@@ -1,4 +1,5 @@
-// spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A release that publishes retained data is not a running collection"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "A dispatched collection defers the retained-copy check only once the month's closing data is imported"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A release that publishes retained data is not a running collection"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "A dispatched collection defers the retained-copy check only once the month's closing data is imported"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"
+import { leavesProjectsOut, operatorReadHeaders } from "@repo/backend/operatorRead"
 import { boundedBytes } from "@repo/platform/browser"
 import { type GitHubFailure, GitHub, defaultTimeoutMs, githubApi, githubWith } from "@repo/platform/github"
 import { GitHubApp, githubApp } from "@repo/platform/github/app"
@@ -290,10 +291,10 @@ export effect function liveCollectedAt() {
 }
 
 
-effect function liveJson(url: string) {
+effect function liveJson(url: string, headers: Readonly<Record<string, string>> = {}) {
   const client = try HttpClient.HttpClient
   provide FetchHttpClient.RequestInit = { redirect: "error", cache: "no-store" } {
-    const response = try client.execute(HttpClientRequest.get(url))
+    const response = try client.execute(HttpClientRequest.get(url, { headers }))
     if (response.status < 200 || response.status >= 300) return undefined
     const bytes = try boundedBytes(response, batchLimitBytes, url)
     const body: unknown = try Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown)
@@ -303,8 +304,8 @@ effect function liveJson(url: string) {
 
 effect function batchCoversMonthStart(monthStart: number) {
   const batch = try liveJson(`${liveBatch}?after=${Number.MAX_SAFE_INTEGER}`)
-  const projects = try liveJson(liveProjects)
-  if (batch === undefined || projects === undefined) return undefined
+  const projects = try liveJson(liveProjects, try operatorReadHeaders(new URL(liveProjects).origin))
+  if (batch === undefined || projects === undefined || leavesProjectsOut(projects)) return undefined
   const reached = new Set<string>()
   for (const entry of recordsOf(batch, "coverage")) {
     const to = typeof entry.to === "string" ? Date.parse(entry.to) : Number.NaN

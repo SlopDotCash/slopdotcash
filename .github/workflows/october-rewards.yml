@@ -62,6 +62,8 @@ jobs:
         run: pnpm audit --prod
       - run: pnpm all build --filter=@repo/operations --filter=@repo/settlement
       - name: Snapshot the production registry
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: node apps/operations/dist/programs/main.js release registry production "$RUNNER_TEMP/october-rewards"
       - name: Install the pinned age release for the first review
         if: inputs.first_review
