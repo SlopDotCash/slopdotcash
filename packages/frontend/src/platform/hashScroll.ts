@@ -161,7 +161,10 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
       }
     }
     align()
-    if (document.fonts !== undefined) void document.fonts.ready.then(align)
+    const alignment = active
+    if (document.fonts !== undefined) void document.fonts.ready.then(() => {
+      if (active === alignment && !alignment.readerInput) align()
+    })
   }
 
   function traversed(event: PopStateEvent) {
@@ -181,6 +184,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
 
   return () => {
     settle()
+    active = undefined
     removeEventListener("popstate", traversed)
     removeEventListener("hashchange", onAddressChange)
     removeEventListener("slop:address", onAddressChange)
