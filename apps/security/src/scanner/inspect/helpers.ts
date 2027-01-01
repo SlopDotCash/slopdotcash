@@ -602,6 +602,25 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         } else if (name === "bun" && leading && (leading.value.includes("/") || /\.[cm]?[jt]sx?$/u.test(leading.value))) include(leading, false);
         continue;
       }
+      if (!command.dynamic && name === "factor") {
+        let script: Word | undefined;
+        let gap = false;
+        for (let i = offset; i < words.length; i += 1) {
+          const word = words[i];
+          if (word === undefined || script) break;
+          if (word.dynamic) { gap = true; break; }
+          const v = word.value;
+          if (/^(?:-help|--help|-no-user-init)$/u.test(v)) continue;
+          if (/^-(?:e|ea|roots)=/u.test(v)) continue;
+          if (/^-run=/u.test(v)) { gap = true; break; }
+          if (v.startsWith("-")) { gap = true; break; }
+          if (/\.factor$/u.test(v) || /^[a-z][a-z0-9+.-]*:\/\/.*\.factor$/iu.test(v)) script = word;
+          else break;
+        }
+        if (gap || (script && (script.dynamic || script.value === "-" || /^[a-z][a-z0-9+.-]*:\/\//iu.test(script.value)))) missing(source.path, script);
+        else if (script) include(script, false);
+        continue;
+      }
       if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
         const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
         if (shellCommand) {
