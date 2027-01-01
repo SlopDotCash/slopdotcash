@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names drizzle-mikroorm-knex hosts", () => {
+    const root = makeTempDir("vs-emu-drizzle-mikroorm-knex-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.drizzle.com\";", "export const u1 = \"https://api.mikroorm.com\";", "export const u2 = \"https://api.knex.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drizzle", "knex", "mikroorm"]);
+  });
+});
