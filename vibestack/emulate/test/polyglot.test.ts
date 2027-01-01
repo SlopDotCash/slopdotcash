@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin openphonequo-gongio-chorusai SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-openphonequo-gongio-chorusai-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.openphonequo.Client", "import com.gongio.Client", "import com.chorusai.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chorusai", "gongio", "openphonequo"]);
+  });
+});
