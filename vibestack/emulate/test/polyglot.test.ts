@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names planhat-custify-crisp hosts", () => {
+    const root = makeTempDir("vs-emu-planhat-custify-crisp-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.planhat.com\";", "export const u1 = \"https://api.custify.com\";", "export const u2 = \"https://api.crisp.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crisp", "custify", "planhat"]);
+  });
+});
