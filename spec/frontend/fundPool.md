@@ -208,7 +208,8 @@ a lock can still make it count. From January 2027 a month counts once the vault
 holds it ([pool funding](./projections.md), `holdsThisMonth`), so every
 unfunded month is the target (`onHolding`): in a vault without locks for the
 whole of January, whose money counts from 12 January, and in a vault with locks
-from that day, until when its lock is what counts. Before that, this month is
+from that day, until when its lock is what counts. A vault not made yet counts as
+one with locks, because nobody knows which it will be. Before that, this month is
 the target before there is a vault, in a vault with locks, and in a vault
 without locks that was not there before the month began; one that was there
 earlier was judged by its first read of the 1st, so the target was the next
@@ -471,7 +472,8 @@ read them again: it does not fall back to the wallet step. The number of
 steps is given once it is known whether the vault has locks: from the vault
 itself, or before it exists from the network when every new vault there has
 them. Until then the page counts the step alone. Once holding counts a vault
-with locks has the steps of one without.
+with locks has the steps of one without, and the page counts the step alone
+until there is a vault.
 
 ```quint
 type NewVaults = NewVaultsHaveLocks | NewVaultsUnknown
