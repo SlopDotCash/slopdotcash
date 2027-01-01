@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift zipkin-rollbar-honeybadger SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-zipkin-rollbar-honeybadger-");
+    writeFiles(root, {
+      "src/App.swift": ["import Zipkin", "import Rollbar", "import Honeybadger"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["honeybadger", "rollbar", "zipkin"]);
+  });
+});
