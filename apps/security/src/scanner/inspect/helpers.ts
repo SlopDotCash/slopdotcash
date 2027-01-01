@@ -577,6 +577,34 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         if (entered !== null && entered !== "" && !files.some((file) => file.path.startsWith(`${entered}/`))) directory = null;
         continue;
       }
+      if (!command.dynamic && /^(?:racket|guile|sbcl|octave|gnuplot|kotlinc|bb)$/u.test(name)) {
+        let script: Word | undefined;
+        let gap = false;
+        let inline = false;
+        for (let i = offset; i < words.length; i += 1) {
+          const word = words[i];
+          if (word === undefined) break;
+          if (word.dynamic) { gap = true; break; }
+          const v = word.value;
+          if (v === "--") { script = words[i + 1]; break; }
+          if (/^(?:--version|-version|-v|-V|-h|--help)$/u.test(v)) { inline = true; break; }
+          if ((name === "racket" && /^(?:-e|--eval)$/u.test(v)) || (name === "guile" && v === "-c") || (name === "sbcl" && v === "--eval") || (name === "octave" && v === "--eval") || (name === "gnuplot" && v === "-e") || (name === "bb" && /^(?:-e|--eval|--expr)$/u.test(v))) { inline = true; break; }
+          if ((name === "racket" && /^(?:-t|--require|-f|--load|-u|-r)$/u.test(v)) || (name === "guile" && /^(?:-s|-l|--load)$/u.test(v)) || (name === "sbcl" && /^(?:--script|--load)$/u.test(v)) || (name === "gnuplot" && v === "-c") || (name === "kotlinc" && v === "-script") || (name === "bb" && /^(?:-f|--file)$/u.test(v))) { script = words[i + 1]; break; }
+          if (!v.startsWith("-")) {
+            // kotlinc without -script compiles, and sbcl without --script/--load does not run a named file: keep the existing fallthrough for those.
+            if (name !== "kotlinc" && name !== "sbcl") script = word;
+            break;
+          }
+          if (/^(?:--classpath|-cp|--eval|--define|-D)$/u.test(v) && name === "bb") i += 1;
+          else if (!/^(?:--no-auto-compile|-q|--quiet|--no-gui|--norc|--silent|--non-interactive|--disable-debugger|--noinform|--persist|-p|--no-init-file)$/u.test(v)) { gap = true; break; }
+        }
+        if (inline) { /* inline code / version probe stays admitted */ }
+        else if (gap || !script || script.dynamic || script.value === "-" || /^[a-z][a-z0-9+.-]*:\/\//iu.test(script.value)) {
+          if (gap || script) missing(source.path, script);
+          else if (name !== "kotlinc" && name !== "sbcl") missing(source.path, script);
+        } else include(script, false);
+        continue;
+      }
       if (/^(?:npm|pnpm|yarn|bun)$/u.test(name)) {
         for (const argument of words.slice(offset)) {
           if (argument.value === "--") break;
