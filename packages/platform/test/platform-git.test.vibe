@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Of, textBytes } from "../src/git/bytes.ts"
 import { type CombinedParentMergeResolution, type FileRequest, Git, LEGACY_MERGE_PROFILE, MERGE_GIT_VERSION, type MergeInput, type MergeResolution, type PublicMergeRepository, collectMergeResolutions, collectVerifiedMergeResolutionBatch, collectVerifiedMergeResolutions, createMergeBundle, fileRequestsSha256, gitBytes, mergeRecipe, mergeResolutionLineCounts, publicFiles, recoverFiles, sameMergeRecipeInput, unbundledStore, verifyMergeObjectStore, withPublicGitObjects } from "../src/git/index.ts"
-import { pinnedGitMakeArgs, verifyPinnedGitInstallation } from "../src/git/install.vibe"
+import { installPinnedGit, pinnedGitMakeArgs, verifyPinnedGitInstallation } from "../src/git/install.vibe"
 import { decodeGitQuotedPath } from "../src/git/lineCounts.ts"
 import { outbound } from "../src/http.vibe"
 import { type Repository, acceptedMerges, addUnrelatedObjects, bareRepository, borrowObjects, gunzipBase64, hexOfBytes, octopusMerge, replayedTree, twoParentMerge } from "./support/git/fixtures.ts"
@@ -556,6 +556,37 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
         missingHelper: "Built Git installation lacks HTTPS remote helper",
         nonExecHelper: "Built Git installation lacks HTTPS remote helper",
         wrongVersion: "Built Git version differs from merge profile",
+      },
+    )
+  }))
+
+  it.effect('Pinned Git archive download refuses an oversized body without draining it and still reaches the checksum for a small body (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required")', () => scoped(effect {
+    const work = try fixture("pinned-archive-bound")
+    let chunksPulled = 0
+    const chunk = new Uint8Array(1024 * 1024).fill(120)
+    const oversizedClient = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+      const chunks = Stream.tap(Stream.make(...Array.from({ length: 24 }, () => chunk)), () => sync(() => { chunksPulled += 1 }))
+      return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => new Response(Stream.toReadableStream(chunks), { status: 200 }) as unknown as globalThis.Response)))
+    }))
+    const smallClient = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+      return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => new Response("not the pinned archive", { status: 200 }) as unknown as globalThis.Response)))
+    }))
+
+    effect function installWith(clientLayer: Layer.Layer<HttpClient.HttpClient>, destination: string) {
+      provide clientLayer {
+        return try installPinnedGit(destination)
+      }
+    }
+
+    const oversizedReason = (try Effect.flip(installWith(oversizedClient, `${work.root}/oversized-git`))).reason
+    const checksumReason = (try Effect.flip(installWith(smallClient, `${work.root}/small-git`))).reason
+
+    try same(
+      { oversizedReason, checksumReason, drainedWholeBody: chunksPulled >= 24 },
+      {
+        oversizedReason: "Pinned Git archive unavailable",
+        checksumReason: "Pinned Git archive checksum mismatch",
+        drainedWholeBody: false,
       },
     )
   }))
