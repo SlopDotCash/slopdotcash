@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees typesense-meilisearch-elasticsearch SDK imports", () => {
+    const root = makeTempDir("vs-emu-typesense-meilisearch-elasticsearch-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"typesense\";", "import x1 from \"meilisearch\";", "import x2 from \"elasticsearch\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["elasticsearch", "meilisearch", "typesense"]);
+  });
+});
