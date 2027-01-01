@@ -1084,8 +1084,11 @@ describe("Take the maintainer share out of the monthly amount", () => {
 
     const changing = `Maintainer share: none of the monthly amount this month, 20% from ${monthName(1)}, ${deciders}.`;
     expect((await site.open(`/projects/${encodeURIComponent(id)}`)).status).toBe(200);
-    await shown(text(changing, true)).toMatchObject({ visible: true });
+    await shown(text("Unfunded: this project has no funded pool this month")).toMatchObject({ visible: true });
+    await shown(text("Maintainer share")).toMatchObject({ count: 0 });
     await fundingUnread();
+    expect((await site.open(`/projects/${encodeURIComponent(id)}`)).status).toBe(200);
+    await shown(text(changing, true)).toMatchObject({ visible: true });
     expect((await site.open("/")).status).toBe(200);
     await shown(named("link", "Sharecrop", { exact: false, within: named("region", "Projects") })).toMatchObject({ text: expect.stringContaining(`Maintainer share 20% from ${monthName(1)}`) as unknown });
     expect((await site.open("/sponsors")).status).toBe(200);
@@ -1114,8 +1117,11 @@ describe("Take the maintainer share out of the monthly amount", () => {
     await signOut(users.uma.login);
 
     expect((await site.open(`/projects/${encodeURIComponent(id)}`)).status).toBe(200);
-    await shown(text(`Maintainer share: 20% of the monthly amount, ${deciders}.`, true)).toMatchObject({ visible: true });
+    await shown(text("Unfunded: this project has no funded pool this month")).toMatchObject({ visible: true });
+    await shown(text("Maintainer share")).toMatchObject({ count: 0 });
     await fundingUnread();
+    expect((await site.open(`/projects/${encodeURIComponent(id)}`)).status).toBe(200);
+    await shown(text(`Maintainer share: 20% of the monthly amount, ${deciders}.`, true)).toMatchObject({ visible: true });
     expect((await site.open("/")).status).toBe(200);
     const card = named("link", "Shared now", { exact: false, within: named("region", "Projects") });
     await shown(card).toMatchObject({ text: expect.stringContaining("Maintainer share 20%") as unknown });

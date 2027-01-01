@@ -609,7 +609,10 @@ Funded, its project page says so above its reward line (`fundingNotice`).
 Operator decision, 1 January 2027: the notice says the work is not paid
 unless the owner funds it, and no public page or form offers "Points only" as
 a reward, because contributors read it as something of value. A month with no
-reward to show has the notice alone. A
+reward to show has the notice alone. The project page also leaves out the
+[maintainer share](./views.md) line unless the month is Funded or its funding
+read is stale or failed (`shareLineShown`): a percentage of an amount nobody
+put in reads as money. A
 positive month whose funding read is stale or failed says "Vault funding
 unverified" instead, and a read that is still loading says nothing yet. A
 project that is only a security program, or whose reward is an external
@@ -632,6 +635,12 @@ pure def bountyFundingText(pledged: bool): str = if (pledged) pledgedBountyText 
 pure def lawUnfundedMonthIsSaid(pool: PoolFacts): bool =
   (pool.monthlyPool and pool.read == PoolCurrent and poolDisplay(pool) != PoolFunded)
     implies fundingNotice(pool, false) == unfundedNoticeText
+pure def shareLineShown(pool: PoolFacts): bool =
+  poolDisplay(pool) == PoolFunded or (fundingUnverified(pool) and pool.read != PoolLoading)
+pure def lawUnfundedMonthHidesTheShare(pool: PoolFacts, bountyOnly: bool): bool =
+  fundingNotice(pool, bountyOnly) == unfundedNoticeText implies not(shareLineShown(pool))
+pure def lawFundedMonthKeepsTheShare(pool: PoolFacts): bool =
+  poolDisplay(pool) == PoolFunded implies shareLineShown(pool)
 pure def lawFundedMonthNeedsNoNotice(pool: PoolFacts, bountyOnly: bool): bool =
   poolDisplay(pool) == PoolFunded implies fundingNotice(pool, bountyOnly) == ""
 ```
