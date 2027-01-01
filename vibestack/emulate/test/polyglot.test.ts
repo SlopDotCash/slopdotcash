@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust bookingkit-squareappointments-tidycal crates", () => {
+    const root = makeTempDir("vs-emu-rust-bookingkit-squareappointments-tidycal-");
+    writeFiles(root, {
+      "src/main.rs": ["use bookingkit::Client;", "use squareappointments::Client;", "use tidycal::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bookingkit", "squareappointments", "tidycal"]);
+  });
+});
