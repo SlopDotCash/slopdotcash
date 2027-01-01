@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees launchdarkly-flagsmith-growthbook SDK imports", () => {
+    const root = makeTempDir("vs-emu-launchdarkly-flagsmith-growthbook-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"launchdarkly\";", "import x1 from \"flagsmith\";", "import x2 from \"growthbook\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flagsmith", "growthbook", "launchdarkly"]);
+  });
+});
