@@ -293,7 +293,7 @@ export effect function prizePotList(all: boolean) {
   const now = try nowSeconds()
   const found = try rows(PotRow, all
     ? sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' ORDER BY window_end ASC, id ASC`
-    : sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' AND window_end > ${now} ORDER BY registered_at DESC, id DESC LIMIT ${listLimit}`)
+    : sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' AND window_end > ${now} ORDER BY registered_at DESC, id DESC`)
   return try listedPots(found, all)
 }
 
@@ -306,7 +306,7 @@ export effect function eventPoolList(projectId: string) {
     const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
     if (eventPool("Registered", row.rule, row.window_start, row.window_end, event.start, event.deadline, repositories.length > 0 && repositories.every((repository) => repository.projectId === projectId))) pools.push(row)
   }
-  return try listedPots(pools.slice(0, listLimit), false)
+  return try listedPots(pools, false)
 }
 
 effect function listedPots(found: ReadonlyArray<PotRow>, all: boolean) {
@@ -320,6 +320,7 @@ effect function listedPots(found: ReadonlyArray<PotRow>, all: boolean) {
   for (const row of found) {
     const pot = try potOf(row, statuses, undefined, all)
     if (all || pot.chain?.funded === true) pots.push(pot)
+    if (!all && pots.length >= listLimit) break
   }
   return { pots }
 }
