@@ -4,5 +4,5 @@ import { configured, manyCommunity, unreadable } from "./fixtures.ts";
 
 export const meta: ComponentMeta<CommunityRowsProps> = {
   args: { projects: manyCommunity },
-  examples: { OnePage: { projects: manyCommunity.slice(0, 4) }, Tagged: { projects: [configured, unreadable({ ...configured, id: "unverified-pool" }, "PoolFailed")] } },
+  examples: { OnePage: { projects: manyCommunity.slice(0, 4) }, Tagged: { projects: [unreadable({ ...configured, id: "unverified-pool" }, "PoolFailed")] } },
 };

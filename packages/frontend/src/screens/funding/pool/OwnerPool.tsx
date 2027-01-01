@@ -1,4 +1,4 @@
-// spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
 import { fromAmount } from "@repo/settlement/kernels/amounts";
 import { Alert, Button, Skeleton } from "@repo/ui";
 import { Exit } from "effect";
@@ -9,8 +9,10 @@ import { networkPays } from "../../../kernels/payingNetworks.ts";
 import { writeClipboard } from "../../../platform/navigatorClipboard.ts";
 import type { PoolFundingIndex } from "../../../reads/funding.vibe";
 import { creationHeld } from "../../../wallets/owner/vaultSetup.vibe";
+import { useShownRead } from "../../projects/hooks.ts";
 import type { ShownProject } from "../../projects/project.schema.ts";
 import type { ShownRead } from "../../projects/reads.vibe";
+import { projectListing } from "../../projects/summary.ts";
 import { failureMessage, useRun } from "../../setup/proposal/run.ts";
 import { type CurrentRevision, publicationUnconfirmed, publishUpdate } from "../../setup/update/actions.vibe";
 import type { Managed } from "../../setup/update/revision.ts";
@@ -26,6 +28,7 @@ import { FundPoolView } from "./FundPoolView.tsx";
 import { walletConfirmedOn } from "./ownerAccess.vibe";
 import { PoolNotices, ReadingState, WithPoolReads } from "./PoolReads.tsx";
 import { depositFinal } from "./settledDeposit.ts";
+import { SlopStanding } from "./SlopStanding.tsx";
 import { toldOf } from "./steps.ts";
 import { usePoolDeposit } from "./usePoolDeposit.ts";
 
@@ -83,6 +86,7 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
   const account = Number(githubId);
   const { read, period, turned, suggested, counted, wallet, setWallet, outdated, moveOn, form } = usePoolDeposit({ pool, project, shown: listed, deployment, walletConfirmed, account, months: ownerMonths, offers: ownerDeposits });
   const { nowMs, reading, arrived, facts, row, newVaults, settledHere, reload } = read;
+  const funding = useShownRead(pool, "all");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
   const savingRef = useRef(false);
@@ -143,7 +147,10 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
         )
       }
       notice={
+        <>
+        <SlopStanding facts={projectListing({ project: listed, read: { status: funding.status, vaults: funding.value?.get(project.id) }, networkPays, nowMs })} nowMs={nowMs} />
         <PoolNotices recorded={recorded} turned={turned} settled={settledHere} onRetry={reload} />
+        </>
       }
       amount={
         choosing ? (

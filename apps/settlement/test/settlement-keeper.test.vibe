@@ -835,6 +835,27 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
     }
   }, 300_000)
 
+  it.effect('The keeper pays from the full registry its operator key reads and stops on a list that leaves projects out (spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found")', () => effect {
+    const { escrow, registryBody } = try Bench
+    const key = "keeper-key-for-the-registry-journey"
+    const json = (text: string) => new Response(text, { headers: { "content-type": "application/json" } })
+    const registry = try acquireRelease(promise(() => serve((request) => {
+      if (new URL(request.url).pathname === "/api/v1/projects") return Promise.resolve(json(request.headers.get("authorization") === `Bearer ${key}` ? registryBody : JSON.stringify({ schemaVersion: "1", projects: [], restrictions: [], partial: true })))
+      return Promise.resolve(json(holdsBody(request, holds) ?? "{}"))
+    })), (server) => promise(() => server.close()))
+    const config = try operatorConfig(escrow.chain.url, {}, new URL(registry.url).origin)
+    effect function runWith(settings: Readonly<Record<string, string>>) {
+      const exit = try Effect.exit(Effect.provide(keeperRun(config, false), ConfigProvider.layer(ConfigProvider.fromUnknown(settings))))
+      return exit._tag === "Success" ? exit.value.mode : (Cause.squash(exit.cause) as Error).message
+    }
+    const keyless = try runWith({})
+    const keyed = try runWith({ POINTS_PROTECTION_TOKEN: key })
+    try same({ keyless, keyed }, {
+      keyless: "The project list leaves out projects that are not on Slop; set POINTS_PROTECTION_TOKEN to the operator key to read every registered project",
+      keyed: "dry_run",
+    })
+  }, 300_000)
+
   it.effect('The operator Worker answers only the internal tick, coalesces concurrent ticks into one run and reports a failed run with a fixed answer (spec/settlement/keeperLifecycle.md, "Public and wrong internal routes cannot start work"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/keeperDiagnostics.md, "An invocation exception reports only a fixed failure response"; spec/settlement/keeperRpc.md, "Only an absent override uses the originally configured endpoint")', () => effect {
     const { operator, keeperScript: script } = try Bench
     const name = JSON.stringify(["base-mainnet", operator.address.toLowerCase()])

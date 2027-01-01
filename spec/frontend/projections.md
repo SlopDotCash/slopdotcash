@@ -528,10 +528,10 @@ Operator decisions, 15 November 2026, restored 20 December 2026 (PRD section
 6): every public page shows a monthly pool's amount only while the month is
 Funded (`poolDisplay`), beside the tag "Vaulted" where the page carries tags
 (`displayedAmount`, `fundingTag`). Any other month shows no amount, whatever
-the owner configured or promised: the project page says the month is
-unfunded, and
-Home's All projects view labels the card unfunded ([monthly
-listing](./poolListing.md)). This replaces the honor-system promise and the
+the owner configured or promised: [Home](./poolListing.md) leaves the project
+out, and its page says the month is unfunded until the project is [not on
+Slop](../backend/listing.md#story-show-only-projects-that-pay), when it has no
+public page. This replaces the honor-system promise and the
 "Configured" label of 17 November 2026. A project published with
 `reward.honorSystem` keeps the field in its revisions
 ([projects](../backend/projects.md)); no page reads it and no form offers it.
@@ -643,6 +643,26 @@ pure def lawFundedMonthKeepsTheShare(pool: PoolFacts): bool =
   poolDisplay(pool) == PoolFunded implies shareLineShown(pool)
 pure def lawFundedMonthNeedsNoNotice(pool: PoolFacts, bountyOnly: bool): bool =
   poolDisplay(pool) == PoolFunded implies fundingNotice(pool, bountyOnly) == ""
+```
+
+### A pool says what it pays in and nothing about its value
+
+Operator decision, 1 January 2027: Home's cards, /sponsors and the project page
+name the asset a monthly pool pays in beside it, "Paid in USDC" for a
+stablecoin or the network's native coin and "Paid in FLYAI, a project token" for
+any other asset (`paidInPrefix`, the symbol, `paidInSuffix`). The symbol carries no dollar sign, and no page
+states what a token is worth. A pool with no recorded asset pays in USDC. The
+line shows while the month is Funded, or while its amount is positive and its
+funding read is stale or failed (`paidInShown`); a security award and an
+external prize carry none.
+
+```quint
+pure def paidInShown(pool: PoolFacts): bool = shareLineShown(pool)
+pure val paidInPrefix = "Paid in "
+pure def paidInSuffix(projectToken: bool): str = if (projectToken) ", a project token" else ""
+pure def lawPaidInNeedsAPool(pool: PoolFacts): bool =
+  paidInShown(pool) implies pool.monthlyPool and M::positiveAmount(pool.amount)
+pure def lawOnlyATokenIsNamedAsOne(projectToken: bool): bool = (paidInSuffix(projectToken) != "") iff projectToken
 ```
 
 ### Slop's pages refuse a withdrawal below the promised amount

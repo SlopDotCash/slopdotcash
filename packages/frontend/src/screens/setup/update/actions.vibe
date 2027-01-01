@@ -1,9 +1,10 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"
 import { route } from "@repo/platform/route"
 import { listWantedItems, publicProject, reviseProject, writeWantedItem } from "@repo/backend/client"
 import { type EditorAccountChanged, projectReplyLimitBytes, publishRevision, removeProject, requireEditorActor } from "../../../flows/projects/api.vibe"
 import { ProjectDrafts, draftSaver, legacyUpdateDraft, projectDrafts, updateDraftKey } from "../../../flows/projects/draftStore.vibe"
 import { type CallFailure, call } from "../../../platform/api.vibe"
+import { ownerRecord, sponsorRecord } from "../../../reads/ownedProject.vibe"
 import { bootedRegistry, findProject } from "../../../reads/registry.vibe"
 import { Session } from "../../../session/session.vibe"
 import type { BranchRequest } from "./revision.ts"
@@ -53,15 +54,34 @@ export interface Publication {
 
 type Failure = CallFailure | EditorAccountChanged
 
-export effect function currentRevision(segment: string) {
+export interface RevisionReader {
+  readonly signedIn: boolean
+  readonly sponsor: boolean
+}
+
+function unavailable(failure: CallFailure) {
+  return new RevisionUnavailable({ message: failure.message === "" ? revisionUnreadable : failure.message })
+}
+
+effect function offSlopRevision(segment: string, { signedIn, sponsor }: RevisionReader) {
+  const owned = signedIn ? (ownerRecord(segment) catch effect (failure) => { throw unavailable(failure) }) : undefined
+  if (owned !== undefined || !sponsor) return owned
+  return sponsorRecord(segment) catch effect (failure) => { throw unavailable(failure) }
+}
+
+export effect function currentRevision(segment: string, reader: RevisionReader) {
   const boot = try bootedRegistry()
   const found = findProject(boot, segment)
   const projectId = typeof found?.id === "string" ? found.id : undefined
   if (projectId === undefined) {
     if (boot.error !== undefined) throw new RevisionUnavailable({ message: boot.error })
-    return undefined
+    return try offSlopRevision(segment, reader)
   }
-  const answer = call(publicProject, { params: { id: projectId } }, { limitBytes: revisionLimitBytes }) catch effect (failure) => { throw new RevisionUnavailable({ message: failure.message === "" ? revisionUnreadable : failure.message }) }
+  const answer = call(publicProject, { params: { id: projectId } }, { limitBytes: revisionLimitBytes }) catch effect (failure) => {
+    if (failure._tag === "Refused" && failure.status === 404) return undefined
+    throw unavailable(failure)
+  }
+  if (answer === undefined) return try offSlopRevision(segment, reader)
   return { projectId, revision: answer.revision, manifest: answer.project } satisfies CurrentRevision
 }
 

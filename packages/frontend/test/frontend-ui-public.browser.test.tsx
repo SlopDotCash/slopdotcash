@@ -425,7 +425,7 @@ describe("Start contribution or private reporting when", () => {
 
 // spec/frontend/poolListing.md, "Story: Pick a project from the Featured and Community sections"
 describe("Pick a project from the Featured and Community", () => {
-  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
+  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
   it("every listed project is one card in its own tier", async () => {
     for (const project of [...listed, unpaid, unvaulted, emptyVault]) await list(project);
     for (const project of listed) await vaulted(project);
@@ -452,9 +452,9 @@ describe("Pick a project from the Featured and Community", () => {
     await shown({ text: "Points only", within: projects }).toMatchObject({ count: 0 });
     for (const project of [unpaid, unvaulted, emptyVault]) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 0 });
 
-    const fundedView = named("radio", "Funded", { within: projects });
-    const allView = named("radio", "All projects", { within: projects });
-    await shown(fundedView).toMatchObject({ visible: true, checked: true });
+    const allView = named("radio", "All", { within: projects });
+    const stablecoinsView = named("radio", "Stablecoins only", { within: projects });
+    await shown(allView).toMatchObject({ visible: true, checked: true });
     const control = { label: "Choose which projects to list", within: projects };
     for (const width of [320, 1280]) {
       await site.view(width, 900, true);
@@ -462,80 +462,57 @@ describe("Pick a project from the Featured and Community", () => {
       const title = await site.box(named("heading", "Community", { within: community }));
       expect(await site.box(control)).toEqual({ top: title?.top, bottom: title?.bottom, right: (await site.box(projects))?.right });
     }
-    await site.click(allView);
-    await at("/?projects=all");
-    await shown(allView).toMatchObject({ checked: true, focused: true });
-    for (const project of [unpaid, unvaulted, emptyVault]) {
-      const fundable = project === emptyVault;
-      const card = named("link", nameOf(project), { exact: false, within: community });
-      await shown(card).toMatchObject({ count: 1, visible: true, href: `/projects/${project.id}${fundable ? "#funding" : ""}` });
-      const text = await textOf(card);
-      expect(["No pool this month", "Unfunded", "Fund this project", "$50", "Vaulted", "Configured", "Not vaulted", "Points only", "Maintainer share"].filter((part) => text.includes(part))).toEqual(["No pool this month", "Unfunded", ...(fundable ? ["Fund this project"] : [])]);
-    }
+    for (const project of listed) expect(await textOf(named("link", nameOf(project), { exact: false, within: projects }))).toContain("Paid in USDC");
+    await site.click(stablecoinsView);
+    await at("/?projects=stablecoins");
+    await shown(stablecoinsView).toMatchObject({ checked: true, focused: true });
     for (const project of listed) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 1, href: `/projects/${project.id}` });
-    const everyRow = await textOf(community);
-    for (const project of [unpaid, unvaulted, emptyVault]) expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(project)));
+    for (const project of [unpaid, unvaulted, emptyVault]) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 0 });
 
+    expect((await site.open("/?projects=stablecoins")).status).toBe(200);
+    await shown(stablecoinsView).toMatchObject({ visible: true, checked: true });
+    await site.click(allView);
+    await at("/");
+    await shown(allView).toMatchObject({ checked: true });
     expect((await site.open("/?projects=all")).status).toBe(200);
     await shown(allView).toMatchObject({ visible: true, checked: true });
-    await shown(named("link", nameOf(unvaulted), { exact: false, within: community })).toMatchObject({ count: 1, visible: true });
-    await site.click(fundedView);
-    await at("/");
-    await shown(fundedView).toMatchObject({ checked: true });
     await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 0 });
-    await shown(named("link", nameOf(listed[0]), { exact: false, within: community })).toMatchObject({ count: 1, visible: true });
-
-    const funds = named("region", "Funds and awards");
-    await site.click(allView);
-    await at("/?projects=all");
-    await site.click(named("link", nameOf(emptyVault), { exact: false, within: community }));
-    await at(`/projects/${emptyVault.id}#funding`);
-    await shown(named("button", "Fund this project", { within: named("region", "Project escrow", { within: funds }) })).toMatchObject({ visible: true });
-
-    await site.back();
-    await at("/?projects=all");
-    await site.click(named("link", nameOf(unvaulted), { exact: false, within: community }));
-    await at(`/projects/${unvaulted.id}`);
-    await shown(heading(nameOf(unvaulted))).toMatchObject({ visible: true });
-    await shown(funds).toMatchObject({ count: 0 });
   });
 
-  // spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"
-  it("keeps the switch available when only All projects has Community rows", async () => {
+  // spec/frontend/poolListing.md, "Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin"
+  it("keeps the switch available when no project is listed", async () => {
     await list(unpaid);
     await site.open("/");
-    const community = named("region", "Community", { within: projects });
-    await shown({ text: "No funded projects this month.", within: projects }).toMatchObject({ visible: true });
-    await shown(community).toMatchObject({ count: 0 });
-    await site.click(named("radio", "All projects", { within: projects }));
-    await shown(named("link", nameOf(unpaid), { exact: false, within: community })).toMatchObject({ visible: true });
-    const funded = named("radio", "Funded", { within: projects });
+    await shown({ text: "No projects yet.", within: projects }).toMatchObject({ visible: true });
+    await shown(named("region", "Community", { within: projects })).toMatchObject({ count: 0 });
+    await site.click(named("radio", "Stablecoins only", { within: projects }));
+    await shown({ text: "No projects yet.", within: projects }).toMatchObject({ visible: true });
+    const all = named("radio", "All", { within: projects });
     await site.press("ArrowLeft");
-    await shown(funded).toMatchObject({ focused: true });
+    await shown(all).toMatchObject({ focused: true });
     await site.press("Space");
-    await shown(funded).toMatchObject({ focused: true, checked: true });
-    await shown(community).toMatchObject({ count: 0 });
+    await shown(all).toMatchObject({ focused: true, checked: true });
   });
 
-  // spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"
+  // spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"; spec/frontend/poolListing.md, "Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin"
   it("choosing a view keeps the reading position", async () => {
     for (const project of [...listed, unvaulted]) await list(project);
     for (const project of listed) await vaulted(project);
     await site.view(1280, readingHeight, false);
     const readFromProjects = async () => {
       expect((await site.open("/?utm=a%20b#projects")).status).toBe(200);
-      await shown(named("radio", "Funded", { within: projects })).toMatchObject({ visible: true, checked: true });
+      await shown(named("radio", "All", { within: projects })).toMatchObject({ visible: true, checked: true });
       const aligned = await scrollSettled();
       await site.wheel(0, -100);
       await expect.poll(() => site.scrollY(), { timeout: journeyMs }).toBeLessThan(aligned);
     };
 
     await readFromProjects();
-    await site.reveal(named("radio", "All projects", { within: projects }));
+    await site.reveal(named("radio", "Stablecoins only", { within: projects }));
     const reading = await scrollSettled();
-    await site.click(named("radio", "All projects", { within: projects }));
-    await at("/?utm=a+b&projects=all#projects");
-    await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 1 });
+    await site.click(named("radio", "Stablecoins only", { within: projects }));
+    await at("/?utm=a+b&projects=stablecoins#projects");
+    await shown(named("link", nameOf(listed[0]), { exact: false, within: projects })).toMatchObject({ count: 1 });
     expect(await scrollSettled()).toBe(reading);
 
     await readFromProjects();

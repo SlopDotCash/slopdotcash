@@ -42,7 +42,7 @@ export const meta: ComponentMeta<RewardSummaryProps> = {
     },
     // spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"
     Shared: async () => {
-      await expect(screen.getAllByRole("paragraph")).toHaveLength(2);
+      await expect(screen.getAllByRole("paragraph").map((line) => line.textContent)).toEqual(["$500 /mo", "Paid in USDC", shareNotice]);
     },
   },
 };

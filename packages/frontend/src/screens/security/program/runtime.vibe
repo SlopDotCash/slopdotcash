@@ -1,4 +1,4 @@
-// spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/security/program.md, "Receipt terms come only from the open published revision"; spec/frontend/drafts.md, "A draft belongs to one account and project"; spec/frontend/composition.md, "The active draft and navigation share one authenticated actor"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/security/program.md, "Receipt terms come only from the open published revision"; spec/frontend/drafts.md, "A draft belongs to one account and project"; spec/frontend/composition.md, "The active draft and navigation share one authenticated actor"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"
 import type { IntakeReadiness, SubmissionView } from "@repo/security/client"
 import type { PageRuntime } from "../../../app/runtime.vibe"
 import { claimAdvisory, requestKey } from "../../../flows/security/cases.vibe"
@@ -8,7 +8,9 @@ import { reportHeadings } from "../../../flows/security/details.vibe"
 import { type ReportDraft, emptyReport } from "../../../flows/security/private.vibe"
 import { keepsReportText, loadReportText, releaseReportText, saveReportText } from "../../../flows/security/reportText.vibe"
 import { untilTime } from "../../../platform/clock.vibe"
+import { ownerRecord } from "../../../reads/ownedProject.vibe"
 import { Registry, findProject, registryLayer } from "../../../reads/registry.vibe"
+import { Session } from "../../../session/session.vibe"
 import { reportCompose } from "./compose.vibe"
 import { type ProgramProject, programProjectOf } from "./terms.schema.ts"
 
@@ -82,10 +84,16 @@ export function programRuntime(page: PageRuntime): ProgramRuntime {
   return made
 }
 
+effect function ownedProgram(reference: string) {
+  const session = (try Session).current() catch () => undefined
+  if (session === undefined || session === null) return undefined
+  return (ownerRecord(reference) catch () => undefined)?.manifest
+}
+
 export effect function loadProgram(reference: string) {
   const boot = try (try Registry).load()
   if (boot.error !== undefined) return { kind: "failed", message: boot.error } satisfies ProgramRead
-  const record = findProject(boot, reference)
+  const record = findProject(boot, reference) ?? (try ownedProgram(reference))
   if (record === undefined) return { kind: "missing" } satisfies ProgramRead
   const project = programProjectOf(record)
   if (project === undefined) return { kind: "failed", message: programMessages.unreadable } satisfies ProgramRead
