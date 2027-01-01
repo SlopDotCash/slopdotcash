@@ -107,8 +107,8 @@ try {
     const { tokens, diff } = applyChanges(loadTokens(directory), changes)
     console.log(diff)
     if (parsed.write) {
-      writeWhole(join(directory, "tokens.json"), `${JSON.stringify(tokens, null, 2)}\n`)
       buildTokenProject(directory, tokens)
+      writeWhole(join(directory, "tokens.json"), `${JSON.stringify(tokens, null, 2)}\n`)
     } else console.log("Not written. Pass --write to apply.")
   }
 } catch (error) {
