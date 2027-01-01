@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees mailjet-brevo-mailchimp SDK imports", () => {
+    const root = makeTempDir("vs-emu-mailjet-brevo-mailchimp-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"mailjet\";", "import x1 from \"brevo\";", "import x2 from \"mailchimp\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["brevo", "mailchimp", "mailjet"]);
+  });
+});
