@@ -32,7 +32,7 @@ export function FundingFields({ choice, onChange, error, networkFixed, compact =
     </span>
   );
   const modes = [
-    ["none", label(ListChecks, "Points only")],
+    ["none", label(ListChecks, "No paid pool")],
     ["monthly", label(Wallet, "Monthly rewards")],
     ...(onBounty ? [["bounty", label(Shield, "Private bounty", true)] as const] : []),
     ...(onExternalPrize ? [["external-prize", label(Trophy, "External prize", true)] as const] : []),

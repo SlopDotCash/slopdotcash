@@ -58,7 +58,7 @@ async function createProject(name: string, amount?: string): Promise<string> {
   await site.fill(field("Goal"), `Make ${name} the dependable engine contributors reach for first.`);
   await site.fill(field("Acceptance criteria"), "Every change ships with a passing test and a short note.");
   await site.click(named("button", "Next"));
-  await shown(field("Points only")).toMatchObject({ checked: true });
+  await shown(field("No paid pool")).toMatchObject({ checked: true });
   if (amount !== undefined) {
     await site.click(field("Monthly rewards"));
     expect([(await site.read(named("radio", "Base"))).count, (await site.read(named("radio", "Ethereum"))).count]).toEqual([1, 0]);
@@ -821,7 +821,7 @@ describe("Every way into a pool leads to this page", () => {
 
     await rewrite(id, ({ reward, ...manifest }) => ({ ...manifest, reward: { ...(reward as Manifest), monthlyCapMinor: "0", monthlyCapDisplay: "0 USDC", cycleCaps: [] } }));
     await openSettings(id);
-    await shown(text("Points only", true)).toMatchObject({ visible: true });
+    await shown(text("No paid pool", true)).toMatchObject({ visible: true });
     for (const gone of [start, named("link", "Fund pool", { within: setupBox })]) await shown(gone).toMatchObject({ count: 0 });
   });
 

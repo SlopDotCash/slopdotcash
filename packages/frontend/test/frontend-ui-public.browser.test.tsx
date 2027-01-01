@@ -1091,12 +1091,12 @@ describe("Show a monthly amount only while the vault holds it", () => {
     await shown({ text: "$250 monthly · Promised · Not vaulted" }).toMatchObject({ count: 0 });
 
     expect((await site.open(`/projects/${promisedPool.id}`)).status).toBe(200);
-    await shown({ text: "Points only", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "Points only" }).toMatchObject({ count: 0 });
     await shown({ text: unfundedNoticeText, exact: true }).toMatchObject({ visible: true });
     await shown({ text: "$250" }).toMatchObject({ count: 0 });
 
     expect((await site.open(`/projects/${configuredPool.id}`)).status).toBe(200);
-    await shown({ text: "Points only", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "Points only" }).toMatchObject({ count: 0 });
     await shown({ text: unfundedNoticeText, exact: true }).toMatchObject({ visible: true });
     await shown({ text: "$500" }).toMatchObject({ count: 0 });
   });
@@ -1590,7 +1590,7 @@ describe("Every part reads the same published fee terms", () => {
   it("How it works answers whether maintainers are paid", async () => {
     await opened("/how-it-works#faq", "How Slop works");
     const faq = named("region", "Questions");
-    for (const question of ["Can maintainers be paid?", "Is there a fee to open a pull request?", "Is there a deposit to file a security report?", "What is a Point worth?", "Who decides how big my work is?", "How do I receive an award?", "Is there anyone who can't be paid?"])
+    for (const question of ["Can maintainers be paid?", "Is there a fee to open a pull request?", "Is there a deposit to file a security report?", "Are Points worth anything?", "What if a project is unfunded?", "Who decides how big my work is?", "How do I receive an award?", "Is there anyone who can't be paid?"])
       await shown(named("heading", question, { level: 3, within: faq })).toMatchObject({ visible: true });
     const answers = [
       "when a project sets a maintainer share",
