@@ -362,11 +362,11 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer, NodeServices.l
     const source = "payout:2026-11:" + actor.id
     const paidAt = "2026-12-06T08:00:00.000Z"
     const control = {
-      id: "first", projectId: "delta", network: "solana-mainnet", chain: "solana",
+      id: "solana-mainnet:first-finalized:0", projectId: "delta", network: "solana-mainnet", chain: "solana",
       contributionMonth: "2026-11", assetAddress: "fixture-asset", assetDecimals: 6,
       netBase: "980000", transactionId: "first-finalized", indexedAt: paidAt,
     }
-    const later = { ...control, id: "second", transactionId: "second-finalized", indexedAt: "2026-12-06T09:00:00.000Z" }
+    const later = { ...control, id: "solana-mainnet:second-finalized:0", transactionId: "second-finalized", indexedAt: "2026-12-06T09:00:00.000Z" }
     const recordedAt = "2026-12-06T10:00:00.000Z"
     const award: RevisionBody = {
       previous: null,

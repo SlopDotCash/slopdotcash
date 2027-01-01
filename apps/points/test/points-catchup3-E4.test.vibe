@@ -15,7 +15,7 @@ const recordedAt = "2026-11-17T06:00:00.000Z"
 const emptyCycles = JSON.stringify({ schemaVersion: "1", generatedAt: indexedAt, cycles: [] })
 const actorPayments = "https://slop.cash/api/v1/payments/actors/123/vault-payments"
 const payment: PublicVaultPayment = {
-  id: "base-mainnet:payment:0",
+  id: `base-mainnet:0x${"b".repeat(64)}:0`,
   projectId: "asi",
   network: "base-mainnet",
   chain: "base",
@@ -78,19 +78,19 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
     const unproven = try recognizedRows(try emptyStore(), [{ actor, payments: [{ ...payment, contributionMonth: null }] }])
 
     const spread = try recognizedRows(try emptyStore(), [
-      { actor, payments: [payment, { ...payment, id: "second", network: "robinhood-mainnet", chain: "robinhood", netBase: "999999999999" }] },
-      { actor: currentActor, payments: [payment, { ...payment, id: "other-month", contributionMonth: "2026-09" }, { ...payment, id: "other-project", projectId: "eliza" }] },
+      { actor, payments: [payment, { ...payment, id: `robinhood-mainnet:${payment.transactionId}:0`, network: "robinhood-mainnet", chain: "robinhood", netBase: "999999999999" }] },
+      { actor: currentActor, payments: [payment, { ...payment, id: `base-mainnet:${payment.transactionId}:1`, contributionMonth: "2026-09" }, { ...payment, id: `base-mainnet:${payment.transactionId}:2`, projectId: "eliza" }] },
     ])
     const afterPrior: number[] = []
     for (const amount of [25, 0]) afterPrior.push((try recognizedRows(try emptyStore([try priorRecognition(amount)]), [{ actor: currentActor, payments: [payment] }])).appended)
 
-    const ineligible = try recognizedRows(try emptyStore(), [{ actor, payments: [{ ...payment, network: "base-sepolia" }, { ...payment, netBase: "0" }, { ...payment, contributionMonth: null }] }])
+    const ineligible = try recognizedRows(try emptyStore(), [{ actor, payments: [{ ...payment, id: `base-sepolia:${payment.transactionId}:0`, network: "base-sepolia" }, { ...payment, netBase: "0" }, { ...payment, contributionMonth: null }] }])
     const negative = try refusal(try emptyStore(), [{ actor, payments: [{ ...payment, netBase: "-1" }] }])
     const unverified = try refusal(try emptyStore(), [{ actor: { ...actor, id: "unverified" }, payments: [payment] }])
 
     const paged = slopCash((url) => {
       const second = url.searchParams.has("after")
-      return page({ payments: second ? [{ ...payment, id: "101" }] : Array.from({ length: 100 }, (_, i) => ({ ...payment, id: String(i + 1) })), through: 101, total: 101, next: second ? null : 100 })
+      return page({ payments: second ? [{ ...payment, id: `base-mainnet:${payment.transactionId}:101` }] : Array.from({ length: 100 }, (_, i) => ({ ...payment, id: `base-mainnet:${payment.transactionId}:${i + 1}` })), through: 101, total: 101, next: second ? null : 100 })
     })
     const pagedRows = try readFrom(paged, [actor, { ...actor, id: "U_kgDOAAAAew" }, { id: "BOT_not-a-user", login: "bot" }])
 
@@ -100,7 +100,7 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
         if (fault === "unavailable") return unavailablePaymentPage()
         if (fault === "malformed") return page({ payments: [{ ...payment, netBase: "-1" }], through: 1, total: 1, next: null })
         const second = call === 2
-        return page({ payments: [{ ...payment, id: second && fault !== "duplicate" ? "second" : "first" }], through: second && fault === "moving" ? 3 : 2, total: 2, next: second || fault === "missing" ? null : 1 })
+        return page({ payments: [{ ...payment, id: second && fault !== "duplicate" ? `base-mainnet:${payment.transactionId}:1` : payment.id }], through: second && fault === "moving" ? 3 : 2, total: 2, next: second || fault === "missing" ? null : 1 })
       })))
     }
 
@@ -124,6 +124,8 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
       read: published.urls,
       bound: ["0", "340282366920938463463374607431768211455", "340282366920938463463374607431768211456", "01"]
         .map((netBase) => paymentValid({ ...payment, netBase })),
+      idBound: [payment.id, `base-mainnet:${payment.transactionId}:7`, "second", "", `solana-mainnet:${payment.transactionId}:0`, `base-mainnet:0x${"c".repeat(64)}:0`, `base-mainnet:${payment.transactionId}:00`, `base-mainnet:${payment.transactionId}:-1`]
+        .map((id) => paymentValid({ ...payment, id })),
       first: first.rows.map((row) => [row.award.actor.id, row.award.projectId, row.award.category, row.award.amount, row.award.occurredAt, row.award.sourceId, row.award.provisional, row.sourceRule]),
       replayed: replayed.appended,
       unproven: unproven.appended,
@@ -143,6 +145,7 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
       },
       read: [actorPayments],
       bound: [true, true, false, false],
+      idBound: [true, true, false, false, false, false, false, false],
       first: [[actor.id, "asi", "payout-received", 25, indexedAt, `payout:2026-10:${actor.id}`, false, "verified-payout-v1"]],
       replayed: 0,
       unproven: 0,

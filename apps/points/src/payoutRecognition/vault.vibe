@@ -34,6 +34,7 @@ const refusals = { history: "Invalid payout history", duplicate: "Duplicate payo
 const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const baseUnitsPattern = /^(?:0|[1-9][0-9]{0,38})$/u
 const maxBaseUnits = "340282366920938463463374607431768211455"
+const eventIndexPattern = /^(?:0|[1-9][0-9]*)$/u
 
 export const escrowTestnets: ReadonlyMap<string, boolean> = new Map([
   ["base-sepolia", true],
@@ -57,8 +58,15 @@ function baseUnits(text: string) {
     (text.length < maxBaseUnits.length || (text.length === maxBaseUnits.length && text <= maxBaseUnits))
 }
 
+function paymentIdValid(payment: PublicVaultPayment) {
+  const prefix = `${payment.network}:${payment.transactionId}:`
+  if (!payment.id.startsWith(prefix)) return false
+  const eventIndex = payment.id.slice(prefix.length)
+  return eventIndexPattern.test(eventIndex) && Number.isSafeInteger(Number(eventIndex))
+}
+
 export function paymentValid(payment: PublicVaultPayment) {
-  return Number.isSafeInteger(payment.assetDecimals) && payment.assetDecimals >= 0 && payment.assetDecimals <= 36 &&
+  return paymentIdValid(payment) && Number.isSafeInteger(payment.assetDecimals) && payment.assetDecimals >= 0 && payment.assetDecimals <= 36 &&
     baseUnits(payment.netBase) && (payment.contributionMonth === null || monthPattern.test(payment.contributionMonth)) &&
     payment.transactionId !== "" && escrowTestnets.has(payment.network) && Number.isFinite(Date.parse(payment.indexedAt))
 }
