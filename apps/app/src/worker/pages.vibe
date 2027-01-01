@@ -182,17 +182,17 @@ effect function unmatchedPagesApiResponse() {
     }
     return json({ error: "not_found" }, 404, securityRefusalHeaders)
   }
-  if (path.startsWith("/api/v1/payments/")) {
+  if (path === "/api/v1/payments" || path.startsWith("/api/v1/payments/")) {
     if (write && !(try sameOriginWrite())) return json({ error: "origin_forbidden" }, 403, privateNoStoreHeaders)
     const signed = (try Caller).current() catch () => undefined
     if (signed === undefined) return json({ error: "not_signed_in" }, 401, privateNoStoreHeaders)
   }
-  if (path.startsWith("/api/v1/points/x/")) {
+  if (path === "/api/v1/points/x" || path.startsWith("/api/v1/points/x/")) {
     if (write && !(try sameOriginWrite())) return json({ error: "origin_forbidden" }, 403)
     const signed = (try Caller).current() catch () => undefined
     if (signed === undefined) return json({ error: "not_signed_in" }, 401, { "content-type": "application/json" })
   }
-  if (path.startsWith("/api/v1/points/") && path !== "/api/v1/points/join") {
+  if ((path === "/api/v1/points" || path.startsWith("/api/v1/points/")) && path !== "/api/v1/points/join") {
     if (write && !(try sameOriginWrite())) return json({ error: "origin_forbidden" }, 403)
     const signed = (try Caller).current() catch () => undefined
     if (signed === undefined) return json({ error: "not_signed_in" }, 401)
