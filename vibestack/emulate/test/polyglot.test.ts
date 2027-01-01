@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift arangodb-neo4j-tigergraph SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-arangodb-neo4j-tigergraph-");
+    writeFiles(root, {
+      "src/App.swift": ["import Arangodb", "import Neo4j", "import Tigergraph"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arangodb", "neo4j", "tigergraph"]);
+  });
+});
