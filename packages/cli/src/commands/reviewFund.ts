@@ -49,6 +49,15 @@ export const reviewFundCommand = defineCommand({
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(project)) {
       return { ok: false, message: `Invalid project id "${project}".`, exitCode: 2 };
     }
+    if (action === "list" && flags.fund !== undefined) {
+      return { ok: false, message: "--fund only takes effect with report or receipt.", exitCode: 2 };
+    }
+    if (action === "list" && flags.month !== undefined) {
+      return { ok: false, message: "--month only takes effect with report or receipt.", exitCode: 2 };
+    }
+    if (action !== "receipt" && flags.sequence !== undefined) {
+      return { ok: false, message: "--sequence only takes effect with receipt.", exitCode: 2 };
+    }
 
     const kernel = await import("@repo/settlement/kernels/reviewFundReport");
     try {

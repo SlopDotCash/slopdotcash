@@ -1625,6 +1625,14 @@ describe("project CLI", () => {
 
       const badArgs = createRecorder();
       expect(await runCli({ argv: ["review-fund", "bad-subcmd", "--project", "demo", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: badArgs.io })).toBe(2);
+      const listMonth = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "list", "--project", "demo", "--month", "2026-13", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: listMonth.io })).toBe(2);
+      const listFund = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "list", "--project", "demo", "--fund", "pilot-fund", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: listFund.io })).toBe(2);
+      const listSequence = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "list", "--project", "demo", "--sequence", "5", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: listSequence.io })).toBe(2);
+      const reportSequence = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "report", "--project", "demo", "--fund", "pilot-fund", "--month", "2027-01", "--sequence", "5", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: reportSequence.io })).toBe(2);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
