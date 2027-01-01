@@ -323,6 +323,20 @@ describe("staging route isolation", () => {
   });
 });
 
+describe("duplicate worker names", () => {
+  it("refuses two production configs deploying under one worker name", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const production = reviewed.filter((entry) => entry.environment === "Production" && !entry.template);
+    const [first, second] = production;
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    const duplicated = reviewed.map((entry) =>
+      entry === second ? { ...entry, file: { ...entry.file, name: first!.file.name } } : entry,
+    );
+    expect(findConfigIsolationIssue(duplicated)).toContain("share worker name");
+  });
+});
+
 describe("reviewed config loading", () => {
   it("loads reviewed configs written as JSONC with trailing commas", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-jsonc-test-"));

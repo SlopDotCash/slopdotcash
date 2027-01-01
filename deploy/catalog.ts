@@ -392,6 +392,15 @@ export function findConfigIsolationIssue(reviewed: readonly ReviewedConfig[]): s
 
   for (const environment of ["Production", "Staging"] as const) {
     const inEnv = deployable.filter((entry) => entry.environment === environment);
+    const workerNameOwners = new Map<string, ReviewedConfig>();
+    for (const entry of inEnv) {
+      const key = entry.file.name.trim().toLowerCase();
+      const owner = workerNameOwners.get(key);
+      if (owner) {
+        return `${entry.path} and ${owner.path} share worker name ${entry.file.name}: ${environment} configs must not deploy over each other`;
+      }
+      workerNameOwners.set(key, entry);
+    }
     const dbIds = new Set(
       inEnv.flatMap((entry) => (entry.file.d1_databases ?? []).map((db) => db.database_id)),
     );
