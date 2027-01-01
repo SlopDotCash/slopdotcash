@@ -629,7 +629,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           }
           offset += 1;
           if (option.value === "--") break;
-          if (!sourcing && /^(?:-[empc]|--eval|--print|--version|-V|--help|-h)$/u.test(option.value)) {
+          if (!sourcing && /^(?:-[epc]|--eval|--print|--version|-V|--help|-h)$/u.test(option.value)) {
             inline = true;
             break;
           }
