@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees toasttab-lightspeedclover-revelsystems SDK imports", () => {
+    const root = makeTempDir("vs-emu-toasttab-lightspeedclover-revelsystems-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"toasttab\";", "import x1 from \"lightspeedclover\";", "import x2 from \"revelsystems\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lightspeedclover", "revelsystems", "toasttab"]);
+  });
+});
