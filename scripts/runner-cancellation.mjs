@@ -18,7 +18,14 @@ export function createRunnerCancellation() {
     ["SIGTERM", 143],
     ["SIGHUP", 129],
   ]) {
-    const handle = () => abort(status);
+    const handle = () => {
+      if (controller.signal.aborted) {
+        for (const [name, handler] of handlers) process.off(name, handler);
+        process.kill(process.pid, signal);
+        return;
+      }
+      abort(status);
+    };
     handlers.set(signal, handle);
     process.on(signal, handle);
   }
