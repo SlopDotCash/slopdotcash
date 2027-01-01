@@ -223,6 +223,12 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       try fs.writeFileString(files.join(scratch, "data", "evaluated-contributions.json"), retainedText)
       try fs.writeFileString(files.join(scratch, "evaluations", "slopdotcash", "award-copy.json"), `${JSON.stringify(retained.awards[0]?.manifest, null, 2)}\n`)
       const twice = try refusal(try evaluationInputs(scratch), repositories)
+      try fs.writeFileString(files.join(scratch, "evaluations", "README.md"), "Evaluated awards.\n")
+      const readmeFileSkipped = !(try evaluationInputs(scratch)).some((input) => input.path.includes("README.md"))
+      try fs.remove(files.join(scratch, "evaluations", "README.md"))
+      try fs.makeDirectory(files.join(scratch, "evaluations", "README.md"), { recursive: true })
+      try fs.writeFileString(files.join(scratch, "evaluations", "README.md", "award-hidden.json"), `${JSON.stringify(retained.awards[0]?.manifest, null, 2)}\n`)
+      const readmeDirectory = Effect.as(evaluationInputs(scratch), "admitted") catch (error) => error._tag === "EvaluationRefused" ? error.reason : error._tag
       try fs.remove(scratch, { recursive: true })
 
       const store = try storeOf([])
@@ -275,10 +281,12 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         { ...monthly, contributors: [paid("settled", "100")] },
       ]) malformed.push(try indexRefusal(store, JSON.stringify({ ...index, cycles: [cycle] })))
 
-      try same({ closed, admitted: admitted.map((item) => [item.path, item.sha256]), twice, credited, evaluated, recovered, recoveredOnce, protectedPhase, decided, endedPhase, held: incident.held.length, recognized, replayed, payout, malformed }, {
+      try same({ closed, admitted: admitted.map((item) => [item.path, item.sha256]), twice, readmeFileSkipped, readmeDirectory, credited, evaluated, recovered, recoveredOnce, protectedPhase, decided, endedPhase, held: incident.held.length, recognized, replayed, payout, malformed }, {
         closed: "project slopdotcash has not opted in to external evaluated contributions",
         admitted: retained.awards.map((item) => [item.path, item.sha256]).sort(([left], [right]) => (left ?? "").localeCompare(right ?? "")),
         twice: repeated,
+        readmeFileSkipped: true,
+        readmeDirectory: "evaluations/README.md must be a regular file",
         credited: 3,
         evaluated: [0, 1, 2].map(() => ["evaluated-contribution", "arnold6444", 60, true, null]),
         recovered: [[60, true, try recoveryDigest(), "slop-score-v2"]],

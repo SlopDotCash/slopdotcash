@@ -35,8 +35,11 @@ export effect function evaluationInputs(root: string) {
   if (try attempt(fs.exists(directory), directory, unavailable)) {
     if ((try entryOf(directory)).type !== "Directory") throw new EvaluationRefused({ path: "evaluations", reason: "evaluations root must be a real directory" })
     for (const project of (try attempt(fs.readDirectory(directory), directory, unavailable)).sort()) {
-      if (project === "README.md") continue
       const folder = files.join(directory, project)
+      if (project === "README.md") {
+        if ((try entryOf(folder)).type !== "File") throw new EvaluationRefused({ path: "evaluations/README.md", reason: "evaluations/README.md must be a regular file" })
+        continue
+      }
       if ((try entryOf(folder)).type !== "Directory") throw new EvaluationRefused({ path: `evaluations/${project}`, reason: `evaluations/${project} must be a project directory` })
       for (const name of (try attempt(fs.readDirectory(folder), folder, unavailable)).sort()) {
         const path = `evaluations/${project}/${name}`
