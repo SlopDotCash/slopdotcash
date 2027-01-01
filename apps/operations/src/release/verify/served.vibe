@@ -91,8 +91,8 @@ function headerRules(text: string) {
 
 function redirectRules(text: string) {
   return text.split(/\r?\n/u).map((line) => line.trim().split(/\s+/u)).flatMap(([source, target, status]) =>
-    source !== undefined && target !== undefined && (status === "301" || status === "302") && !source.includes(":") && !source.includes("*")
-      ? [{ source, target, status: Number(status) }]
+    source !== undefined && target !== undefined && (status === undefined || ["301", "302", "303", "307", "308"].includes(status)) && !source.includes(":") && !source.includes("*")
+      ? [{ source, target, status: Number(status ?? "302") }]
       : [])
 }
 
