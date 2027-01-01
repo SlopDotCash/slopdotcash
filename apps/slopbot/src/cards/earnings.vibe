@@ -69,7 +69,8 @@ function lookFrom(kept: string | null | undefined): Look {
 
 effect function outsidePeople(repositoryId: number, owner: Account, look: Look) {
   let asked = 0
-  for (; look.page <= listPages; look.page++) {
+  const firstPage = look.page
+  for (; look.page < firstPage + listPages; look.page++) {
     const pulls = try (try GitHub).json(`/repositories/${repositoryId}/pulls?state=closed&per_page=${pageSize}&page=${look.page}`, Schema.Array(DecidedRead), { limitBytes: pageBytes })
     for (const { merged_at, user, author_association } of pulls) {
       if (merged_at === null || user?.type !== "User" || insideAssociations.has(author_association) || look.insiders.has(user.id) || look.outsiders.has(user.id)) continue
@@ -83,7 +84,7 @@ effect function outsidePeople(repositoryId: number, owner: Account, look: Look) 
     }
     if (pulls.length < pageSize) return true
   }
-  return true
+  return false
 }
 
 effect function liveRepository(repositoryId: number) {
