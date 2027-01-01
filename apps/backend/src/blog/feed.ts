@@ -91,7 +91,7 @@ function feedItem(post: LivePost): string {
     `<guid isPermaLink="true">${escapedXml(address)}</guid>`,
     element("pubDate", new Date(post.publishedAt).toUTCString()),
     element("dc:creator", post.authorName),
-    element("description", escapedHtml(post.summary)),
+    element("description", post.summary),
     enclosure,
   ];
   return `    <item>${parts.join("")}</item>`;
