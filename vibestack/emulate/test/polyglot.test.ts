@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust deepnote-observable-jupyterhub crates", () => {
+    const root = makeTempDir("vs-emu-rust-deepnote-observable-jupyterhub-");
+    writeFiles(root, {
+      "src/main.rs": ["use deepnote::Client;", "use observable::Client;", "use jupyterhub::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deepnote", "jupyterhub", "observable"]);
+  });
+});
