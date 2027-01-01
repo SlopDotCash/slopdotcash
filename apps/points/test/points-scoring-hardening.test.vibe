@@ -402,14 +402,36 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       byPull,
       reg,
     )
+    const lateSession = new Map([["PR_late", [
+      { runId: "run-late", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: "PR_late", traceSha256: "3".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-02T00:00:00.000Z", endCommit: "a".repeat(40), sessionStartedAt: "2026-12-10T00:00:00.000Z", sessionEndedAt: "2026-12-11T00:00:00.000Z", runCreatedAt: "2026-12-01T00:00:00.000Z" },
+    ]]])
+    const lateBindings = traceBindingsByActor(
+      { id: "PR_late", mergedAt: "2026-12-12T00:00:00.000Z", repository: repo, project: "slop", headSha: "a".repeat(40) },
+      [aliceActor],
+      lateSession,
+      reg,
+    )
+    const timelySession = new Map([["PR_timely", [
+      { runId: "run-timely", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: "PR_timely", traceSha256: "4".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-02T00:00:00.000Z", endCommit: "a".repeat(40), sessionStartedAt: "2026-12-01T00:00:00.000Z", sessionEndedAt: "2026-12-02T00:04:00.000Z", runCreatedAt: "2026-12-01T00:00:00.000Z" },
+    ]]])
+    const timelyBindings = traceBindingsByActor(
+      { id: "PR_timely", mergedAt: "2026-12-12T00:00:00.000Z", repository: repo, project: "slop", headSha: "a".repeat(40) },
+      [aliceActor],
+      timelySession,
+      reg,
+    )
     try Effect.try(() => assert.deepStrictEqual({
       coAuthorLogins: parsed[0]?.coAuthors?.map((entry) => entry.login),
       hasMessage: parsed[0]?.message?.includes("Co-authored-by:"),
       boundActors: [...(bindings?.entries() ?? [])].map(([id, value]) => [id, value.runId]),
+      lateBound: lateBindings !== undefined,
+      timelyBound: [...(timelyBindings?.entries() ?? [])].map(([id, value]) => [id, value.runId]),
     }, {
       coAuthorLogins: ["bob"],
       hasMessage: true,
       boundActors: [[aliceNode.id, "run-101"], [bobNode.id, "run-102"]],
+      lateBound: false,
+      timelyBound: [[aliceNode.id, "run-timely"]],
     }))
   })
 
