@@ -10,6 +10,7 @@ import { PenaltyPage, PenaltyRow as PublishedRow, historyOrigin, maximumPageReco
 const penaltyFeed = "penalties"
 const envelopeRefused = "Penalty feed page has invalid identity or pagination"
 const recordRefused = "Invalid penalty history record"
+const maximumPages = 10_000
 
 export type PenaltyFeedRecord = Omit<PenaltyHistoryRecord, "projectId" | "reversedAt" | "reversal">
 
@@ -54,7 +55,7 @@ effect function penaltyRecords(projectId: string, history: boolean, allowLegacy:
   const active: PenaltyFeedRecord[] = []
   let after = ""
   let version: string | undefined = undefined
-  while (true) {
+  for (let page = 0; page < maximumPages; page += 1) {
     const url = new URL(penaltiesPath, historyOrigin)
     url.searchParams.set("project", projectId)
     url.searchParams.set("after", after)
@@ -76,6 +77,7 @@ effect function penaltyRecords(projectId: string, history: boolean, allowLegacy:
     if (nextAfter !== last) try refuse("Penalty feed cursor skips records")
     after = nextAfter
   }
+  return try refuse("Penalty feed exceeds its page bound")
 }
 
 function canonicalInstant(value: unknown): value is string {

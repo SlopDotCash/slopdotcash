@@ -150,6 +150,26 @@ it.live('Published penalty history is read once per PR and only within the publi
   }
 })
 
+it.live('A penalty feed that never ends is refused at its page bound (spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision")', () => effect {
+  const net = scripted()
+  const pages = Array.from({ length: 10_000 }, (_, index) => {
+    const item = `PR_${String(index + 1).padStart(8, "0")}`
+    return { json: penaltyPage("endless", [penaltyRow(item, "42", "spam", 3, "2026-11-03T10:00:00.000Z")], item) }
+  })
+  net.reply(/project=endless/u, ...pages)
+  provide outboundVia(net.fetcher), webCrypto {
+    try same({
+      endless: try outcome(projectPenaltyState("endless")),
+      requests: net.seen.length,
+      unexpected: net.unexpected,
+    }, {
+      endless: "FeedRefused: Penalty feed exceeds its page bound",
+      requests: 10_000,
+      unexpected: [],
+    })
+  }
+})
+
 it.live('Value history pages agree with the first through sequence and total count (spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count")', () => effect {
   const net = scripted()
   const first = historyRow(3, { projectId: "eliza", sources: ["PR_a"] })
