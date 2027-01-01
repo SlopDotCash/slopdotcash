@@ -778,11 +778,12 @@
 
   // ---------------- VIEW: PROJECT DETAIL ----------------
   function findProject(slug) {
-    return DATA.projects.find(function (p) { return p.slug === slug; }) || DATA.projects[0];
+    return DATA.projects.find(function (p) { return p.slug === slug; }) || null;
   }
 
   function renderProjectDetail() {
     var p = findProject(state.params.slug);
+    if (!p) return renderNotFound();
     var skillPath = p.cleared ? "/projects/" + p.slug + "/SKILL.md" : "/SKILL.md";
     var work = (p.wantedWork || []).slice().sort(function (a, b) {
       if (a.wanted !== b.wanted) return a.wanted ? -1 : 1;
@@ -886,6 +887,7 @@
   // ---------------- VIEW: SECURITY PROGRAM ----------------
   function renderSecurityProgram() {
     var p = findProject(state.params.slug);
+    if (!p) return renderNotFound();
     var terms = p.securityBounty;
     var promptText = "Read " + originUrl() + "/SKILL.md and audit " + p.repo + " for critical security vulnerabilities.";
 
@@ -1062,6 +1064,7 @@
   function renderManageProject() {
     var session = currentSession();
     var p = findProject(state.params.slug);
+    if (!p) return renderNotFound();
     if (session.status !== "signedIn") {
       return (
         '<main class="shell-md page-main" data-proto-id="view-manage-project">' +
