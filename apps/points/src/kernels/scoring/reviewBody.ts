@@ -114,14 +114,21 @@ export function reviewContent(review: ReviewFacts): ReviewContent {
 
 /** @throws {never} */
 export function sameReviewActor(left: ReviewActor, right: ReviewActor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  return left.id === right.id
+    || left.login.trim().toLowerCase() === right.login.trim().toLowerCase();
+}
+
+/** @throws {never} */
+//@ pure
+export function isBotReviewActor(actor: ReviewActor): boolean {
+  return actor.kind.trim().toLowerCase() === "bot";
 }
 
 /** @throws {never} */
 //@ pure
 export function isNonBotReviewActor(actor: ReviewActor | null): boolean {
   if (actor === null) return false;
-  return actor.kind !== "Bot";
+  return !isBotReviewActor(actor);
 }
 
 /** @throws {never} */
@@ -133,9 +140,9 @@ export function reviewExclusionReason(review: ReviewFacts, pull: PullFacts): Rev
   const reviewer = review.author;
   const author = pull.author;
   if (reviewer === null) return "missing-reviewer";
-  if (reviewer.kind === "Bot") return "bot-reviewer";
+  if (isBotReviewActor(reviewer)) return "bot-reviewer";
   if (author === null) return "missing-pull-request-author";
-  if (author.kind === "Bot") return "bot-pull-request-author";
+  if (isBotReviewActor(author)) return "bot-pull-request-author";
   if (sameReviewActor(reviewer, author)) return "self-review";
   if (review.submittedAt < 0) return "missing-submission-time";
   if (pull.mergedAt < 0) return "unmerged-pull-request";
@@ -151,7 +158,7 @@ export function isExpandableReviewOpportunity(review: ReviewFacts, pull: PullFac
   const reviewer = review.author;
   const author = pull.author;
   if (pull.mergedAt >= 0 || pull.externalPrize || reviewer === null || author === null) return false;
-  if (reviewer.kind === "Bot" || author.kind === "Bot" || sameReviewActor(reviewer, author)) return false;
+  if (isBotReviewActor(reviewer) || isBotReviewActor(author) || sameReviewActor(reviewer, author)) return false;
   const content = reviewContent(review);
   if (review.submittedAt < 0 || !decided(content)) return false;
   if (review.state === "APPROVED" && review.submittedAt >= approvalScoringEndsAt) return false;
