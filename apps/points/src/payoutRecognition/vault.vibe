@@ -32,6 +32,8 @@ const unavailable = "Published payout history unavailable"
 const invalidPage = "Invalid published payout history"
 const refusals = { history: "Invalid payout history", duplicate: "Duplicate payout record", count: "Payout history count differs", incomplete: "Incomplete payout history" }
 const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
+const evmTransactionPattern = /^0x[0-9a-f]{64}$/u
+const solanaTransactionPattern = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/u
 const baseUnitsPattern = /^(?:0|[1-9][0-9]{0,38})$/u
 const maxBaseUnits = "340282366920938463463374607431768211455"
 
@@ -57,10 +59,14 @@ function baseUnits(text: string) {
     (text.length < maxBaseUnits.length || (text.length === maxBaseUnits.length && text <= maxBaseUnits))
 }
 
+function transactionValid(payment: PublicVaultPayment) {
+  return payment.network.startsWith("solana-") ? solanaTransactionPattern.test(payment.transactionId) : evmTransactionPattern.test(payment.transactionId)
+}
+
 export function paymentValid(payment: PublicVaultPayment) {
   return Number.isSafeInteger(payment.assetDecimals) && payment.assetDecimals >= 0 && payment.assetDecimals <= 36 &&
     baseUnits(payment.netBase) && (payment.contributionMonth === null || monthPattern.test(payment.contributionMonth)) &&
-    payment.transactionId !== "" && escrowTestnets.has(payment.network) && Number.isFinite(Date.parse(payment.indexedAt))
+    escrowTestnets.has(payment.network) && transactionValid(payment) && Number.isFinite(Date.parse(payment.indexedAt))
 }
 
 function count(value: number | null) {

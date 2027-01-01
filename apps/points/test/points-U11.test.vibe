@@ -364,9 +364,9 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer, NodeServices.l
     const control = {
       id: "first", projectId: "delta", network: "solana-mainnet", chain: "solana",
       contributionMonth: "2026-11", assetAddress: "fixture-asset", assetDecimals: 6,
-      netBase: "980000", transactionId: "first-finalized", indexedAt: paidAt,
+      netBase: "980000", transactionId: "2Ana1pUpv2ZbMVkwF5FXapYeBEjdxDatLn7nvJkhgTSXbs59SyZSx866bXirPgj8QQVB57uxHJBG1YFvkRbFj4T", indexedAt: paidAt,
     }
-    const later = { ...control, id: "second", transactionId: "second-finalized", indexedAt: "2026-12-06T09:00:00.000Z" }
+    const later = { ...control, id: "second", transactionId: "2HW5BQQnpBbYYfERraTiZP7TdwfBkhmoDnFnJCB1CyxLbfLXumW9whrDuQe8aV2F5KdvvNyRhKc6mC23uJQz34cg", indexedAt: "2026-12-06T09:00:00.000Z" }
     const recordedAt = "2026-12-06T10:00:00.000Z"
     const award: RevisionBody = {
       previous: null,
