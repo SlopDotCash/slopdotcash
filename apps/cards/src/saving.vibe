@@ -278,11 +278,12 @@ export effect function clearAccount(githubId: number, written: string) {
   const reason = written.trim()
   if (!readableReason(reason.length)) throw refuse(400, "invalid_request", "Give a reason of 10 to 500 characters")
   const testMode = testMoney((try CardSettings).paid)
+  const clearId = try randomId()
   const outcomes = try (try D1).batch([
     sql`INSERT INTO card_clears (clear_id, github_id, test_mode, ended_state, reason, cleared_at)
-      SELECT ${try randomId()}, github_id, test_mode, state, ${reason}, ${try isoNow()} FROM card_holders WHERE github_id = ${githubId} AND test_mode = ${testMode} AND state IN ('failed', 'blocked')`,
+      SELECT ${clearId}, github_id, test_mode, state, ${reason}, ${try isoNow()} FROM card_holders WHERE github_id = ${githubId} AND test_mode = ${testMode} AND state IN ('failed', 'blocked')`,
     sql`UPDATE card_holders SET state = 'removed', removed_at = NULL WHERE github_id = ${githubId} AND test_mode = ${testMode} AND state IN ('failed', 'blocked')`,
-    sql`DELETE FROM card_locks WHERE github_id = ${githubId} AND test_mode = ${testMode}`,
+    sql`DELETE FROM card_locks WHERE github_id = ${githubId} AND test_mode = ${testMode} AND EXISTS (SELECT 1 FROM card_clears WHERE clear_id = ${clearId})`,
   ])
   return { status: (outcomes[0]?.changes ?? 0) > 0 ? "cleared" as const : "none" as const }
 }
