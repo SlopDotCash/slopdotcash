@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees thoropass-lumos-conformally SDK imports", () => {
+    const root = makeTempDir("vs-emu-thoropass-lumos-conformally-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"thoropass\";", "import x1 from \"lumos\";", "import x2 from \"conformally\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["conformally", "lumos", "thoropass"]);
+  });
+});
