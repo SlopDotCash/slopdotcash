@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees statsig-flipt-configcat SDK imports", () => {
+    const root = makeTempDir("vs-emu-statsig-flipt-configcat-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"statsig\";", "import x1 from \"flipt\";", "import x2 from \"configcat\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["configcat", "flipt", "statsig"]);
+  });
+});
