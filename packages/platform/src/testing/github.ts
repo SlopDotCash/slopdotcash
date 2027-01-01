@@ -200,7 +200,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       return { response: failure(404, "Not Found"), credential: "browser" };
     }
     if (url.origin === rawHost.origin && url.origin !== api.origin) return { response: raw(world, url), credential: "anonymous" };
-    if (url.origin !== api.origin || !url.pathname.startsWith(prefix)) return { response: new Response(`the GitHub fake does not answer ${url.origin}`, { status: 599 }), credential: "anonymous" };
+    if (url.origin !== api.origin || (prefix !== "" && url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`))) return { response: new Response(`the GitHub fake does not answer ${url.origin}`, { status: 599 }), credential: "anonymous" };
     const authenticated = credentials.authenticate(incoming.headers.get("authorization"));
     if ("refused" in authenticated) return { response: failure(401, authenticated.refused), credential: "invalid" };
     return { response: await apiAnswer(incoming, authenticated.credential, url.pathname.slice(prefix.length) || "/"), credential: label(authenticated.credential) };
