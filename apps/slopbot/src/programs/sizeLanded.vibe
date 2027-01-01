@@ -19,7 +19,9 @@ function rows(text: string) {
 
 effect function read(merges: string, accepted: string, copies: string, output: string) {
   const fs = try FileSystem.FileSystem
-  const wanted = try Effect.forEach(rows(try fs.readFileString(merges)), (line) => Schema.decodeUnknownEffect(Schema.fromJsonString(MergeToSize))(line))
+  const listed = try Effect.forEach(rows(try fs.readFileString(merges)), (line) => Schema.decodeUnknownEffect(Schema.fromJsonString(MergeToSize))(line))
+  // A merge listed twice must be read once: concurrent readers of one id share its .part file.
+  const wanted = [...new Map(listed.map((merge) => [merge.id, merge])).values()]
   const known = new Map<string, Map<string, AcceptedMerge>>()
   for (const line of rows(try fs.readFileString(accepted))) {
     const row = try Schema.decodeUnknownEffect(Schema.fromJsonString(AcceptedMerge))(line)
