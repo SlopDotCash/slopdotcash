@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin matomo-crispchat-doodlepoll SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-matomo-crispchat-doodlepoll-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.matomo.Client", "import com.crispchat.Client", "import com.doodlepoll.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crispchat", "doodlepoll", "matomo"]);
+  });
+});
