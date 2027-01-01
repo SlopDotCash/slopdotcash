@@ -1631,17 +1631,22 @@ export function assertProjectRegistry(values) {
       }
     }
   }
+  const byId = new Map(projects.map((project) => [project.id, project]));
   for (const project of projects) {
-    if (
-      project.participation?.state === "archived" &&
-      !projects.some(
-        (candidate) =>
-          candidate.id === project.participation.successorProjectId,
-      )
-    ) {
-      throw new TypeError(
-        "archived project successor is not in the project registry",
-      );
+    const seen = new Set([project.id]);
+    let cursor = project;
+    while (cursor.participation?.state === "archived") {
+      const next = byId.get(cursor.participation.successorProjectId);
+      if (next === undefined) {
+        throw new TypeError(
+          "archived project successor is not in the project registry",
+        );
+      }
+      if (seen.has(next.id)) {
+        throw new TypeError("archived project successor chain cycles");
+      }
+      seen.add(next.id);
+      cursor = next;
     }
   }
   return projects;
