@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift solarwinds-xmatters-ilert SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-solarwinds-xmatters-ilert-");
+    writeFiles(root, {
+      "src/App.swift": ["import Solarwinds", "import Xmatters", "import Ilert"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ilert", "solarwinds", "xmatters"]);
+  });
+});
