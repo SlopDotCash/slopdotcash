@@ -322,6 +322,58 @@ function routeKey(pattern: string): string {
   return slash === -1 ? host : `${host}${bare.slice(slash)}`;
 }
 
+interface RouteParts {
+  readonly host: string;
+  readonly path: string;
+}
+
+function routeParts(pattern: string): RouteParts {
+  const bare = pattern.trim().toLowerCase().replace(/^https?:\/\//u, "");
+  const slash = bare.indexOf("/");
+  const host = (slash === -1 ? bare : bare.slice(0, slash)).replace(/\.$/u, "");
+  return { host, path: slash === -1 ? "/*" : bare.slice(slash) };
+}
+
+function hostMatches(host: string, pattern: string): boolean {
+  if (pattern === "*") return true;
+  if (pattern.startsWith("*.")) {
+    const suffix = pattern.slice(2);
+    return host !== suffix && host.endsWith(`.${suffix}`);
+  }
+  if (pattern.startsWith("*")) {
+    const suffix = pattern.slice(1);
+    return host === suffix || host.endsWith(`.${suffix}`);
+  }
+  return host === pattern;
+}
+
+function hostsOverlap(a: string, b: string): boolean {
+  if (!a.includes("*") && !b.includes("*")) return a === b;
+  if (!a.includes("*")) return hostMatches(a, b);
+  if (!b.includes("*")) return hostMatches(b, a);
+  const suffixA = a.replace(/^\*\.?/u, "");
+  const suffixB = b.replace(/^\*\.?/u, "");
+  return suffixA === suffixB || suffixA.endsWith(`.${suffixB}`) || suffixB.endsWith(`.${suffixA}`);
+}
+
+function pathsOverlap(a: string, b: string): boolean {
+  const prefix = (path: string) => (path.endsWith("/*") ? path.slice(0, -1) : undefined);
+  const prefixA = prefix(a);
+  const prefixB = prefix(b);
+  if (prefixA !== undefined && prefixB !== undefined) {
+    return prefixA.startsWith(prefixB) || prefixB.startsWith(prefixA);
+  }
+  if (prefixA !== undefined) return b.startsWith(prefixA) || `${b}/` === prefixA;
+  if (prefixB !== undefined) return a.startsWith(prefixB) || `${a}/` === prefixB;
+  return a === b;
+}
+
+function routesOverlap(a: string, b: string): boolean {
+  const partsA = routeParts(a);
+  const partsB = routeParts(b);
+  return hostsOverlap(partsA.host, partsB.host) && pathsOverlap(partsA.path, partsB.path);
+}
+
 function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
   return [
     `worker:${file.name}`,
@@ -379,7 +431,16 @@ export function findConfigIsolationIssue(reviewed: readonly ReviewedConfig[]): s
   for (const entry of deployable.filter((item) => item.environment === "Production")) {
     for (const key of resourceKeys(entry.file)) productionOwners.set(key, entry);
   }
+  const productionRoutes = deployable
+    .filter((item) => item.environment === "Production")
+    .flatMap((owner) => (owner.file.routes ?? []).map((route) => ({ owner, pattern: route.pattern })));
   for (const entry of deployable.filter((item) => item.environment === "Staging")) {
+    for (const route of entry.file.routes ?? []) {
+      const shared = productionRoutes.find((production) => routesOverlap(route.pattern, production.pattern));
+      if (shared) {
+        return `${entry.path} and ${shared.owner.path} share route:${routeKey(shared.pattern)} via overlapping staging route ${route.pattern}: staging and production must never share a resource`;
+      }
+    }
     for (const key of resourceKeys(entry.file)) {
       const owner = productionOwners.get(key);
       if (owner) {

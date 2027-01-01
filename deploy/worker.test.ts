@@ -312,7 +312,15 @@ describe("staging route isolation", () => {
       .map((route) => route.pattern)
       .find((pattern) => /^[a-z0-9.-]+$/u.test(pattern));
     expect(productionRoute).toBeDefined();
-    for (const spelling of [productionRoute!.toUpperCase(), `${productionRoute}/*`, `https://${productionRoute}/*`]) {
+    const parentDomain = productionRoute!.split(".").slice(1).join(".");
+    for (const spelling of [
+      productionRoute!.toUpperCase(),
+      `${productionRoute}/*`,
+      `https://${productionRoute}/*`,
+      `*.${parentDomain}/*`,
+      `*${parentDomain}/*`,
+      `${productionRoute}/api/*`,
+    ]) {
       const sharingRoute = reviewed.map((entry) =>
         entry.environment === "Staging" && !entry.template && entry.app === "app" && entry.worker === "pages"
           ? { ...entry, file: { ...entry.file, routes: [{ pattern: spelling }] } }
