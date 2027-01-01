@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names anecdotes-trustcloud-eramba hosts", () => {
+    const root = makeTempDir("vs-emu-anecdotes-trustcloud-eramba-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.anecdotes.com\";", "export const u1 = \"https://api.trustcloud.com\";", "export const u2 = \"https://api.eramba.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anecdotes", "eramba", "trustcloud"]);
+  });
+});
