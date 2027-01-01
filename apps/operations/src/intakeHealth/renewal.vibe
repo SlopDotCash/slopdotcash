@@ -94,7 +94,7 @@ export effect function settleRenewal(answer: GitHubAnswer, readAt: number, by: R
     if (changes === 0) {
       const stored = storedObservation() catch () => initial.observation
       if (stored.tag !== "Observed") return try failWrite(by)
-      provide healthState({ ...current, clock: Math.max(current.clock, stored.verifiedAt), observation: stored }) {
+      return provide healthState({ ...current, clock: Math.max(current.clock, stored.verifiedAt), observation: stored }) {
         return try (try Machine).send(event, signedIn(by))
       }
     }
