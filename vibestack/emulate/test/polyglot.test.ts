@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin intercom-drift-zendesk SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-intercom-drift-zendesk-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.intercom.Client", "import com.drift.Client", "import com.zendesk.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drift", "intercom", "zendesk"]);
+  });
+});
