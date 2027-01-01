@@ -133,7 +133,8 @@ export function areaLayer(options: AreaOptions): Layer.Layer<Area> {
     const outboundErrors: string[] = [];
     const mf = yield* Effect.acquireRelease(Effect.sync(() => new Miniflare(workerOptions(current, outboundErrors))), (started) => Effect.promise(() => started.dispose()));
     const databases = new Map<string, string>();
-    for (const [binding, name] of Object.entries(options.d1 ?? {})) if (!databases.has(name)) databases.set(name, binding);
+    for (const worker of [options, ...Object.values(options.workers ?? {})])
+      for (const [binding, name] of Object.entries(worker.d1 ?? {})) if (!databases.has(name)) databases.set(name, binding);
     const applied = options.migrate === false ? [] : yield* Effect.promise(async () => {
       const all: Applied[] = [];
       for (const binding of databases.values()) all.push(...await migrate(mf, binding, migrationsDir));
