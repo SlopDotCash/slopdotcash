@@ -79,7 +79,7 @@ const OpaqueRecord = Schema.Unknown
 export schema ValueHistoryPage {
   readonly schemaVersion: string
   readonly repository?: string
-  readonly repositoryNodeId?: string
+  readonly repositoryNodeId?: string | null
   readonly pullRequestNumber: number
   readonly records: ReadonlyArray<OpaqueRecord>
   readonly nextAfter: number | null
