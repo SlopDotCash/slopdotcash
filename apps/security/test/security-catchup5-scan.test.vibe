@@ -103,6 +103,25 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
     )
   })
 
+  it("A synthesis gap naming an item the synthesis was never supplied stays partial", () => {
+    const synthesis = (reference: string) => {
+      const coverage = { "wallet-drainer": "complete", "credential-theft": "complete", "secret-exfiltration": "complete", "unsafe-execution": "complete", "prompt-injection": "partial" }
+      const text = JSON.stringify({ verdict: "no-findings", confidence: 0.9, coverage, findings: [], gaps: [{ threat: "prompt-injection", supplied: true, reference }] })
+      const bundle = { items: [{ id: "prepass", text: "prepass\n", sha256: sha256Of("prepass\n") }, { id: "batch-1", text: "batch\n", sha256: sha256Of("batch\n") }], visibilityGaps: [] }
+      const started = startedEvidence({ profile, inputSha256: "0".repeat(64), runId: "run-1", synthesis: true, gaps: [] })
+      const evidence = reviewedReply(started, profile, bundle, { text, model: profile.model, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, responseId: "response-1", responseSha256: "1".repeat(64) })
+      const verified = verifyCoverage(evidence, { kind: "synthesis", supplied: new Set(["prepass", "batch-1"]), elsewhere: new Set(), covered: new Set() })
+      return { status: verified.review.status, failure: verified.failure, area: verified.verifiedCoverage?.["prompt-injection"], gaps: verified.visibilityGaps }
+    }
+    assert.deepStrictEqual(
+      { suppliedItem: synthesis("batch-1"), neverSupplied: synthesis("totally-not-supplied") },
+      {
+        suppliedItem: { status: "completed", failure: undefined, area: "complete", gaps: [] },
+        neverSupplied: { status: "completed", failure: undefined, area: "partial", gaps: ["opus:prompt-injection:partial"] },
+      },
+    )
+  })
+
   it("An exec-wrapped lifecycle helper is followed or is a gap", () => {
     const files = [{ path: "package.json", text: "{}" }, { path: "scripts/setup.sh", text: "#!/bin/sh\necho ready\n" }]
     const followed = (command: string) => {
