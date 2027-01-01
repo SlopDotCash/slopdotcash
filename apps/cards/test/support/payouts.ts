@@ -189,7 +189,7 @@ export function payoutsFake(now: () => number, live: boolean) {
       if (key === null || request.headers.get("content-type")?.startsWith("application/json") !== true) return send(failure(400, "bad_request"));
       const fields = known[url.pathname] ?? [];
       if (!url.pathname.endsWith("/cancel") && leaves(body).some((name) => !fields.includes(name))) return send(failure(400, "parameter_unknown"));
-      const fate = url.pathname === intents ? fates.shift() ?? "succeed" : "succeed";
+      const fate = url.pathname === intents || url.pathname === "/v2/core/accounts" ? fates.shift() ?? "succeed" : "succeed";
       if (url.pathname === intents) await during.sending?.();
       if (fate === "loseRequest") throw new TypeError("connection lost");
       if (fate === "refuse") return send(failure(400, "payout_method_disabled"));

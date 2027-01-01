@@ -1,6 +1,6 @@
 // spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "What Stripe says about a payee is read again before every payment, and a change waits 7 days"
 import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
-import { randomId } from "@repo/platform/crypto"
+import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { D1, first, rows, sql } from "@repo/platform/d1"
 import { refuse } from "@repo/platform/http"
 import { countryBlocked } from "../../gen/cards__places.effect.vibe"
@@ -74,16 +74,18 @@ effect function newAccount({ githubId, country, entity, email }: typeof OpenPaye
   const now = try nowSeconds()
   const opened = try first(CountRow, sql`SELECT count(*) AS n FROM card_payee_changes WHERE github_id = ${githubId} AND changed_at > ${try isoAt((now - 86_400) * 1000)} AND what = 'opened'`)
   if ((opened?.n ?? 0) >= accountsPerDay) throw refuse(429, "too_many_requests", "Too many tries today. Try again tomorrow.")
-  const made = try createPayee({ login, country, entity, email }, `card-payee:${try randomId()}`)
+  const made = try createPayee({ login, country, entity, email }, `card-payee:${githubId}:${mode}:${try sha256Hex(JSON.stringify([login, country, entity, email]))}`)
   if (made.livemode !== (mode === "live")) throw refuse(502, "card_provider_unavailable", "The payment provider did not answer. Try again in a few minutes")
   const at = try isoAt(now * 1000)
   const row = sql`INSERT INTO card_payee_accounts (github_id, mode, account_ref, country, entity, state, changed_at, opened_at, looked_at) VALUES (${githubId}, ${mode}, ${made.id}, ${country}, ${entity}, 'missing', ${at}, ${at}, ${neverLooked})`
   try (try D1).batch([
-    sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, account_ref, changed_by, changed_at) VALUES (NULL, ${mode}, 'opened', ${githubId}, ${made.id}, ${githubId}, ${at})`,
     before === undefined
       ? sql`${row} ON CONFLICT(github_id, mode) DO NOTHING`
       : sql`${row} ON CONFLICT(github_id, mode) DO UPDATE SET account_ref = excluded.account_ref, method_ref = NULL, country = excluded.country, entity = excluded.entity, name = NULL, state = 'missing', name_check = 'unread', name_undecided = 0, name_checked_at = NULL,
           changed_at = excluded.changed_at, opened_at = excluded.opened_at, looked_at = excluded.looked_at WHERE card_payee_accounts.account_ref = ${before.account_ref}`,
+    sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, account_ref, changed_by, changed_at) SELECT NULL, ${mode}, 'opened', ${githubId}, ${made.id}, ${githubId}, ${at}
+      WHERE EXISTS (SELECT 1 FROM card_payee_accounts WHERE github_id = ${githubId} AND mode = ${mode} AND account_ref = ${made.id})
+      AND NOT EXISTS (SELECT 1 FROM card_payee_changes WHERE github_id = ${githubId} AND mode = ${mode} AND what = 'opened' AND account_ref = ${made.id})`,
   ])
   return (try accountOf(githubId, mode))?.account_ref ?? made.id
 }
