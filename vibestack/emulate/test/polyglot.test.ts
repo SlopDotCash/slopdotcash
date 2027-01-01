@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees smokeball-filevine-litify SDK imports", () => {
+    const root = makeTempDir("vs-emu-smokeball-filevine-litify-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"smokeball\";", "import x1 from \"filevine\";", "import x2 from \"litify\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["filevine", "litify", "smokeball"]);
+  });
+});
