@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift intercom-drift-zendesk SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-intercom-drift-zendesk-");
+    writeFiles(root, {
+      "src/App.swift": ["import Intercom", "import Drift", "import Zendesk"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drift", "intercom", "zendesk"]);
+  });
+});
