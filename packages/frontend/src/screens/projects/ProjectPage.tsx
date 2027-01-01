@@ -1,11 +1,11 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
-import { Alert, Button, cn, DataState, NotFound, PageHeader, shell, Skeleton } from "@repo/ui";
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+import { Alert, Button, cn, DataState, PageHeader, shell, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { useState } from "react";
 import { feedRequested } from "../../../gen/frontend__projectFeed.ts";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
 import type { PageProps } from "../../app/pages.ts";
-import { NotFoundHead } from "../../app/notFoundHead.ts";
+import { FundItLink, NotOnSlop } from "../../app/NotOnSlop.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { useSession } from "../../app/useSession.ts";
 import { formatRewardMinor } from "../../kernels/assetText.ts";
@@ -75,12 +75,11 @@ function Loading() {
   );
 }
 
-export function ProjectNotFound() {
+export function ProjectNotFound({ segment }: { segment: string }) {
   return (
-    <NotFound title="Project not found" className={pageClass}>
-      <NotFoundHead />
-      <p>This project isn&apos;t listed.</p>
-    </NotFound>
+    <NotOnSlop className={pageClass}>
+      <FundItLink segment={segment} />
+    </NotOnSlop>
   );
 }
 
@@ -270,7 +269,7 @@ export function ProjectPage({ runtime, route, networkPays, repositoryRegistry }:
   if (registry.status === "failed") return <ProjectsUnavailable message={registry.message} onRetry={() => retryOnce(section, "registry")} />;
   if (registry.value.error !== undefined) return <ProjectsUnavailable message={registry.value.error} onRetry={() => retryOnce(section, "registry")} />;
   const record = findProject(registry.value, route.projectId);
-  if (record === undefined) return <ProjectNotFound />;
+  if (record === undefined) return <ProjectNotFound segment={route.projectId} />;
   const project = projectOf(record);
   if (project === undefined) return <ProjectsUnavailable message={projectMessages.unreadable} onRetry={() => retryOnce(section, "registry")} />;
   if (reads.status === "running") return <Loading />;

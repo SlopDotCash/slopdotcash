@@ -1,11 +1,11 @@
-// spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"
+// spec/frontend/projections.md, "A pool says what it pays in and nothing about its value"; spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"
 import { ExternalLink, Status } from "@repo/ui";
 import { formatPeriod } from "@repo/settlement/kernels/calendar";
 import type { ReactNode } from "react";
 import { fundingNotice, shareLineShown } from "../../../gen/frontend__projections.ts";
 import type { PoolFunding } from "../../kernels/poolFunding.ts";
 import { projectRewardSummaries, type RewardSummary as Summary } from "../../kernels/rewardSummary.ts";
-import { bountyFundingLabel, compactPrizeLabel } from "../home/listing.ts";
+import { bountyFundingLabel, compactPrizeLabel, paidIn } from "../home/listing.ts";
 import type { ShownProject } from "./project.schema.ts";
 import { formatMonth, shownPool } from "./summary.ts";
 
@@ -57,6 +57,7 @@ function lineOf(summary: Summary, project: ShownProject): ReactNode {
 export function RewardSummary({ project, funding, shareNotice }: RewardSummaryProps) {
   const shown = shownPool(project, funding);
   const notice = fundingNotice(funding.facts, project.securityBounty?.rewardMode === "bounty-only");
+  const pays = paidIn({ funding: funding.facts, rewardAsset: project.rewardAsset });
   return (
     <div className="flex flex-col gap-1">
       {notice ? (
@@ -72,6 +73,7 @@ export function RewardSummary({ project, funding, shareNotice }: RewardSummaryPr
           {lineOf(summary, shown)}
         </p>
       ))}
+      {pays === undefined ? null : <p className={lineClass}>{pays}</p>}
       {shareNotice && shareLineShown(funding.facts) ? <p className={lineClass}>{shareNotice}</p> : null}
     </div>
   );

@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/presentation.md, "Home shows no ranking of contributors"; spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"; spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
+// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/presentation.md, "Home shows no ranking of contributors"; spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"; spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
 import { Button, cn, SegmentedControl, shell } from "@repo/ui";
 import { Plus } from "lucide-react";
 import { emptyProjectsText, type ProjectsView, projectsViewChanges, projectsViewHeading, showsNoProjects } from "../../../gen/frontend__poolListing.ts";
@@ -56,7 +56,7 @@ function JourneySwitch({ journey, onJourney }: Pick<HomeViewProps, "journey" | "
   );
 }
 
-const projectsViewLabels = { FundedProjects: "Funded", AllProjects: "All projects" } as const satisfies Record<ProjectsView, string>;
+const projectsViewLabels = { AllProjects: "All", StablecoinsOnly: "Stablecoins only" } as const satisfies Record<ProjectsView, string>;
 
 const projectsViewOptions = projectsViews.map((option) => ({ value: option, label: projectsViewLabels[option] }));
 

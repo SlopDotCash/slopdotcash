@@ -1,12 +1,12 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
 import type { SetupStatus } from "@repo/backend/client";
 import { setupLinksToPool, startsPool } from "../../../../gen/frontend__fundPool.ts";
-import { Alert, Button, NotFound, PageHeader, Skeleton, StatusIcon } from "@repo/ui";
+import { Alert, Button, PageHeader, Skeleton, StatusIcon } from "@repo/ui";
 import { Exit } from "effect";
 import { Check, CloudCheck, CloudOff, Lock, Settings2 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { pageShellClass } from "../../../app/PageShell.tsx";
-import { NotFoundHead } from "../../../app/notFoundHead.ts";
+import { NotOnSlop } from "../../../app/NotOnSlop.tsx";
 import { type PageProps, signInPurposes } from "../../../app/pages.ts";
 import { AssessmentQueue } from "../../admin/IncompleteAssessments.tsx";
 import { Chip } from "../../admin/parts.tsx";
@@ -20,13 +20,14 @@ import { ProjectNav } from "../../projects/ProjectNav.tsx";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
 import { poolStandingOf } from "../../funding/pool/poolKind.ts";
 import { PoolStart } from "../../funding/pool/PoolStart.tsx";
+import { SlopStanding } from "../../funding/pool/SlopStanding.tsx";
 import { useVaultAccess } from "../../funding/pool/useVaultAccess.ts";
 import { EscrowFunding, type FundingProject, fundingProjectOf } from "../../funding/vault/index.ts";
 import { useShownRead } from "../../projects/hooks.ts";
 import { projectOf } from "../../projects/project.schema.ts";
 import type { PoolFundingIndex } from "../../../reads/funding.vibe";
 import { projectReads, projectRuntime, type ShownRead } from "../../projects/reads.vibe";
-import { projectFunding } from "../../projects/summary.ts";
+import { projectFunding, projectListing } from "../../projects/summary.ts";
 import { useNow, useOnce } from "../../../app/hooks.ts";
 import { focusField } from "../fields/ProjectFields.tsx";
 import { failureMessage, useRun } from "../proposal/run.ts";
@@ -208,6 +209,7 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
       <PageHeader icon={<Settings2 aria-hidden />} title="Settings" actions={!review.monthly && !review.bountyOnly ? <Chip>External award</Chip> : undefined} />
       <ProjectNav runtime={runtime} project={{ id: base.projectId, slug: manifest.slug, kind: pool.kind }} current="settings" />
       <SetupStatusPanel generation={published ? `revision-${published.revision}` : "initial"} runtime={runtime} projectId={base.projectId} linksToPool={setupLinksToPool(pool.kind, pool.vaultRecorded, pool.amountSaved, access?.kind === "Owner")} actorId={actorId} initial={published?.setup} onSetup={setSetup} showProjectLink={false} />
+      <Standing runtime={runtime} projectId={base.projectId} manifest={current.manifest} fundHref={`/projects/${manifest.slug}/fund`} />
       {starting ? <PoolStart slug={manifest.slug} amountSaved={pool.amountSaved} access={access} onRetry={retry} /> : null}
       <UpdateForm
         review={review}
@@ -316,6 +318,20 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
   );
 }
 
+type StandingProps = { runtime: PageRuntime; projectId: string; manifest: unknown; fundHref: string };
+
+function Standing(props: StandingProps) {
+  const reads = useOnce(projectRuntime(props.runtime), "reads", () => projectReads());
+  return reads.status === "done" ? <StandingNow {...props} pool={reads.value.pool} /> : null;
+}
+
+function StandingNow({ projectId, manifest, fundHref, pool }: StandingProps & { pool: ShownRead<PoolFundingIndex> }) {
+  const nowMs = useNow();
+  const read = useShownRead(pool, "all");
+  const shown = projectOf(manifest);
+  return shown === undefined ? null : <SlopStanding facts={projectListing({ project: shown, read: { status: read.status, vaults: read.value?.get(projectId) }, networkPays, nowMs })} nowMs={nowMs} fundHref={fundHref} />;
+}
+
 function Vault({ runtime, manifest }: { runtime: PageRuntime; manifest: unknown }) {
   const pool = poolStandingOf(manifest);
   const project = fundingProjectOf(manifest);
@@ -390,12 +406,13 @@ export function UpdatePage({ runtime, route }: PageProps) {
   const segment = route.projectId;
   const [reloads, setReloads] = useState(0);
   const [loaded, setLoaded] = useState<CurrentRevision>();
-  const read = useRun(runtime, `revision:${segment}:${reloads}`, () => currentRevision(segment), revisionUnreadable, {
+  const shown = useSession(runtime);
+  const reader = shown?.view.status === "signedIn" ? shown.view.session.githubId : undefined;
+  const read = useRun(runtime, reader === undefined ? undefined : `revision:${segment}:${reader}:${reloads}`, () => currentRevision(segment, { signedIn: true, sponsor: false }), revisionUnreadable, {
     settle: (value) => {
       if (value !== undefined) setLoaded(value);
     },
   });
-  const shown = useSession(runtime);
   if (shown === undefined || shown.view.status === "checking")
     return (
       <Frame>
@@ -410,11 +427,7 @@ export function UpdatePage({ runtime, route }: PageProps) {
     );
   const base = loaded ?? (read?.status === "done" ? read.value : undefined);
   if (base === undefined) {
-    if (read?.status === "done") return (
-      <NotFound title="Project not found" className={page}>
-        <NotFoundHead />
-      </NotFound>
-    );
+    if (read?.status === "done") return <NotOnSlop className={page} />;
     return (
       <Frame>
         {read?.status === "failed" ? (

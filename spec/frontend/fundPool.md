@@ -121,6 +121,43 @@ pure val savedCapValues = Set(M::zero, List(500))
 pure val networkPaidValues = Set(true, false)
 ```
 
+### A project that is not on Slop tells its owner what is missing and anybody else only that it is not here
+
+A project that is [not on Slop](../backend/listing.md#story-show-only-projects-that-pay)
+has no public page: its address says "This project isn't on Slop." and asks
+whether it is the reader's, with no name, amount, prompt or work, and is never
+indexed. Its manage page and this page still open for its owner, from the
+owner's own record, and this page still opens for a signed-out payer who holds
+its link once its vault is recorded. Both pages tell the owner what is missing
+(`slopStanding`): before the rule starts, the date and that the project comes
+off the site unless it is funded; once it runs, that the project is not on Slop
+because this month's pool is not in its vault and it has no open paid security
+program. They say nothing while the project stays or while its funding cannot
+be read. The form for a new project says the same rule before anything is
+created, because a new project starts off Slop.
+
+```quint
+import poolListing as L from "./poolListing"
+import listing as BL from "../backend/listing"
+type SlopStanding = StaysOnSlop | ComesOffSlop | NotOnSlop
+pure val notOnSlopTitle = "This project isn't on Slop."
+pure val notOnSlopOwnerText = "This project isn't on Slop: this month's pool is not in its vault, and it has no open paid security program. It shows on the site by itself once its month is funded."
+pure val comesOffSlopOwnerText = "a project is on Slop only while this month's pool is in its vault, or its paid security program is open. Fund this one and it stays."
+pure val newProjectOwnerText = "A project is on Slop only while this month's pool is in its vault, its paid security program is open, or it has an outside prize. A new one shows on the site by itself once that is true. Until then only you can open it here."
+pure def slopStanding(facts: L::ListingFacts, now: int): SlopStanding =
+  val notice = BL::onSlopNotice(facts, now, true)
+  if (notice == BL::ComingOffNotice) ComesOffSlop
+  else if (notice == BL::CameOffNotice) NotOnSlop else StaysOnSlop
+pure def lawAProjectThatPaysHearsNothing(facts: L::ListingFacts, now: int): bool =
+  BL::paysThisMonth(facts) implies slopStanding(facts, now) == StaysOnSlop
+pure def lawNotOnSlopIsSaidOnlyOnceTheRuleRuns(facts: L::ListingFacts, now: int): bool =
+  slopStanding(facts, now) == NotOnSlop implies BL::onSlopRuleRuns(now)
+pure def lawUnreadFundingSaysNothing(facts: L::ListingFacts, now: int): bool =
+  not(L::fundingUsable(facts.pool)) implies slopStanding(facts, now) == StaysOnSlop
+pure val factsValues = BL::factsValues
+pure val nowValues = BL::nowValues
+```
+
 ### Every way into a pool leads to this page
 
 An owner can start from four places, and each of them opens this page.
