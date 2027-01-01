@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees ncrvoyix-oraclemicros-driftlive SDK imports", () => {
+    const root = makeTempDir("vs-emu-ncrvoyix-oraclemicros-driftlive-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"ncrvoyix\";", "import x1 from \"oraclemicros\";", "import x2 from \"driftlive\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["driftlive", "ncrvoyix", "oraclemicros"]);
+  });
+});
