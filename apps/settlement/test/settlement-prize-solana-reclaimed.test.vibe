@@ -1,0 +1,57 @@
+// spec/contracts/solanaPrize.md, "The owner returns an unpaid award to free funds 365 days after the list's commit"
+import { assert, layer } from "@effect/vitest"
+import { type Address, SolanaRpc, publicKey } from "@repo/platform/chain/solana"
+import { d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
+import { prizeAwardObligationId } from "../src/chain/solana/prize/addresses.ts"
+import { syncSolanaPrizeAwards } from "../src/scan/solanaPrize.vibe"
+
+const network = "solana-mainnet"
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+const program = "11111111111111111111111111111111" as Address
+const prize = "SysvarRent111111111111111111111111111111111" as Address
+const source = `0x${"ab".repeat(32)}` as Bytes32
+const at = "2026-12-11T00:00:00.000Z"
+
+function awardBytes(reclaimed: boolean) {
+  const data = new Uint8Array(107)
+  const view = new DataView(data.buffer)
+  data.set(accountDiscriminator("Award"), 0)
+  data.set(publicKey(prize) as Uint8Array, 8)
+  for (let index = 0; index < 32; index++) data[40 + index] = 0xab
+  view.setBigUint64(72, 601n, true)
+  view.setBigUint64(80, 700_000n, true)
+  view.setBigUint64(88, 14_000n, true)
+  view.setBigInt64(96, 1_700_000_000n, true)
+  data[104] = 0
+  data[105] = reclaimed ? 1 : 0
+  return data
+}
+
+schema StateRow { readonly state: string }
+
+layer(Layer.empty, { excludeTestServices: true })((it) => {
+  it.effect("a reserved Solana prize obligation leaves reserved once the award is reclaimed on chain", () => effect {
+    const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "prize-solana-reclaimed" } })), (started) => promise(() => started.dispose()))
+    const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+    if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+    const db = try promise(() => database(mf, "PAYMENTS_DB"))
+    const seeded = (text: string, ...params: ReadonlyArray<string | number | null>) => promise(() => db.prepare(text).bind(...params).run())
+    try seeded("INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at) VALUES ('p_reclaimed', 'prize-reclaimed', 9, 'sponsor', 'A prize', 'A prize for contributors in the window.', '[]', ?, ?, 'picks', '3000000', 1, 2, 3, ?, ?, ?, ?, '{}', 'registered', ?, ?)", network, USDC, "61".repeat(32), "5".repeat(88), prize, program, at, at)
+    try seeded("INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, signer, signed_at, created_at) VALUES ('list-reclaimed', ?, ?, 'picks', 1, ?, '700000', 1, 'signed', ?, ?, ?)", network, prize, JSON.stringify([{ actorId: "601", gross: "700000", sourceDigest: source }]), program, at, at)
+    try seeded("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'p_reclaimed', '601', ?, 'solana', ?, ?, 6, '700000', '14000', ?, 'reserved', ?, NULL)", prizeAwardObligationId(prize, source), network, prize, USDC, source.slice(2), at)
+    const rpc = Layer.succeed(SolanaRpc, {
+      accounts: () => effect { return { slot: 1, value: [{ owner: program, lamports: 1n, data: awardBytes(true), executable: false }] } },
+    } as never)
+    const pin = { chain: "solana", kind: "prize", network, programId: program, prize, owner: program, prizeId: "61".repeat(32), mint: USDC, networkDomain: "00".repeat(32), genesisHash: "genesis", splitSigner: program }
+    const facts = { windowStart: 1n, windowEnd: 2n, payoutDeadline: 3n, rule: "picks", mint: USDC as Address, owner: program, identityAuthority: program, splitSigner: program }
+    provide Layer.mergeAll(d1(db), rpc) {
+      try syncSolanaPrizeAwards(pin as never, facts as never)
+      const states = (try rows(StateRow, sql`SELECT state FROM payment_obligations`)).map((row) => row.state)
+      try Effect.try(() => assert.deepStrictEqual(states, ["reclaimed"]))
+    }
+  })
+})

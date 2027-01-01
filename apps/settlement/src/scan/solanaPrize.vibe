@@ -59,6 +59,8 @@ export effect function syncSolanaPrizeAwards(pin: SolanaPrizePin, facts: SolanaP
         writes.push(sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (${id}, ${pot.id}, ${award.actorId.toString()}, ${pin.network}, 'solana', ${prize}, ${facts.mint}, ${token.decimals}, ${award.gross.toString()}, ${award.fee.toString()}, ${digest}, ${award.paid ? "paid" : "reserved"}, ${now}, NULL)`)
       else if (award.paid && existing.state === "reserved")
         writes.push(sql`UPDATE payment_obligations SET state = 'paid' WHERE id = ${id} AND state = 'reserved'`)
+      else if (award.reclaimed && !award.paid && existing.state === "reserved")
+        writes.push(sql`UPDATE payment_obligations SET state = 'reclaimed' WHERE id = ${id} AND state = 'reserved'`)
     }
   }
   if (writes.length > 0) try (try D1).batch(writes)
