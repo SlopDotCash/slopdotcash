@@ -28,7 +28,7 @@ import { type BranchRevision, BranchRequest, branchReason, declarationMatches, p
 import { fieldsComplete, newProjectRefusal, nextUtcMonthStart, prospectiveFinancialChange, refusal, shareHistoryOf, withMonthlyAmount } from "./manifest.vibe"
 import { type Json, appendedRepositories, classified, objectOf, same } from "./revisionChanges.ts"
 import { type Trusted, applyCatchUpChange, definitionProblem, newProjectEscrow, registryProblem, transitionProblem } from "./definition.ts"
-import { type StoredApplication, applicantApplications, applicationStatus, listedManifests, ownedProject, ownedProjects, parsedObject, projectRecord, publicApplication, storedApplication, storedProject } from "./records.vibe"
+import { type StoredApplication, applicantApplications, applicationStatus, listedManifests, ownedProject, ownedProjects, parsedObject, pendingApplicantApplications, projectRecord, publicApplication, storedApplication, storedProject } from "./records.vibe"
 import { managesContacts, publishedProgram, requestedStatus, stagedProgram, withBountyAmount } from "./securityProgram.vibe"
 import { primaryAuthority, primaryOf, refreshSetup, staleSetup } from "./setup.vibe"
 
@@ -678,7 +678,7 @@ effect function setupList(actor: Actor) {
   const owned = []
   for (const row of projects) owned.push(ownedProject(row, (try parsedObject(row.manifest)) ?? {}))
   const applications = []
-  for (const application of try applicantApplications(actor.githubId)) {
+  for (const application of try pendingApplicantApplications(actor.githubId)) {
     if (application.status !== "pending" || application.applicant_cancelled_at !== null) continue
     const project = application.expected_revision === null ? undefined : try storedProject(application.project_id)
     applications.push({ ...(try publicApplication(application)), publishable: application.expected_revision === null || project?.row.revision === application.expected_revision })

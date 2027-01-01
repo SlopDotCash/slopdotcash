@@ -69,6 +69,10 @@ export effect function applicantApplications(githubId: string) {
   return try rows(StoredApplication, sql`SELECT ${applicationColumns} FROM project_applications WHERE applicant_github_id = ${githubId} ORDER BY submitted_at DESC, id LIMIT 50`)
 }
 
+export effect function pendingApplicantApplications(githubId: string) {
+  return try rows(StoredApplication, sql`SELECT ${applicationColumns} FROM project_applications WHERE applicant_github_id = ${githubId} AND status = 'pending' AND applicant_cancelled_at IS NULL ORDER BY submitted_at DESC, id LIMIT 50`)
+}
+
 export effect function ownedProjects(githubId: string) {
   return try rows(StoredProject, sql`SELECT p.id, p.status, p.revision, p.manifest, p.manifest_sha256, p.created_at, p.updated_at, p.source_application_id, p.referrer_github_id, p.referrer_github_login FROM projects p LEFT JOIN project_applications a ON a.id = p.source_application_id LEFT JOIN project_revisions r ON r.project_id = p.id AND r.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = p.id AND k.kind = 'ListingOpened'), 1) WHERE (a.applicant_github_id = ${githubId} OR (p.source_application_id IS NULL AND r.actor_github_id = ${githubId}) OR json_extract(p.manifest, '$.steward.github.actorId') = ${githubId}) AND json_extract(p.manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY p.id LIMIT 100`)
 }
