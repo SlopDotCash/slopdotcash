@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust magento-woocommerce-squarespace crates", () => {
+    const root = makeTempDir("vs-emu-rust-magento-woocommerce-squarespace-");
+    writeFiles(root, {
+      "src/main.rs": ["use magento::Client;", "use woocommerce::Client;", "use squarespace::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["magento", "squarespace", "woocommerce"]);
+  });
+});
