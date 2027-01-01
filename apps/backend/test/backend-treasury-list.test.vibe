@@ -65,6 +65,7 @@ describe("the Treasury files", () => {
     const parsed = parseTreasuryList({ names: whole["SDN.CSV"] ?? "", aliases: whole["ALT.CSV"] ?? "", places: whole["ADD.CSV"] ?? "", remarks: whole["SDN_COMMENTS.CSV"] ?? "" })
     const strayed = parseTreasuryList({ names: treasuryFile([treasuryNameRow(1, "Digital Currency Address - ETH ???")]), aliases: treasuryFile([`9,1,"aka","OTHER",-0- `]), places: treasuryFile([], false), remarks: treasuryFile([]) })
     const squeezed = parseTreasuryList({ names: treasuryFile([treasuryNameRow(1, `Digital Currency Address - XBT1FakeSqueezedAddress111111111; alt. Digital Currency Address -SOL ${solana}`)]), aliases: treasuryFile([]), places: treasuryFile([]), remarks: treasuryFile([]) })
+    const prototypeKind = parseTreasuryList({ names: treasuryFile([treasuryNameRow(1, "-0- ", "EXAMPLE, Person 1", "constructor"), treasuryNameRow(2, "-0- ", "EXAMPLE, Person 2", "__proto__")]), aliases: treasuryFile([]), places: treasuryFile([]), remarks: treasuryFile([]) })
     assert.deepStrictEqual({
       size: [parsed.ended, parsed.strays, parsed.unreadWallets, parsed.size],
       first: parsed.names[0],
@@ -73,6 +74,7 @@ describe("the Treasury files", () => {
       wallets: parsed.wallets.slice(-2),
       strayed: [strayed.ended, strayed.strays, strayed.unreadWallets],
       squeezed: squeezed.wallets.map((wallet) => [wallet.ticker, wallet.address]),
+      prototypeKind: [prototypeKind.strays, prototypeKind.names],
       rows: csvRows('a,"b ""c"", d",-0- \r\n1,,3'),
     }, {
       size: [true, 0, 0, { names: 10_051, aliases: 10_050, wallets: 602 }],
@@ -82,6 +84,7 @@ describe("the Treasury files", () => {
       wallets: [{ address: evmMixed.toLowerCase(), ticker: "ETH", entry: 10_051 }, { address: solana, ticker: "SOL", entry: 10_051 }],
       strayed: [false, 1, 1],
       squeezed: [["XBT", "1FakeSqueezedAddress111111111"], ["SOL", solana]],
+      prototypeKind: [2, []],
       rows: [["a", 'b "c", d', "-0- "], ["1", "", "3"]],
     })
   })
