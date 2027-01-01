@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust uptrace-groundcover-lightstep crates", () => {
+    const root = makeTempDir("vs-emu-rust-uptrace-groundcover-lightstep-");
+    writeFiles(root, {
+      "src/main.rs": ["use uptrace::Client;", "use groundcover::Client;", "use lightstep::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["groundcover", "lightstep", "uptrace"]);
+  });
+});
