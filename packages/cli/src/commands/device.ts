@@ -453,6 +453,33 @@ export async function runDeviceWith(
   const existingDir = await ops.probeAppDir(probeUrl);
   const reused = existingDir !== undefined && path.resolve(existingDir) === app.abs;
 
+  if (reused) {
+    const advertised = isWildcard ? addresses.map((addr) => `${protocol}://${addr}:${String(port)}/`) : [];
+    for (const url of advertised) {
+      const dir = await ops.probeAppDir(url);
+      if (dir === undefined || path.resolve(dir) !== app.abs) {
+        return {
+          ok: false,
+          message: `A device server for this app is already running on port ${String(port)}, but it is not reachable at ${url}, so it was started with a different --host than "${bindHost}". Stop it and re-run, or re-run with the host it was started with.`,
+          exitCode: 1,
+        };
+      }
+    }
+    if (isLoopback) {
+      for (const addr of addresses) {
+        const url = `${protocol}://${addr}:${String(port)}/`;
+        const dir = await ops.probeAppDir(url);
+        if (dir !== undefined && path.resolve(dir) === app.abs) {
+          return {
+            ok: false,
+            message: `A device server for this app is already running on port ${String(port)} and is reachable at ${url}, so it is exposed to this network even though "${bindHost}" was requested. Stop it and re-run for a loopback-only server, or re-run without a loopback --host to reuse it.`,
+            exitCode: 1,
+          };
+        }
+      }
+    }
+  }
+
   let activePort = port;
   let startedStop: (() => void) | undefined;
   if (!reused && !flags["dry-run"]) {

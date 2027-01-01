@@ -203,4 +203,31 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
       ws.cleanup();
     }
   });
+
+  test("refuses to reuse a server whose bind host does not match the requested host", async () => {
+    const ws = makeWorkspace();
+    try {
+      const ctx = makeCtx(ws.rootDir);
+      const flags = (host: string | undefined) => ({
+        app: undefined, host, port: "5173", https: false, ios: false, android: false, target: undefined, "dry-run": false,
+      });
+      const loopbackOnly = await runDeviceWith({ flags: flags(undefined) }, ctx, makeOps({
+        probeAppDir: (url) => Promise.resolve(url.includes("127.0.0.1") ? ws.appRealPath : undefined),
+      }));
+      expect(loopbackOnly.ok).toBe(false);
+      if (!loopbackOnly.ok) expect(loopbackOnly.message).toContain("not reachable at http://192.168.1.42:5173/");
+      const exposed = await runDeviceWith({ flags: flags("127.0.0.1") }, ctx, makeOps({
+        probeAppDir: () => Promise.resolve(ws.appRealPath),
+      }));
+      expect(exposed.ok).toBe(false);
+      if (!exposed.ok) expect(exposed.message).toContain("exposed to this network");
+      const matching = await runDeviceWith({ flags: flags(undefined) }, ctx, makeOps({
+        probeAppDir: () => Promise.resolve(ws.appRealPath),
+      }));
+      expect(matching.ok).toBe(true);
+      expect(matching.data).toMatchObject({ reused: true, networkUrls: ["http://192.168.1.42:5173/", "http://10.0.0.5:5173/"] });
+    } finally {
+      ws.cleanup();
+    }
+  });
 });
