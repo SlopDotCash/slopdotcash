@@ -193,6 +193,7 @@ export const openCyclesReadVaultFundingWhileClosedCyclesKeepCommittedMinor = vec
   [{ cycleId: "2026-11", fundingState: "committed", committedMinor: 125_000_000n, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 125_000_000n }],
   [{ cycleId: "2026-11", fundingState: "pledged", committedMinor: 0n, vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 0n }],
 ], runCycleFunding);
+
 const shortPledgeVault: Partial<FundingVault> = {
   vault: OTHER_VAULT,
   freeBalance: 900_000_000n,
