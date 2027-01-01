@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bubble-glide-leapsome SDK imports", () => {
+    const root = makeTempDir("vs-emu-bubble-glide-leapsome-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"bubble\";", "import x1 from \"glide\";", "import x2 from \"leapsome\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bubble", "glide", "leapsome"]);
+  });
+});
