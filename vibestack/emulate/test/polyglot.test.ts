@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees heyflow-tallyforms-jotform SDK imports", () => {
+    const root = makeTempDir("vs-emu-heyflow-tallyforms-jotform-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"heyflow\";", "import x1 from \"tallyforms\";", "import x2 from \"jotform\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["heyflow", "jotform", "tallyforms"]);
+  });
+});
