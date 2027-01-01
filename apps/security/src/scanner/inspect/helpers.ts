@@ -313,7 +313,7 @@ const SU: Wrapper = {
 
 const SCRIPT_DIRECTORY = /^\$\(dirname (?:"\$0"|\$0|"\$\{BASH_SOURCE(?:\[0\])?\}"|\$\{BASH_SOURCE(?:\[0\])?\})\)$/u;
 
-const INTERPRETER_NAME = /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php)$/u;
+const INTERPRETER_NAME = /^(?:(?:ba|da|k|z)?sh|fish|node(?:js)?|python[0-9.]*|ruby|perl|php)$/u;
 
 const NON_EXECUTING = options(
   "echo printf true false : test [ [[ exit return export unset set shift local readonly declare typeset wait sleep pwd " +
@@ -444,7 +444,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         return;
       }
       included.add(file.path);
-      const shellShebang = /^#![^\n]*\b(?:ba|da|k|z)?sh(?:\s|$)/u.test(file.text);
+      const shellShebang = /^#![^\n]*\b(?:(?:ba|da|k|z)?sh|fish)(?:\s|$)/u.test(file.text);
       const nonShell =
         !shellShebang && (/^#![^\n]*\b(?:node|python[0-9.]*|ruby|perl|php)\b/u.test(file.text) || /\.(?:[cm]?[jt]sx?|py|rb|pl|php)$/u.test(file.path));
       if (shell === true || (shell === "direct" && !nonShell)) queue.push({ path: file.path, text: file.text, directory: cwd, file: true });
@@ -602,8 +602,8 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         } else if (name === "bun" && leading && (leading.value.includes("/") || /\.[cm]?[jt]sx?$/u.test(leading.value))) include(leading, false);
         continue;
       }
-      if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
-        const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
+      if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|fish|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
+        const shellCommand = /^(?:(?:ba|da|k|z)?sh|fish)$/u.test(name);
         if (shellCommand) {
           const parsedOptions = shellOptions(words, offset);
           if (parsedOptions.gap) missing(source.path);
