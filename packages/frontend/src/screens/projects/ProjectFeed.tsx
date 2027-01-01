@@ -149,7 +149,7 @@ function Post({ post, handle, replying }: { post: FeedPost; handle: string; repl
         </p>
         {replyFormShown(visitor) && account !== undefined ? <ReplyForm posted={posted} account={account} text={text} sending={busy} problem={problem} onText={setTyped} onSend={send} /> : null}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border pt-4">
-          <span className="text-sm text-muted-foreground">{replyCount(post.replies.length)}</span>
+          <span className="text-sm text-muted-foreground">{replyCount(post.replies.length + fresh.length)}</span>
           <div className="flex flex-wrap items-center gap-3">
             {signInOffered(visitor) ? (
               <Button type="button" variant="secondary" size="sm" loading={busy} disabled={busy} onClick={signIn}>
