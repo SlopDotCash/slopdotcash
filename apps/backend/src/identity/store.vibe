@@ -167,6 +167,13 @@ function present<A>(value: A | undefined, event: Event, state: Identity, by: num
   }
 }
 
+export effect function pendingCallbackFlow(state: string) {
+  const now = try nowSeconds()
+  const { state: loaded } = try load(requestAggregate("identity callback binding", now, sql`state_hash = ${try digestOf(state)}`, nothing, undefined))
+  const flow = flowById(loaded.state, 1)
+  return flow.status === "Pending" && live(loaded.state, flow) ? loaded.flow : undefined
+}
+
 export effect function claimCallback(state: string, cookie: string) {
   const now = try nowSeconds()
   const event: Event = { type: "claimCallback", oauthState: 1, cookie: sameText(state, cookie) ? 1 : 0 }
