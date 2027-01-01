@@ -36,13 +36,35 @@ for (const spec of specFiles("spec").sort()) {
   if (!owned.has(spec) && !navigation(spec)) gap("formal/requirements.json", `${spec} owns no PRD subsection`)
 }
 
+// The anchors a Markdown file's headings carry, GitHub-slugged, with -1, -2 for repeats.
+const anchors = new Map<string, Set<string>>()
+const headingAnchors = (file: string) => {
+  const known = anchors.get(file)
+  if (known) return known
+  const found = new Set<string>()
+  for (const line of read(file).toString("utf8").split("\n")) {
+    const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)
+    if (!heading) continue
+    const base = heading[1].toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-")
+    let slug = base
+    for (let repeat = 1; found.has(slug); repeat++) slug = `${base}-${repeat}`
+    found.add(slug)
+  }
+  anchors.set(file, found)
+  return found
+}
+
 for (const spec of catalog) {
   if (!exists(spec.path)) { gap("formal/spec-catalog.json", `${spec.path} does not exist`); continue }
   if (sha256(spec.path) !== spec.sha256) gap("formal/spec-catalog.json", `${spec.path} sha256 ${spec.sha256} does not match the file`)
   for (const imported of spec.imports) if (!modules.has(imported)) gap("formal/spec-catalog.json", `${spec.path} imports ${imported}, which no entry defines`)
   for (const { target } of spec.references) {
-    const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(spec.path), target.split("#")[0]))
-    if (!exists(resolved)) gap("formal/spec-catalog.json", `${spec.path} references ${target}, which does not exist`)
+    const hash = target.indexOf("#")
+    const targetPath = hash === -1 ? target : target.slice(0, hash)
+    const anchor = hash === -1 ? "" : target.slice(hash + 1)
+    const resolved = targetPath ? path.posix.normalize(path.posix.join(path.posix.dirname(spec.path), targetPath)) : spec.path
+    if (!exists(resolved)) { gap("formal/spec-catalog.json", `${spec.path} references ${target}, which does not exist`); continue }
+    if (anchor && resolved.endsWith(".md") && !headingAnchors(resolved).has(anchor)) gap("formal/spec-catalog.json", `${spec.path} references ${target}, whose anchor is no heading of ${resolved}`)
   }
 }
 
