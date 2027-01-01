@@ -231,7 +231,8 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
     const length = uint32(bytes, lengthAt);
-    if (end === null || length === 0) continue;
+    if (end === null) continue;
+    if (length === 0) { if (offset !== 0) end = null; continue; }
     end = offset < directoryEnd || offset + length > bytes.length ? null : Math.max(end, offset + length);
   }
   return end !== null && bytes.length <= align4(end);
