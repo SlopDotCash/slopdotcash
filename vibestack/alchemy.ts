@@ -576,6 +576,45 @@ function defaultSleep(ms: number): Promise<void> {
   });
 }
 
+// Probe validation only needs status, headers, small JSON and a commit SHA,
+// so a 1 MiB ceiling is far above any legitimate probe body. Anything larger
+// is a misdirected or broken endpoint; refuse it as a mismatch instead of
+// buffering the whole body for the probe timeout.
+const PROBE_BODY_MAX_BYTES = 1024 * 1024;
+
+async function readBoundedProbeText(response: Response): Promise<string | undefined> {
+  const encoding = (response.headers.get("content-encoding") ?? "").trim().toLowerCase();
+  const declared = response.headers.get("content-length");
+  if ((encoding === "" || encoding === "identity") && declared !== null) {
+    const parsedLength = Number(declared);
+    if (Number.isFinite(parsedLength) && parsedLength > PROBE_BODY_MAX_BYTES) {
+      await cancelBody(response);
+      return undefined;
+    }
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let received = 0;
+  let text = "";
+  try {
+    let step = await reader.read();
+    while (!step.done) {
+      received += step.value.byteLength;
+      if (received > PROBE_BODY_MAX_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return undefined;
+      }
+      text += decoder.decode(step.value, { stream: true });
+      step = await reader.read();
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function probeOnce(
   initialUrl: string,
   base: URL,
@@ -659,19 +698,24 @@ async function probeOnce(
     }
 
     let bodyText = "";
+    let bodyOversize = false;
     if (currentMethod === "HEAD") {
       await cancelBody(response);
     } else {
-      bodyText = await response.text();
+      const bounded = await readBoundedProbeText(response);
+      if (bounded === undefined) bodyOversize = true;
+      else bodyText = bounded;
     }
-    const mismatch = validateProbeResponse(
-      check,
-      currentMethod,
-      response.status,
-      response.headers,
-      bodyText,
-      defaultCommitSha,
-    );
+    const mismatch = bodyOversize
+      ? `response body exceeds ${String(PROBE_BODY_MAX_BYTES)} bytes`
+      : validateProbeResponse(
+          check,
+          currentMethod,
+          response.status,
+          response.headers,
+          bodyText,
+          defaultCommitSha,
+        );
     if (!mismatch) return { ok: true, status: response.status, retryable: false };
     const expectedShaForRetry = check.expectedCommitSha ?? (check.expectJson ? defaultCommitSha : undefined);
     const retryableShaMismatch =
