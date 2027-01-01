@@ -731,14 +731,54 @@ async function answering(origin: string, ended: Promise<unknown>, cancelled?: Ab
 
 const SAME_ORIGIN_SCRIPT = /<script\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))/gi;
 
-async function warmServedPage(origin: string, closed: Promise<unknown>, budgetMs: number, cancelled?: AbortSignal): Promise<void> {
+/** Warming only needs the page's script tags and each script's side effect on the dev server, never the bodies whole. */
+const WARM_HTML_MAX_BYTES = 4 * 1024 * 1024;
+const WARM_SCRIPT_MAX_BYTES = 16 * 1024 * 1024;
+
+/** The body decoded, or nothing once it passes `maxBytes` (the reader is cancelled instead of buffering the rest). */
+async function readWarmText(response: Response, maxBytes: number): Promise<string | undefined> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/** Drain a body without keeping it, stopping (and cancelling) once it passes `maxBytes`. */
+async function drainWarmBody(response: Response, maxBytes: number): Promise<void> {
+  if (!response.body) return;
+  const reader = response.body.getReader();
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return;
+    }
+  }
+}
+
+export async function warmServedPage(origin: string, closed: Promise<unknown>, budgetMs: number, cancelled?: AbortSignal): Promise<void> {
   if (budgetMs <= 0 || cancelled?.aborted) return;
   const controller = new AbortController();
   const signal = AbortSignal.any([AbortSignal.timeout(budgetMs), controller.signal, ...(cancelled ? [cancelled] : [])]);
   void closed.then(() => controller.abort());
   try {
     const response = await fetch(origin, { signal });
-    const html = await response.text();
+    const html = await readWarmText(response, WARM_HTML_MAX_BYTES);
+    if (html === undefined) return;
     const base = new URL(origin);
     const scripts = new Set<string>();
     for (const match of html.matchAll(SAME_ORIGIN_SCRIPT)) {
@@ -753,7 +793,7 @@ async function warmServedPage(origin: string, closed: Promise<unknown>, budgetMs
     }
     for (const href of scripts) {
       const scriptResponse = await fetch(href, { signal });
-      await scriptResponse.arrayBuffer();
+      await drainWarmBody(scriptResponse, WARM_SCRIPT_MAX_BYTES);
     }
   } catch {
     return;
