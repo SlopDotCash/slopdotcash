@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees activecollab-shortcut-roadmunk SDK imports", () => {
+    const root = makeTempDir("vs-emu-activecollab-shortcut-roadmunk-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"activecollab\";", "import x1 from \"shortcut\";", "import x2 from \"roadmunk\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["activecollab", "roadmunk", "shortcut"]);
+  });
+});
