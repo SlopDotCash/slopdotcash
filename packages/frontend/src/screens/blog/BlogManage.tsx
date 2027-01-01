@@ -403,13 +403,13 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
                     </option>
                   ))}
                 </Select>
-                <Button variant="ghost" size="sm" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)}>
+                <Button variant="ghost" size="sm" aria-label={`Move block ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}>
                   <ArrowUp aria-hidden className="size-4" />
                 </Button>
-                <Button variant="ghost" size="sm" aria-label="Move down" disabled={index === fields.body.length - 1} onClick={() => move(index, 1)}>
+                <Button variant="ghost" size="sm" aria-label={`Move block ${index + 1} down`} disabled={index === fields.body.length - 1} onClick={() => move(index, 1)}>
                   <ArrowDown aria-hidden className="size-4" />
                 </Button>
-                <Button variant="ghost" size="sm" aria-label="Remove" disabled={fields.body.length === 1} onClick={() => setBody((body) => body.filter((each) => each.key !== key))}>
+                <Button variant="ghost" size="sm" aria-label={`Remove block ${index + 1}`} disabled={fields.body.length === 1} onClick={() => setBody((body) => body.filter((each) => each.key !== key))}>
                   <Trash2 aria-hidden className="size-4" />
                 </Button>
               </div>
