@@ -464,7 +464,7 @@ export async function compareSpecs(specAPath: string, specBPath: string, opts: C
     const structurallyEqual = onlyInA.length === 0 && onlyInB.length === 0;
     const simOk = simulation ? simulation.ok : true;
     const proofOk = proof ? proof.ok : true;
-    const equivalent = structurallyEqual && simOk && proofOk;
+    const equivalent = structurallyEqual && (simulation !== undefined || proof !== undefined) && simOk && proofOk;
     const summaryParts: string[] = [
       equivalent ? "equivalent" : "diverged",
       `${paired.length} paired transition${paired.length === 1 ? "" : "s"}`,
