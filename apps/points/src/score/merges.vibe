@@ -246,6 +246,7 @@ function churnHardenedPull(pull: MergedPull, owners: ReadonlyMap<string, string>
       return Math.max(0, lines.additions) + Math.max(0, lines.deletions)
     })
     const totalRaw = rawWeights.reduce((sum, weight) => sum + weight, 0)
+    if (surviving > totalRaw) surviving = totalRaw
     const denominator = totalRaw > 0 ? totalRaw : indices.length
     const distributed = indices.map((_, pos) => {
       const weight = totalRaw > 0 ? (rawWeights[pos] ?? 0) : 1
