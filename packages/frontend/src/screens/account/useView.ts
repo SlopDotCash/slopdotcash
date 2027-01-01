@@ -45,7 +45,7 @@ function storeFor<A, R, E>(runtime: ManagedRuntime.ManagedRuntime<R, E>, watch: 
         if (listeners.size === 0) {
           stop?.();
           stop = undefined;
-          if (seen.cause) seen = { value: seen.value };
+          seen = {};
         }
       };
     },
