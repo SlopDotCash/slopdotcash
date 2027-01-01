@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin hibob-rippling-leadiq SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-hibob-rippling-leadiq-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.hibob.Client", "import com.rippling.Client", "import com.leadiq.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hibob", "leadiq", "rippling"]);
+  });
+});
