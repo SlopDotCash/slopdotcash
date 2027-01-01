@@ -209,12 +209,14 @@ export function quotesFake(options: QuotesOptions = {}): QuotesFake {
       calls.push({ ...call, scripted: false, failure });
       return failed(service, failure, request.signal);
     }
+    const recorded = { ...call, scripted: false };
+    calls.push(recorded);
     const answered = kyberPath !== undefined
       ? kyber.answer(request.method, kyberPath, url, body)
       : jupiterPath !== undefined
         ? await jup.answer(request.method, jupiterPath, url, body)
         : await bridge.answer(request.method, dlnPath ?? "", url);
-    calls.push({ ...call, scripted: answered.scripted });
+    recorded.scripted = answered.scripted;
     return answered.response;
   };
 
@@ -228,8 +230,10 @@ export function quotesFake(options: QuotesOptions = {}): QuotesFake {
       calls.push({ ...call, scripted: false, failure });
       return failed("solanaHistory", failure, request.signal);
     }
+    const recorded = { ...call, scripted: false };
+    calls.push(recorded);
     const answered = await history.answer(text, rpcCall);
-    calls.push({ ...call, scripted: answered.scripted });
+    recorded.scripted = answered.scripted;
     return answered.response;
   };
 
