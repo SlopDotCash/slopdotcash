@@ -23,7 +23,8 @@ change points, standings or pay.
 
 The list names each project's Bluesky account by its permanent identifier
 (DID), the handle the follow link shows, and the maintainer's own account.
-A project that is not on the list has no feed. Since 2 December 2026 the list
+A project that is not on the list, or is
+[not on Slop](./listing.md#story-show-only-projects-that-pay), has no feed. Since 2 December 2026 the list
 is empty, so no project has a feed (operator decision: Charter moved to the
 Telegram channel).
 

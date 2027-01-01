@@ -38,7 +38,9 @@ new vault's balance.
 Whoever may manage the vault gets the whole page, whatever the project's
 state. Anybody else may deposit only once the project is active and its vault
 is recorded, since a deposit cannot be taken back by the person who sent it.
-Otherwise the page takes no money.
+Otherwise the page takes no money. None of this depends on the project being
+[on Slop](../backend/listing.md#story-show-only-projects-that-pay): the page reads the owner's own record
+or the funding record when the public read answers not found.
 
 ```quint
 type FundViewer = FundOwner | FundSponsor | FundClosed

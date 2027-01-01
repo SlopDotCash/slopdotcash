@@ -14,7 +14,11 @@ legacy `github_census`, `ingestion_retry` and `ui_score_selection` models.
 GitHub returns pages by cursor with a `totalCount` and a next cursor. The
 GitHub read adapter supplies each page as read, with immutable node IDs.
 The project view comes from the D1 registry ([projects](../backend/projects.md))
-at collection time. The rolling 35-day ledger window is owned by the
+at collection time. The collector asks with the operator key and so reads every
+registered project, whether or not it is
+[on Slop](../backend/listing.md#story-show-only-projects-that-pay); an answer
+marked `partial` stops the run, so an unfunded month never looks like a removed
+project. The rolling 35-day ledger window is owned by the
 [ledger window](./window.md); the historical publication hold is owned by
 the [historical import](./historicalImport.md).
 

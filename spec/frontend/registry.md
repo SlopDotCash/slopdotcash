@@ -17,7 +17,11 @@ shown with what was read.
 The live read is `GET /api/v1/projects`, same-origin, bounded to 4 MiB. It is
 valid only with `schemaVersion` "1", a `projects` array and a `restrictions`
 array (absent counts as empty) whose entries each name a `projectId`; each
-restricted project is installed paused and retired. When that read fails or is
+restricted project is installed paused and retired. An answer marked
+`partial` leaves out the projects that are [not on Slop](../backend/listing.md#story-show-only-projects-that-pay); the browser
+then also reads `GET /api/v1/project-records` and installs each as retired,
+so profiles, cycles and receipts keep its name while no list or project page
+finds it. A failed records read fails the live read. When that read fails or is
 invalid, the browser reads the registry the build published at
 `/data/project-registry.json`, also bounded to 4 MiB, valid only with
 `schemaVersion` "1", a parseable `syncedAt` and a non-empty `projects` array,

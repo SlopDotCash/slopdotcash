@@ -6,8 +6,9 @@ pull request, how many outside pull requests have waited seven days or more
 without a response from anyone who can merge, and the median time to merge
 of outside pull requests merged in the last 30 days. The Slopbot schedule
 reads public GitHub facts once a day into D1, and project pages read the
-stored rows through `GET /api/v1/merge-activity`; no page reads GitHub per
-view. Sources at Slop development `87a26cc98`:
+stored rows through `GET /api/v1/merge-activity`, which leaves out the projects
+that are [not on Slop](./listing.md#story-show-only-projects-that-pay); no page
+reads GitHub per view. Sources at Slop development `87a26cc98`:
 `backend/projects/merge-activity.ts:25–71,311,405`,
 `migrations/0125_repository_merge_activity.sql`, and at `8660a6121`
 (`e126f2419`, `13d3f5144`) `migrations/0134_merge_activity_open_outside.sql`,
