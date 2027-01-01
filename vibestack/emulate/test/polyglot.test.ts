@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust milanote-padlet-visme crates", () => {
+    const root = makeTempDir("vs-emu-rust-milanote-padlet-visme-");
+    writeFiles(root, {
+      "src/main.rs": ["use milanote::Client;", "use padlet::Client;", "use visme::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["milanote", "padlet", "visme"]);
+  });
+});
