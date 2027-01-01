@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees recurly-fastspring-gumroad SDK imports", () => {
+    const root = makeTempDir("vs-emu-recurly-fastspring-gumroad-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"recurly\";", "import x1 from \"fastspring\";", "import x2 from \"gumroad\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fastspring", "gumroad", "recurly"]);
+  });
+});
