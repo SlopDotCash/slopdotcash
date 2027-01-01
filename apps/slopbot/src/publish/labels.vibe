@@ -26,7 +26,7 @@ function labelsPath(item: ScopedItem) {
 export effect function addLabels(item: ScopedItem, labels: ReadonlyArray<string>) {
   for (const label of labels) try requireScope(item, labelScope(label))
   const sent = try (try GitHub).send("POST", labelsPath(item), { labels }, labelList)
-  const missing = labels.find((label) => !(sent.value ?? []).some((entry) => entry.name === label))
+  const missing = labels.find((label) => !(sent.value ?? []).some((entry) => entry.name.toLowerCase() === label.toLowerCase()))
   if (sent.status !== 200 || sent.value === undefined || missing !== undefined) throw new LabelUnconfirmed({ status: sent.status, label: missing ?? labels.join(",") })
 }
 
