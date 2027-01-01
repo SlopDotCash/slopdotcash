@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift kustomer-richpanel-bigcommerce SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-kustomer-richpanel-bigcommerce-");
+    writeFiles(root, {
+      "src/App.swift": ["import Kustomer", "import Richpanel", "import Bigcommerce"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigcommerce", "kustomer", "richpanel"]);
+  });
+});
