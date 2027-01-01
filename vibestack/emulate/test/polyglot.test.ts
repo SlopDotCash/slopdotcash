@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust hunterio-bombora-demandbase crates", () => {
+    const root = makeTempDir("vs-emu-rust-hunterio-bombora-demandbase-");
+    writeFiles(root, {
+      "src/main.rs": ["use hunterio::Client;", "use bombora::Client;", "use demandbase::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bombora", "demandbase", "hunterio"]);
+  });
+});
