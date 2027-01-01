@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees redash-modeanalytics-hextech SDK imports", () => {
+    const root = makeTempDir("vs-emu-redash-modeanalytics-hextech-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"redash\";", "import x1 from \"modeanalytics\";", "import x2 from \"hextech\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hextech", "modeanalytics", "redash"]);
+  });
+});
