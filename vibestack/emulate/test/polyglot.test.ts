@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift zabbix-nagios-sensu SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-zabbix-nagios-sensu-");
+    writeFiles(root, {
+      "src/App.swift": ["import Zabbix", "import Nagios", "import Sensu"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["nagios", "sensu", "zabbix"]);
+  });
+});
