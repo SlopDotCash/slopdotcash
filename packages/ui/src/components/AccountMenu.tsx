@@ -46,7 +46,21 @@ export function AccountMenu({ login, avatarUrl, points, children, onSignOut, loa
           <Menu.Label className="truncate px-2 py-1.5 text-sm font-medium">{login}</Menu.Label>
           {children}
           <Menu.Separator className="my-1 h-px bg-border" />
-          <Menu.Item className={item} onSelect={onSignOut} {...controlState(false, loading)}>
+          <Menu.Item
+            className={item}
+            onSelect={(event) => {
+              // controlState refuses pointer activation while busy, but
+              // Radix activates menu items from the keyboard (Enter/Space)
+              // through onSelect, bypassing the click capture. Refuse here
+              // too, and keep the menu open so the busy state stays visible.
+              if (loading) {
+                event.preventDefault();
+                return;
+              }
+              onSignOut();
+            }}
+            {...controlState(false, loading)}
+          >
             {loading ? <StatusIcon icon="Spinner" /> : <LogOut aria-hidden className="size-4" />}
             {signOutLabel}
           </Menu.Item>
