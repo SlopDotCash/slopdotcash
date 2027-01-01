@@ -511,28 +511,22 @@ const SlopWorkerdStack = Alchemy.Stack(
       settings: { batchSize: 1, maxRetries: 5, retryDelay: 60, maxConcurrency: 1 },
     });
 
-    const sandboxScriptPath = sandboxConfig.file.main
-      ? path.resolve(rootDir, path.dirname(sandboxConfig.path), sandboxConfig.file.main)
-      : undefined;
-    const sandbox =
-      sandboxScriptPath && fs.existsSync(sandboxScriptPath)
-        ? yield* Cloudflare.Worker("TestSandbox", {
-            name: `slop-sandbox-${testStage}`,
-            main: sandboxScriptPath,
-            bundle: false,
-            workersDev: true,
-            compatibility: {
-              date: sandboxConfig.file.compatibility_date ?? "2026-07-30",
-              ...(sandboxConfig.file.compatibility_flags
-                ? { flags: [...sandboxConfig.file.compatibility_flags] }
-                : {}),
-            },
-            env: {
-              ...(sandboxConfig.file.vars ?? {}),
-              RUNNER: Cloudflare.DurableObject("OfflineSandbox", { storage: "sqlite" }),
-            },
-          })
-        : undefined;
+    const sandbox = yield* Cloudflare.Worker("TestSandbox", {
+      name: `slop-sandbox-${testStage}`,
+      main: scriptFor(sandboxConfig),
+      bundle: false,
+      workersDev: true,
+      compatibility: {
+        date: sandboxConfig.file.compatibility_date ?? "2026-07-30",
+        ...(sandboxConfig.file.compatibility_flags
+          ? { flags: [...sandboxConfig.file.compatibility_flags] }
+          : {}),
+      },
+      env: {
+        ...(sandboxConfig.file.vars ?? {}),
+        RUNNER: Cloudflare.DurableObject("OfflineSandbox", { storage: "sqlite" }),
+      },
+    });
 
     const repoAccess = yield* Cloudflare.Worker("TestRepoAccess", {
       name: `slop-repo-access-${testStage}`,
@@ -543,9 +537,7 @@ const SlopWorkerdStack = Alchemy.Stack(
       env: {
         ...(repoAccessConfig.file.vars ?? {}),
         SLOPBOT_DB: slopDb,
-        ...(sandbox
-          ? { VALUE_MERGE_VERIFIER: Cloudflare.WorkerEntrypoint(sandbox, "MergeVerifier") }
-          : {}),
+        VALUE_MERGE_VERIFIER: Cloudflare.WorkerEntrypoint(sandbox, "MergeVerifier"),
       },
     });
 
@@ -624,7 +616,7 @@ const SlopWorkerdStack = Alchemy.Stack(
           repoAccess,
           "HistoricalValuePublisher",
         ),
-        ...(sandbox ? { VETTING_SANDBOX: sandbox } : {}),
+        VETTING_SANDBOX: sandbox,
         SLOP_NOTIFY: notify,
       },
     });
