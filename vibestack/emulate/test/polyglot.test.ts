@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names zipkin-rollbar-honeybadger hosts", () => {
+    const root = makeTempDir("vs-emu-zipkin-rollbar-honeybadger-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.zipkin.com\";", "export const u1 = \"https://api.rollbar.com\";", "export const u2 = \"https://api.honeybadger.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["honeybadger", "rollbar", "zipkin"]);
+  });
+});
