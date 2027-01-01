@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names osano-trustarc-ketch hosts", () => {
+    const root = makeTempDir("vs-emu-osano-trustarc-ketch-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.osano.com\";", "export const u1 = \"https://api.trustarc.com\";", "export const u2 = \"https://api.ketch.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ketch", "osano", "trustarc"]);
+  });
+});
