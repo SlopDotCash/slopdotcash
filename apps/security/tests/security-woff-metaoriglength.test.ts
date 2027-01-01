@@ -1,0 +1,6 @@
+// Spec citation: Per the WOFF spec, metaLength is the length of the compressed metadata block and metaOrigLength is the length of the uncompressed metadata. Compression cannot make the block larger than the original it decompresses to, so metaLength greater than metaOrigLength describes metadata that cannot exist.
+import { describe, expect, it } from "vitest";
+import { wellFormedImage } from "../src/scanner/inspect/images.ts";
+const u16=(v:number):number[]=>[(v>>8)&0xff,v&0xff];const u32=(v:number):number[]=>[(v>>>24)&0xff,(v>>>16)&0xff,(v>>>8)&0xff,v&0xff];const ascii=(t:string):number[]=>[...t].map(c=>c.charCodeAt(0));
+const woff=(metaOrig:number)=>{const entry=[...ascii("head"),...u32(64),...u32(4),...u32(4),...u32(0)];const head=[...ascii("wOFF"),...u32(0x00010000),...u32(72),...u16(1),...u16(0),...u32(32),...u16(1),...u16(0),...u32(68),...u32(4),...u32(metaOrig)];return new Uint8Array([...head,...new Array<number>(44-head.length).fill(0),...entry,0,0,0,0,0,0,0,0]);};
+describe("scanner WOFF metaOrigLength",()=>{it("admits compressed metadata no larger than original",()=>{expect(wellFormedImage("a.woff",woff(4))).toBe("woff");expect(wellFormedImage("a.woff",woff(8))).toBe("woff");});it("rejects compressed metadata larger than original",()=>{expect(wellFormedImage("a.woff",woff(2))).toBeNull();expect(wellFormedImage("a.woff",woff(0))).toBeNull();});});
