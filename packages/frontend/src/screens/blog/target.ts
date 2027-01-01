@@ -9,7 +9,9 @@ export type BlogTarget =
 
 export function blogTargetOf(segments: string[]): BlogTarget | undefined {
   const view = blogViewOf(segments)
-  const name = segments.at(-1) ?? ""
+  const rawName = segments.at(-1) ?? ""
+  let name = rawName
+  try { name = decodeURIComponent(rawName) } catch { /* keep the raw segment */ }
   switch (view) {
     case "BlogIndex": return { view }
     case "BlogManage": return { view }
@@ -27,8 +29,8 @@ export function blogTargetKey(target: BlogTarget): string {
   switch (target.view) {
     case "BlogIndex": return "/blog"
     case "BlogManage": return "/blog/manage"
-    case "BlogPost": return `/blog/${target.slug}`
-    case "BlogEditor": return `/blog/manage/${target.id ?? "new"}`
+    case "BlogPost": return `/blog/${encodeURIComponent(target.slug)}`
+    case "BlogEditor": return `/blog/manage/${encodeURIComponent(target.id ?? "new")}`
     default: {
       const _exhaustive: never = target
       return _exhaustive
