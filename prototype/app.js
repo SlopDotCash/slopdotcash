@@ -1070,13 +1070,29 @@
         "</main>"
       );
     }
+    if (state.manageSlug !== p.slug) {
+      state.manageSlug = p.slug;
+      state.manage = {
+        intakeCap: p.intakeCap == null ? "" : String(p.intakeCap),
+        maintainerShare: String(p.maintainerSharePct || 0),
+        integrationBranch: p.integrationBranch || "",
+        headline: p.description || "",
+        honorSystem: !!p.honorSystem,
+        closureConsent: !!p.closureConsent,
+        submissionFee: !!p.submissionFee,
+        wantedIssues: !!p.wantedIssues,
+        reportDeposit: !!p.reportDeposit,
+        error: "",
+        savedNotice: "",
+      };
+    }
     var m = state.manage;
     var capNum = m.intakeCap.trim() === "" ? null : Number(m.intakeCap);
     var capInvalid = capNum !== null && (!Number.isInteger(capNum) || capNum < 1 || capNum > 500);
     var shareNum = m.maintainerShare.trim() === "" ? 0 : Number(m.maintainerShare);
     var shareInvalid = !Number.isInteger(shareNum) || shareNum < 0 || shareNum > 30;
-    var branchChanged = m.integrationBranch.trim() !== p.integrationBranch;
-    var otherChanged = m.headline !== "Autonomous multi-agent framework in TypeScript" || String(m.intakeCap) !== String(p.intakeCap || "") || String(m.maintainerShare) !== String(p.maintainerSharePct);
+    var branchChanged = m.integrationBranch.trim() !== (p.integrationBranch || "");
+    var otherChanged = m.headline !== (p.description || "") || String(m.intakeCap) !== String(p.intakeCap == null ? "" : p.intakeCap) || String(m.maintainerShare) !== String(p.maintainerSharePct || 0);
     var branchConflict = branchChanged && otherChanged;
 
     return (
