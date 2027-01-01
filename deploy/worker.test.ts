@@ -329,6 +329,27 @@ describe("staging route isolation", () => {
       expect(findConfigIsolationIssue(sharingRoute)).toContain(`share route:${productionRoute}`);
     }
   });
+
+  it("refuses a bare catch-all staging route against a wildcard production route", () => {
+    const config = (environment: "Production" | "Staging", pattern: string) => ({
+      path: `apps/x/wrangler/w.${environment.toLowerCase()}.jsonc`,
+      app: "x",
+      worker: "w",
+      template: false,
+      environment,
+      file: {
+        name: `x-${environment.toLowerCase()}`,
+        workers_dev: false,
+        preview_urls: false,
+        routes: [{ pattern }],
+      },
+    });
+    for (const productionPattern of ["*.example.com/*", "*example.com/*"]) {
+      expect(
+        findConfigIsolationIssue([config("Production", productionPattern), config("Staging", "*/*")]),
+      ).toContain(`share route:${productionPattern.replace(/\/\*$/u, "")}`);
+    }
+  });
 });
 
 describe("reviewed config loading", () => {
