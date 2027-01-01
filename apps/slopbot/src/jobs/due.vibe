@@ -27,7 +27,14 @@ export effect function dueJobs(table: DueTable) {
   const now = try isoAt(millis)
   const found = try rows(DueRow, dueRows(table, now, try isoAt(millis - requeueAfter * 1000)))
   const jobs = []
-  for (const row of found) jobs.push({ key: row.key, job: try parseJob(row.job_json) })
+  for (const row of found) {
+    const job = parseJob(row.job_json) catch effect (error) => {
+      if (error._tag === "NotAJob") return undefined
+      throw error
+    }
+    if (job === undefined) try (try D1).run(dispatched(table, row.key, now))
+    else jobs.push({ key: row.key, job })
+  }
   return { at: now, jobs }
 }
 
