@@ -182,6 +182,7 @@ effect function unmatchedPagesApiResponse() {
     }
     return json({ error: "not_found" }, 404, securityRefusalHeaders)
   }
+  if (request.method === "OPTIONS") return json({ error: "not_found" }, 404, traceContractHeaders)
   if (path.startsWith("/api/v1/payments/")) {
     if (write && !(try sameOriginWrite())) return json({ error: "origin_forbidden" }, 403, privateNoStoreHeaders)
     const signed = (try Caller).current() catch () => undefined
