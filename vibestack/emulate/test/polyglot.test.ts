@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees youform-smartsurvey-alchemer SDK imports", () => {
+    const root = makeTempDir("vs-emu-youform-smartsurvey-alchemer-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"youform\";", "import x1 from \"smartsurvey\";", "import x2 from \"alchemer\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alchemer", "smartsurvey", "youform"]);
+  });
+});
