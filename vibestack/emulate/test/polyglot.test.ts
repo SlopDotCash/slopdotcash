@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin outreachio-apolloio-clearbitdata SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-outreachio-apolloio-clearbitdata-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.outreachio.Client", "import com.apolloio.Client", "import com.clearbitdata.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apolloio", "clearbitdata", "outreachio"]);
+  });
+});
