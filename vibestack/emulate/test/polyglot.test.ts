@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names bigquery-snowflake-databricks hosts", () => {
+    const root = makeTempDir("vs-emu-bigquery-snowflake-databricks-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.bigquery.com\";", "export const u1 = \"https://api.snowflake.com\";", "export const u2 = \"https://api.databricks.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigquery", "databricks", "snowflake"]);
+  });
+});
