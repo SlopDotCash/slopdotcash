@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin stitchdata-hightouch-rudderstack SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-stitchdata-hightouch-rudderstack-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.stitchdata.Client", "import com.hightouch.Client", "import com.rudderstack.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hightouch", "rudderstack", "stitchdata"]);
+  });
+});
