@@ -142,7 +142,8 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
   });
 
   const exhausted = (resource: Resource, credential: Credential, resetAt: number): Response => {
-    const headers = { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-used": "5000", "x-ratelimit-reset": String(Math.ceil(resetAt / 1000)), "x-ratelimit-resource": resource };
+    const limit = String(bucket(resource, credential).limit);
+    const headers = { "x-ratelimit-limit": limit, "x-ratelimit-remaining": "0", "x-ratelimit-used": limit, "x-ratelimit-reset": String(Math.ceil(resetAt / 1000)), "x-ratelimit-resource": resource };
     const message = `API rate limit exceeded for ${label(credential)}.`;
     return resource === "graphql"
       ? reply(200, { errors: [{ type: "RATE_LIMITED", message: `API rate limit already exceeded for ${label(credential)}.` }] }, headers)
