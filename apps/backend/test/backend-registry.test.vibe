@@ -47,7 +47,8 @@ const Built = Layer.effect(World, effect {
   return { github, net: internet({ github: github.handler }) }
 })
 
-const Backend = Layer.provideMerge(Layer.unwrap(effect {
+function registryWorld(vars: Readonly<Record<string, string>>) {
+  return Layer.provideMerge(Layer.unwrap(effect {
   const { github, net } = try World
   const root = new URL("..", import.meta.url).pathname
   const reader = try orDie(Effect.try(() => github.tokens.user("slop-reader")))
@@ -56,7 +57,7 @@ const Backend = Layer.provideMerge(Layer.unwrap(effect {
     config: "test/support/backendRoutes/vite.config.ts",
     entry: "backendRoutes",
     d1: { SLOP_DB: "slop-private" },
-    vars: { PAYMENTS_ALLOWED_ORIGIN: "http://localhost:8788", TRACE_AUTH_SECRET: "trace-auth-secret-for-the-registry-journey-0001", ADMIN_GITHUB_IDS: String(moderatorId), PROJECT_MODERATOR_GITHUB_IDS: String(moderatorId), SLOP_ENVIRONMENT: "local", SLOP_GITHUB_READ_TOKEN: reader },
+    vars: { PAYMENTS_ALLOWED_ORIGIN: "http://localhost:8788", TRACE_AUTH_SECRET: "trace-auth-secret-for-the-registry-journey-0001", ADMIN_GITHUB_IDS: String(moderatorId), PROJECT_MODERATOR_GITHUB_IDS: String(moderatorId), SLOP_ENVIRONMENT: "local", SLOP_GITHUB_READ_TOKEN: reader, ...vars },
     services: {
       ASSETS: () => new Response("Not found", { status: 404 }),
       SLOPBOT: (request) => {
@@ -89,6 +90,9 @@ const Backend = Layer.provideMerge(Layer.unwrap(effect {
     },
   })
 }), Built)
+}
+
+const Backend = registryWorld({})
 
 function manifestOf(fixture: Fixture) {
   const repository = fixture.repository
@@ -320,5 +324,82 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       ],
       tampered: [500, { error: "internal_error", message: "Internal error" }],
     })
+  })
+})
+
+const pointsKey = "points-protection-key-for-the-registry-journey-01"
+const feedKey = "operator-feed-key-for-the-registry-journey-00001"
+const fundedVault = { deployments: [{ network: "base-mainnet", vault: "0x4f891b8c3d3fab9150fcdc94176b96863cd02899", owner: "0x0000000000000000000000000000000000000001" }] }
+
+layer(Layer.merge(registryWorld({ SLOP_ON_SLOP_RULE: "on", POINTS_PROTECTION_TOKEN: pointsKey, OPERATOR_FEED_TOKEN: feedKey }), webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect('Once the rule runs the public lists hold only projects on Slop, an operator key still reads every one, and an owner or a sponsor can open one to fund it (spec/backend/listing.md, "Story: Show only projects that pay"; spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/backend/listing.md, "The owner and a sponsor can still open a project that is not on Slop to fund it")', () => effect {
+    const area = try Area
+    const steward = try area.signIn(String(stewardId), `member-${stewardId}`)
+    const reader = try area.signIn(String(readerId), "slop-reader")
+    const onProject = { ...manifestOf(alpha), escrow: fundedVault }
+    const withVault = { ...manifestOf(delta), escrow: { effectiveCycle: "2026-11", ...fundedVault } }
+    const prize = { ...manifestOf(zeta), reward: { kind: "external-prize-share" } }
+    try seed(alpha, [JSON.stringify(onProject)])
+    try seed(gamma, [JSON.stringify({ ...manifestOf(gamma), escrow: fundedVault })])
+    try seed(delta, [JSON.stringify(manifestOf(delta))])
+    try seed(zeta, [JSON.stringify(prize)])
+    try area.sql("INSERT INTO repository_merge_activity (project_id, repository, attempted_at, observed_at, waiting_outside, waiting_capped, merged_outside_30d) VALUES ('alpha', 'member-41/alpha', ?, ?, 0, 0, 0), ('delta', 'member-41/delta', ?, ?, 0, 0, 0)", ...Array.from({ length: 4 }, () => "2026-12-01T00:00:00.000Z"))
+
+    const idsOf = (answer: Answer) => (field(answer.body, "projects") as ReadonlyArray<unknown>).map((entry) => field(entry, "id") ?? field(entry, "projectId"))
+    const keyed = (key: string, path = "/api/v1/projects") => area.request(path, { headers: { authorization: `Bearer ${key}` } })
+    const listed = try area.get("/api/v1/projects")
+    const revisions = try area.get("/api/v1/project-revisions")
+    const records = try area.get("/api/v1/project-records")
+    const merges = try area.get("/api/v1/merge-activity")
+    const details = try.all [area.get("/api/v1/projects/alpha"), area.get("/api/v1/projects/zeta"), area.get("/api/v1/projects/delta"), area.get("/api/v1/projects/delta/wanted")]
+    const receipt = try area.get("/api/v1/project-revisions/delta/1")
+    const byPoints = try keyed(pointsKey)
+    const byFeed = try keyed(feedKey)
+    const wrong = try keyed("a-wrong-key-of-the-same-sort-of-length-0000000001")
+    const keyedRevisions = try keyed(pointsKey, "/api/v1/project-revisions")
+    const keyedDetail = try keyed(pointsKey, "/api/v1/projects/delta")
+    const owner = try area.request("/api/v1/project-setup/delta/record", { as: steward })
+    const stranger = try area.request("/api/v1/project-setup/delta/record", { as: reader })
+    const signedOut = try area.get("/api/v1/project-setup/delta/record")
+    const noVaultYet = try area.get("/api/v1/projects/delta/funding")
+    const retiredFunding = try area.get("/api/v1/projects/gamma/funding")
+    const sponsor = try area.get("/api/v1/projects/alpha/funding")
+    const record = (field(records.body, "projects") as ReadonlyArray<unknown>).find((entry) => field(entry, "id") === "delta")
+
+    try same({
+      listed: [listed.status, idsOf(listed), field(listed.body, "partial")],
+      revisions: [(field(revisions.body, "revisions") as ReadonlyArray<unknown>).map((row) => field(row, "projectId")), field(revisions.body, "partial")],
+      records: [idsOf(records), field(record, "listingTier"), field(record, "reward", "monthlyCapMinor"), field(record, "headline"), field(record, "repositories", "0", "id")],
+      merges: idsOf(merges),
+      details: details.map((answer) => [answer.status, field(answer.body, "message") ?? null]),
+      receipt: receipt.status,
+      keyed: [byPoints, byFeed].map((answer) => [idsOf(answer), field(answer.body, "partial") ?? null, answer.headers["cache-control"], answer.headers["x-slop-cache"] ?? null]),
+      wrong: [idsOf(wrong), field(wrong.body, "partial")],
+      keyedRevisions: (field(keyedRevisions.body, "revisions") as ReadonlyArray<unknown>).length,
+      keyedDetail: [keyedDetail.status, field(keyedDetail.body, "project", "id")],
+      owner: [owner.status, field(owner.body, "project", "name"), owner.headers["cache-control"]],
+      refused: [stranger.status === 200, signedOut.status],
+      funding: [noVaultYet.status, retiredFunding.status, sponsor.status, field(sponsor.body, "project", "name"), field(sponsor.body, "project", "description"), sponsor.headers["x-robots-tag"]],
+    }, {
+      listed: [200, ["alpha", "zeta"], true],
+      revisions: [["alpha", "zeta"], true],
+      records: [["delta", "gamma"], "retired", "0", undefined, "member-41/delta"],
+      merges: ["alpha"],
+      details: [[200, null], [200, null], [404, "Project not found"], [404, "Project not found"]],
+      receipt: 200,
+      keyed: [[["alpha", "delta", "gamma", "zeta"], null, "private, no-store", null], [["alpha", "delta", "gamma", "zeta"], null, "private, no-store", null]],
+      wrong: [["alpha", "zeta"], true],
+      keyedRevisions: 4,
+      keyedDetail: [200, "delta"],
+      owner: [200, "Project delta", "no-store"],
+      refused: [false, 401],
+      funding: [404, 404, 200, "Project alpha", "", "noindex"],
+    })
+
+    const funded = JSON.stringify(withVault)
+    const digest = try revision("delta", 2, funded)
+    try area.sql("UPDATE projects SET manifest = ?, manifest_sha256 = ?, updated_at = '2026-11-02T00:00:00.000Z', revision = 2 WHERE id = 'delta'", funded, digest)
+    const back = try area.get("/api/v1/projects")
+    try same([idsOf(back), (try area.get("/api/v1/projects/delta")).status], [["alpha", "delta", "zeta"], 200])
   })
 })
