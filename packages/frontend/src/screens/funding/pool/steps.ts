@@ -1,7 +1,7 @@
 // spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"
 import { formatBaseUnits, fromAmount } from "@repo/settlement/kernels/amounts";
-import { periodContaining, shiftPeriod } from "@repo/settlement/kernels/calendar";
-import { type FundFacts, type FundStep, missing, monthAt, type NewVaults, nextStep, saysChecking, saysFunded, saysReady, targetCap, targetsNow, totalSteps } from "../../../../gen/frontend__fundPool.ts";
+import { type Period, periodContaining, shiftPeriod } from "@repo/settlement/kernels/calendar";
+import { type FundFacts, type FundStep, missing, monthAt, monthShort, type NewVaults, nextStep, saysChecking, saysFunded, saysReady, targetCap, targetsNow, totalSteps } from "../../../../gen/frontend__fundPool.ts";
 import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
 import type { SuggestedAmount } from "../vault/DepositAmount.tsx";
@@ -41,9 +41,20 @@ export function monthText(period: number): string {
 }
 
 /** @throws {RangeError} */
+export function namesText(periods: ReadonlyArray<Period>): string {
+  const names = periods.map(monthText);
+  const [first, last] = [periods[0], periods.at(-1)];
+  if (first === undefined || last === undefined) return "";
+  if (periods.length === 1) return monthText(first);
+  if (shiftPeriod(first, periods.length - 1) === last) return `${monthText(first)} to ${monthText(last)}`;
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** @throws {RangeError} */
 export function monthsText(facts: FundFacts, months: LinkMonths, nowMs: number): string {
   const first = targetPeriod(facts, nowMs);
-  return months === 1 ? monthText(first) : `${monthText(first)} to ${monthText(shiftPeriod(first, months - 1))}`;
+  const short = [0, 1, 2].filter((offset) => monthShort(facts, months, offset)).map((offset) => shiftPeriod(first, offset));
+  return short.length > 0 ? namesText(short) : months === 1 ? monthText(first) : `${monthText(first)} to ${monthText(shiftPeriod(first, months - 1))}`;
 }
 
 /** @throws {RangeError} */
