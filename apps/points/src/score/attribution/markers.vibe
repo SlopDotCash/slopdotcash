@@ -440,6 +440,7 @@ export effect function assessModelAttribution(sources: ReadonlyArray<PullTextSou
         const identifier = exactIdentifier(declaration.provider, model)
         validSourceIds.add(source.id)
         if (markerIdentifiers.has(identifier.toLowerCase())) continue
+        markerIdentifiers.add(identifier.toLowerCase())
         declarations.push({
           id: `${source.id}:visible-declaration:${visibleIndex}`,
           sourceId: source.id,
