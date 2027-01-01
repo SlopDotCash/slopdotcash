@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust nhost-hasura-prisma crates", () => {
+    const root = makeTempDir("vs-emu-rust-nhost-hasura-prisma-");
+    writeFiles(root, {
+      "src/main.rs": ["use nhost::Client;", "use hasura::Client;", "use prisma::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hasura", "nhost", "prisma"]);
+  });
+});
