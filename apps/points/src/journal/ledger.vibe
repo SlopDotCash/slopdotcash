@@ -244,10 +244,15 @@ function closure(store: Store, scope: Scope) {
       sources.add(row.award.sourceId)
     }
   }
-  for (const source of [...sources]) for (const name of store.unitsBySource.get(source) ?? []) units.add(name)
-  for (const name of units) for (const source of store.units.get(name)?.sources ?? []) sources.add(source)
-  for (const source of sources) for (const key of store.keysBySource.get(source) ?? []) keys.add(key)
-  for (const name of units) for (const key of store.units.get(name)?.keys ?? []) keys.add(key)
+  let changed = true
+  while (changed) {
+    const before = units.size + sources.size + keys.size
+    for (const source of [...sources]) for (const name of store.unitsBySource.get(source) ?? []) units.add(name)
+    for (const name of units) for (const source of store.units.get(name)?.sources ?? []) sources.add(source)
+    for (const source of sources) for (const key of store.keysBySource.get(source) ?? []) keys.add(key)
+    for (const name of units) for (const key of store.units.get(name)?.keys ?? []) keys.add(key)
+    changed = units.size + sources.size + keys.size !== before
+  }
   return { units, sources, keys }
 }
 
