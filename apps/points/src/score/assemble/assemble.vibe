@@ -275,7 +275,7 @@ effect function replayed(event: ScoreEvent, candidate: ModelAttribution, context
   if (candidate.sourceUrl !== event.source.url) return rejected("source-url-mismatch")
   if (candidate.artifactId !== event.id.split(":", 1)[0]) return rejected("parent-pull-request-mismatch")
   if (run.traceUpload === null || !supportedTrace(context.finalizedTraces, run.traceUpload, run.runId, candidate.actor?.login)) return rejected("trace-not-finalized")
-  if (run.repositoryId !== event.repository) return rejected("repository-mismatch")
+  if (findRepository(context.registry, run.repositoryId)?.id !== event.repository) return rejected("repository-mismatch")
   if (run.provider !== candidate.provider || run.model !== candidate.model || run.client !== candidate.client || run.skillRevision !== candidate.skillRevision) return rejected("declared-identity-mismatch")
   if (millisOf(run.completedAt) > millisOf(event.occurredAt)) return rejected("run-completed-after-review")
   const replayClaims = runClaims(run)

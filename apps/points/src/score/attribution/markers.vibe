@@ -2,7 +2,7 @@
 import { type ProjectRunReceipt, type ReceiptPolicyProject, UNAVAILABLE_MODEL_IDENTIFIER, joinPolicy, parseRunMarker, verifyRunReceipt } from "@repo/contributor/client"
 import { RegistryManifests } from "@repo/ports/backend"
 import { type AttributionStatus, type Declaration, type TextSource, status } from "../../../gen/points__modelAttribution.effect.vibe"
-import { type Registry, exactIdentifier, isRecord, parsedUrl, repositoryIdFromUrl, uniqueSorted } from "../../client/snapshot/checks.vibe"
+import { type Registry, exactIdentifier, findRepository, isRecord, parsedUrl, repositoryIdFromUrl, uniqueSorted } from "../../client/snapshot/checks.vibe"
 import type { InvalidAttributionMarker, WorkItemModel } from "../../client/snapshot/schema.vibe"
 import { type PullTextSource } from "../../collect/evidence/artifacts.vibe"
 import type { IssueRecord } from "../../collect/merged/hydrate.vibe"
@@ -379,7 +379,7 @@ export effect function assessModelAttribution(sources: ReadonlyArray<PullTextSou
       if (verifiedRun !== null && verifiedRun.traceUpload !== null && !supportedTrace(context.finalizedTraces, verifiedRun.traceUpload, verifiedRun.runId, source.author?.login)) {
         verifiedRun = { ...verifiedRun, traceUpload: null }
       }
-      if (verifiedRun !== null && source.artifactUrl !== undefined && verifiedRun.repositoryId !== (try artifactRepository(context.registry, source.artifactUrl))) {
+      if (verifiedRun !== null && source.artifactUrl !== undefined && findRepository(context.registry, verifiedRun.repositoryId)?.id !== (try artifactRepository(context.registry, source.artifactUrl))) {
         receiptArtifactMismatchSourceIds.add(source.id)
         invalidate("run receipt repository does not match its GitHub artifact")
         markerIndex += 1
