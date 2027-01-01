@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees hevo-skyvia-cdata SDK imports", () => {
+    const root = makeTempDir("vs-emu-hevo-skyvia-cdata-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"hevo\";", "import x1 from \"skyvia\";", "import x2 from \"cdata\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cdata", "hevo", "skyvia"]);
+  });
+});
