@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift opensearch-solr-vespa SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-opensearch-solr-vespa-");
+    writeFiles(root, {
+      "src/App.swift": ["import Opensearch", "import Solr", "import Vespa"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["opensearch", "solr", "vespa"]);
+  });
+});
