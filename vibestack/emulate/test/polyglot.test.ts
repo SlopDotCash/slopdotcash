@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift objection-bookshelf-waterline SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-objection-bookshelf-waterline-");
+    writeFiles(root, {
+      "src/App.swift": ["import Objection", "import Bookshelf", "import Waterline"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bookshelf", "objection", "waterline"]);
+  });
+});
