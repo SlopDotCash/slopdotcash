@@ -128,6 +128,7 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
       } else if (flag === "--url") {
         url = taken.value;
       } else {
+        if (appDir !== undefined) return fail(`unexpected argument: ${flag}`);
         appDir = taken.value;
       }
       continue;
