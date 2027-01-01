@@ -85,8 +85,11 @@ export effect function evaluatedContributions(root: string) {
   const rawAwards = (file.value as { readonly awards: ReadonlyArray<unknown> }).awards
   if (rawAwards.some((award) => !exactKeys(award, ["path", "sha256", "manifest"]))) try refuse(feed, "retained evaluator award is invalid")
   const awards: EvaluatedContribution[] = []
+  const seenPaths = new Set<string>()
   for (const award of retained.awards) {
     if (!awardPath.test(award.path)) try refuse(feed, "retained evaluator award path is invalid")
+    if (seenPaths.has(award.path)) try refuse(feed, "retained evaluator award repeats a path")
+    seenPaths.add(award.path)
     const bytes = new TextEncoder().encode(`${JSON.stringify(award.manifest, null, 2)}\n`)
     if (bytes.length > maximumEvaluatorAwardFileBytes || (try sha256Hex(bytes)) !== award.sha256) try refuse(feed, "retained evaluator award digest does not match its manifest")
     awards.push({ path: award.path, sha256: award.sha256, bytes, manifest: award.manifest })

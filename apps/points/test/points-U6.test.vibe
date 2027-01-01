@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { readManifest } from "@repo/platform/testing/frozen"
@@ -284,6 +284,29 @@ it.live('Retained review and evaluation history load byte for byte with their di
     }, {
       reviews: [acceptedReviewHistoryPath, frozen[acceptedReviewHistoryPath], true, true],
       evaluated: [evaluatedContributionsPath, frozen[evaluatedContributionsPath], true],
+    })
+  }
+})
+
+it.live('A retained evaluator award list naming one award path twice is refused, not admitted as two awards (spec/points/evaluations.md, "Awards retained before retirement survive the erroneous zeroing batch")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    const fs = try FileSystem.FileSystem
+    const directory = try fs.makeTempDirectoryScoped()
+    try fs.makeDirectory(`${directory}/data`, { recursive: true })
+    const entry = (manifest: unknown) => effect {
+      const sha256 = try sha256Hex(`${JSON.stringify(manifest, null, 2)}\n`)
+      return { path: "evaluations/slop/award-one.json", sha256, manifest }
+    }
+    const first = try entry({ id: "one" })
+    const second = try entry({ id: "two" })
+    const header = (awards: ReadonlyArray<unknown>) => JSON.stringify({ schemaVersion: "1", sourceRevision: "a".repeat(40), awards })
+    try fs.writeFileString(`${directory}/${evaluatedContributionsPath}`, header([first, second]))
+    const repeated = try outcome(evaluatedContributions(directory))
+    try fs.writeFileString(`${directory}/${evaluatedContributionsPath}`, header([first]))
+    const single = try evaluatedContributions(directory)
+    try same({ repeated, single: single?.value.awards.map((award) => award.path) }, {
+      repeated: "FeedRefused: retained evaluator award repeats a path",
+      single: ["evaluations/slop/award-one.json"],
     })
   }
 })
