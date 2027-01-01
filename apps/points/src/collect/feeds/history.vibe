@@ -7,6 +7,7 @@ export const acceptedReviewHistoryPath = "data/accepted-review-history.json"
 export const evaluatedContributionsPath = "data/evaluated-contributions.json"
 export const maximumEvaluatorAwardFiles = 256
 export const maximumEvaluatorAwardFileBytes = 64 * 1024
+export const maximumAcceptedReviewHistoryBytes = 256 * 1024 * 1024
 
 const awardPath = /^evaluations\/[a-z0-9-]+\/award-[a-z0-9][a-z0-9-]*\.json$/u
 const sourceRevision = /^[a-f0-9]{40}$/u
@@ -55,10 +56,16 @@ effect function refuse(feed: string, reason: string) {
   throw new FeedRefused({ feed, reason })
 }
 
-effect function retainedFile(root: string, relative: string, feed: string, reason: string) {
+effect function retainedFile(root: string, relative: string, feed: string, reason: string, maximumBytes: number, boundReason: string) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
-  const bytes = try fs.readFile(path.join(root, relative))
+  const target = path.join(root, relative)
+  const info = fs.lstat(target) catch effect () => {
+    throw new FeedRefused({ feed, reason })
+  }
+  if (info.type !== "File" || Number(info.size) > maximumBytes) try refuse(feed, boundReason)
+  const bytes = try fs.readFile(target)
+  if (bytes.length > maximumBytes) try refuse(feed, boundReason)
   const value = parsed(bytes)
   if (value === undefined) return try refuse(feed, reason)
   return { bytes, sha256: try sha256Hex(bytes), value: value.value }
@@ -66,7 +73,7 @@ effect function retainedFile(root: string, relative: string, feed: string, reaso
 
 export effect function acceptedReviewHistory(root: string) {
   const reason = "accepted review history manifest is invalid"
-  const file = try retainedFile(root, acceptedReviewHistoryPath, "accepted review history", reason)
+  const file = try retainedFile(root, acceptedReviewHistoryPath, "accepted review history", reason, maximumAcceptedReviewHistoryBytes, "accepted review history must be a bounded regular file")
   if (!exactKeys(file.value, ["attributions", "events", "schemaVersion"])) try refuse("accepted review history", reason)
   const history = try decodedFeed(AcceptedReviewHistoryFile, file.value, "accepted review history", reason)
   return { path: acceptedReviewHistoryPath, sha256: file.sha256, value: { events: history.events, attributions: history.attributions } } satisfies Retained<AcceptedReviewHistory>
@@ -77,8 +84,8 @@ export effect function evaluatedContributions(root: string) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   if (!(try fs.exists(path.join(root, evaluatedContributionsPath)))) return undefined
-  const file = try retainedFile(root, evaluatedContributionsPath, feed, "retained evaluator award header is invalid")
-  if (file.bytes.length === 0 || file.bytes.length > maximumEvaluatorAwardFiles * maximumEvaluatorAwardFileBytes) try refuse(feed, "retained evaluator awards must be a bounded regular file")
+  const file = try retainedFile(root, evaluatedContributionsPath, feed, "retained evaluator award header is invalid", maximumEvaluatorAwardFiles * maximumEvaluatorAwardFileBytes, "retained evaluator awards must be a bounded regular file")
+  if (file.bytes.length === 0) try refuse(feed, "retained evaluator awards must be a bounded regular file")
   if (!exactKeys(file.value, ["schemaVersion", "sourceRevision", "awards"])) try refuse(feed, "retained evaluator award header is invalid")
   const retained = try decodedFeed(EvaluatedContributionsFile, file.value, feed, "retained evaluator award header is invalid")
   if (!sourceRevision.test(retained.sourceRevision) || retained.awards.length > maximumEvaluatorAwardFiles) try refuse(feed, "retained evaluator award header is invalid")

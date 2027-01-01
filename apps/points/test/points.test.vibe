@@ -1050,6 +1050,25 @@ import { seededGithub, slopbotFake } from fakes
       })
     }
   })
+
+  it.live('A retained evaluator award file that is not a bounded regular file is refused before it is read (spec/points/evaluations.md, "Awards retained before retirement survive the erroneous zeroing batch")', () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      try scoped(effect {
+      const directory = try fs.makeTempDirectoryScoped()
+      try fs.makeDirectory(`${directory}/data`, { recursive: true })
+      try fs.makeDirectory(`${directory}/${evaluatedContributionsPath}`)
+      const notRegular = try outcome(evaluatedContributions(directory))
+      try fs.remove(`${directory}/${evaluatedContributionsPath}`)
+      try fs.writeFileString(`${directory}/${evaluatedContributionsPath}`, `{\"schemaVersion\":\"1\",\"sourceRevision\":\"${"a".repeat(40)}\",\"awards\":[],\"pad\":\"${"x".repeat(17 * 1024 * 1024)}\"}`)
+      const oversized = try outcome(evaluatedContributions(directory))
+      try same({ notRegular, oversized }, {
+        notRegular: "FeedRefused: retained evaluator awards must be a bounded regular file",
+        oversized: "FeedRefused: retained evaluator awards must be a bounded regular file",
+      })
+      })
+    }
+  })
 }
 
 {
