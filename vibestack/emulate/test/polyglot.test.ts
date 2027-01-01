@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mhelpdesk-razorsync-squareup SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mhelpdesk-razorsync-squareup-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mhelpdesk.Client", "import com.razorsync.Client", "import com.squareup.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mhelpdesk", "razorsync", "squareup"]);
+  });
+});
