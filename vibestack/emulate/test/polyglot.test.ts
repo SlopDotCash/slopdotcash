@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift thanos-cortex-mimir SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-thanos-cortex-mimir-");
+    writeFiles(root, {
+      "src/App.swift": ["import Thanos", "import Cortex", "import Mimir"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cortex", "mimir", "thanos"]);
+  });
+});
