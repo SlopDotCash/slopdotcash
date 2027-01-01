@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin meltano-astronomer-triggerdev SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-meltano-astronomer-triggerdev-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.meltano.Client", "import com.astronomer.Client", "import com.triggerdev.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["astronomer", "meltano", "triggerdev"]);
+  });
+});
