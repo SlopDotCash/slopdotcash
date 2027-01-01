@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees iterable-onesignal-pusher SDK imports", () => {
+    const root = makeTempDir("vs-emu-iterable-onesignal-pusher-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"iterable\";", "import x1 from \"onesignal\";", "import x2 from \"pusher\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["iterable", "onesignal", "pusher"]);
+  });
+});
