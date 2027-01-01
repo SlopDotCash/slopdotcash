@@ -74,6 +74,10 @@ export function csvRows(text: string): string[][] {
     }
     at = stop + 1;
   }
+  if (row.length > 0) {
+    row.push("");
+    rows.push(row);
+  }
   return rows;
 }
 
