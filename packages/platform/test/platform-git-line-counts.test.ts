@@ -25,6 +25,11 @@ function counted(hunk: string) {
 }
 
 describe("mergeResolutionLineCounts", () => {
+  it('counts a hunk with a Unicode line separator in its function context (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+    const hunk = '@@ -2,4 +2,4 @@ const label = "start\u2028end";\n 1\n 2\n 3\n-old\n+new\n';
+    assert.deepStrictEqual(counted(hunk), [{ path: "witness.txt", additions: 1, deletions: 1 }]);
+  });
+
   it('refuses a two-parent section with no added or deleted line, as the combined-parent counter already does (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
     assert.deepStrictEqual(
       {

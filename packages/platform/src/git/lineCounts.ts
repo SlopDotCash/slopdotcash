@@ -205,7 +205,7 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
   let newEnd = 0;
   let hunks = 0;
   for (const line of lines.slice(1)) {
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/u.exec(line);
+    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(line);
     if (hunk) {
       if (oldRemaining || newRemaining) return null;
       const oldStart = Number(hunk[1]);
