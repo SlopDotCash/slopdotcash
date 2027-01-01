@@ -53,10 +53,13 @@ export const MAX_EXCLUDED = 10;
 const DAY = 86_400;
 const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const login = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const hiddenCharacter = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u;
+
 function hasControl(text: string): boolean {
   for (const character of text) {
-    const code = character.charCodeAt(0);
-    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) return true;
+    const code = character.codePointAt(0) ?? 0;
+    if (code === 9 || code === 10 || code === 13 || code === 0x200c || code === 0x200d) continue;
+    if (hiddenCharacter.test(character)) return true;
   }
   return false;
 }
@@ -68,7 +71,7 @@ export function trimmedCharacters(text: string): number {
 
 function plain(text: string, min: number, max: number, lines: boolean): boolean {
   const length = trimmedCharacters(text);
-  return length >= min && length <= max && !hasControl(text) && (lines || !/[\r\n]/.test(text));
+  return length >= min && length <= max && !hasControl(text) && (lines || !/[\r\n\u2028\u2029]/.test(text));
 }
 
 export const PICKS_MAX = 50;
