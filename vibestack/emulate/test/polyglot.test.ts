@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees datahub-openmetadata-amundsen SDK imports", () => {
+    const root = makeTempDir("vs-emu-datahub-openmetadata-amundsen-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"datahub\";", "import x1 from \"openmetadata\";", "import x2 from \"amundsen\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amundsen", "datahub", "openmetadata"]);
+  });
+});
