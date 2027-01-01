@@ -212,6 +212,19 @@ describe('spec/cards/charges.md, "A failed charge, or a card removed during a no
     assert.strictEqual((try world.holder(11))?.state, "failed")
   })
 
+  it.effect("a charge refused after the card was removed during its notice keeps its lock whatever happens to the rejection", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    world.stripe.fates.push("loseRequest")
+    try world.run(chargeRun)
+    try world.cards.remove({ githubId: 11 })
+    assert.strictEqual((try world.holder(11))?.state, "failed")
+    try world.notice("payment_intent.payment_failed", { id: "pi_x", amount: 500, metadata: { kind: "slopbot-rejection", repository: String(repo), pull: "1", person: "11" } })
+    try world.mark(repo, 1, "waived")
+    try world.run(chargeRun)
+    assert.strictEqual((try world.holder(11))?.state, "failed")
+  })
+
   it.effect("a bank that only wants the cardholder's approval ends the charge and locks nobody, by answer, by notice or by look", () => effect {
     for (const way of ["answer", "notice", "look"]) {
       const world = cardWorld()

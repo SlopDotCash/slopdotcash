@@ -188,6 +188,7 @@ effect function noticeApplied(mode: PaidMode, pull: Payer, notice: Notice, payme
         disputed_at = CASE WHEN ${next} = 'disputed' THEN coalesce(disputed_at, CASE state WHEN 'disputed' THEN updated_at ELSE ${at} END) ELSE disputed_at END, updated_at = ${at}
       WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND mode = ${mode} AND state = ${charge.state}`,
     ...refused ? [sql`UPDATE card_holders SET state = ${approvalOnly ? "removed" : "failed"} WHERE github_id = ${charge.github_id} AND state = 'active' AND test_mode = ${testMoney(mode)} AND method_ref = ${charge.method_ref}`] : [],
+    ...refused && !approvalOnly ? [sql`DELETE FROM card_locks WHERE github_id = ${charge.github_id} AND test_mode = ${testMoney(mode)}`] : [],
     ...blocks ? [sql`UPDATE card_holders SET state = 'blocked' WHERE github_id = ${charge.github_id} AND test_mode = ${testMoney(mode)}`] : [],
     ...refused || blocks ? [detachDue(charge.github_id, testMoney(mode), at)] : [],
   ])
