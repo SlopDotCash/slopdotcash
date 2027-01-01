@@ -461,6 +461,11 @@ export function computeContractHash(root: string, files: readonly string[]): str
   return inspectContractFiles(root, files).contractHash;
 }
 
+/** List tracked emulator files that are missing on disk under `root`. */
+export function missingContractFiles(root: string, files: readonly string[]): readonly string[] {
+  return inspectContractFiles(root, files).missingFiles;
+}
+
 /**
  * Resolve every manifest entry against current files on disk.
  * Any `"verified"` entry whose current `contractHash` differs from its stored `contractHash`

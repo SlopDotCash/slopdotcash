@@ -6,6 +6,7 @@ import {
   DEFAULT_MANIFEST_PATH,
   type EmulatorEntry,
   loadManifest,
+  missingContractFiles,
   resolveManifestStatus,
   saveManifest,
   upsertManifestEntry,
@@ -338,8 +339,12 @@ async function runVerifySubcommand(
     const manifest = loadManifest(resolvedRoot, manifestPath);
     const existing = manifest.entries.find((e) => e.service === service);
     const files = existing?.files ?? [];
-    if (files.length === 0) {
-      manifestWarning = `not stamped verified in ${manifestPath}: emulator entry "${service}" has no tracked files; register its source files in entries[].files first`;
+    const missingFiles = missingContractFiles(resolvedRoot, files);
+    if (files.length === 0 || missingFiles.length > 0) {
+      manifestWarning =
+        files.length === 0
+          ? `not stamped verified in ${manifestPath}: emulator entry "${service}" has no tracked files; register its source files in entries[].files first`
+          : `not stamped verified in ${manifestPath}: emulator entry "${service}" has missing tracked files: ${missingFiles.join(", ")}; restore them or update entries[].files first`;
     } else {
       const contractHash = computeContractHash(resolvedRoot, files);
       const newEndpoints = runs.map((r) => `${r.method} ${r.requestPath.split("?")[0]}`);
