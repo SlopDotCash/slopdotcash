@@ -68,7 +68,6 @@ effect function repliesTo(uri: string, account: FeedAccount) {
   const thread = Schema.decodeUnknownOption(PostThread)(try asked("app.bsky.feed.getPostThread", { uri, depth: "1", parentHeight: "0" }))
   if (Option.isNone(thread)) return []
   const entries = (thread.value.thread.replies ?? [])
-    .slice(0, askedReplies)
     .flatMap((raw) => Option.toArray(threadReply(raw)))
     .flatMap((reply) => {
       const key = postPath(reply.post.uri)
@@ -76,6 +75,7 @@ effect function repliesTo(uri: string, account: FeedAccount) {
       return key === undefined || entry === undefined ? [] : [{ ...entry, key }]
     })
     .sort((left, right) => Number(right.byProject) - Number(left.byProject) || instantOf(left.view.indexedAt) - instantOf(right.view.indexedAt))
+    .slice(0, askedReplies)
   return entries.slice(0, servedCount(entries.length, feedReplyLimit)).map((entry) => ({ key: entry.key, handle: handleOf(entry.view.author.handle), text: entry.text, byProject: entry.byProject }) satisfies FeedReply)
 }
 
