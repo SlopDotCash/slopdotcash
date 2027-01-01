@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin everlaw-relativity-logikcull SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-everlaw-relativity-logikcull-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.everlaw.Client", "import com.relativity.Client", "import com.logikcull.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["everlaw", "logikcull", "relativity"]);
+  });
+});
