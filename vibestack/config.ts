@@ -899,6 +899,7 @@ export function cacheDirectory(root: string): string {
 export interface WorkspaceGlobs {
   readonly include: readonly string[];
   readonly exclude: readonly string[];
+  readonly declared?: boolean;
 }
 
 function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
@@ -1049,7 +1050,7 @@ export function workspaceGlobs(root: string): WorkspaceGlobs {
   const yamlPath = path.join(root, "pnpm-workspace.yaml");
   if (fs.existsSync(yamlPath)) {
     const parsed = parsePnpmWorkspacePackages(fs.readFileSync(yamlPath, "utf8"));
-    if (parsed !== undefined) return normalizeWorkspacePatterns(parsed);
+    if (parsed !== undefined) return { ...normalizeWorkspacePatterns(parsed), declared: true };
   }
   const rootPkgPath = path.join(root, "package.json");
   if (fs.existsSync(rootPkgPath)) {
@@ -1060,7 +1061,8 @@ export function workspaceGlobs(root: string): WorkspaceGlobs {
         : rootPkg.workspaces && typeof rootPkg.workspaces === "object" && Array.isArray((rootPkg.workspaces as { packages?: unknown }).packages)
           ? (rootPkg.workspaces as { packages: unknown[] }).packages
           : [];
-      return normalizeWorkspacePatterns(raw.filter((item): item is string => typeof item === "string"));
+      const declared = "workspaces" in rootPkg;
+      return { ...normalizeWorkspacePatterns(raw.filter((item): item is string => typeof item === "string")), ...(declared ? { declared: true } : {}) };
     } catch {
       return { include: [], exclude: [] };
     }
@@ -1082,7 +1084,7 @@ const WORKSPACE_SCAN_EXCLUDES = [
 
 export function workspaceMemberDirs(root: string): string[] {
   const globs = workspaceGlobs(root);
-  if (globs.include.length === 0) {
+  if (globs.include.length === 0 && !globs.declared) {
     return ["apps", "packages"].flatMap((container) => {
       const containerDir = path.join(root, container);
       if (!fs.existsSync(containerDir)) return [];
