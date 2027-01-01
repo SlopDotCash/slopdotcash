@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift bigquery-snowflake-databricks SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-bigquery-snowflake-databricks-");
+    writeFiles(root, {
+      "src/App.swift": ["import Bigquery", "import Snowflake", "import Databricks"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigquery", "databricks", "snowflake"]);
+  });
+});
