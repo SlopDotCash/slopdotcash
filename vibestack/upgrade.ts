@@ -19,6 +19,8 @@ export type ReleasePackage = "vibestack" | "vibestack-studio" | "create-vibestac
 
 const RELEASE_VERSION = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 const LATEST_RELEASE_TIMEOUT_MS = 30_000;
+/** The published vibestack tarball is about 1.4 MB; a download far past this is not a release, whatever the spec URL says. */
+const RELEASE_TARBALL_MAX_BYTES = 64 * 1024 * 1024;
 
 export function versionedReleaseTarballUrl(pkg: ReleasePackage, version: string): string {
   const bare = version.startsWith("v") ? version.slice(1) : version;
@@ -1057,7 +1059,7 @@ function resolveSafeManifestTarget(root: string, rel: string): string | undefine
   return target;
 }
 
-async function fetchAndExtractReleasePackage(root: string, version: string): Promise<{ dir?: string; tempDir?: string }> {
+export async function fetchAndExtractReleasePackage(root: string, version: string): Promise<{ dir?: string; tempDir?: string }> {
   const localCandidate = path.resolve(root, version);
   if (fs.existsSync(localCandidate)) {
     const stat = fs.statSync(localCandidate);
@@ -1102,7 +1104,24 @@ async function fetchAndExtractReleasePackage(root: string, version: string): Pro
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-upgrade-"));
   try {
     const tgzPath = path.join(tempDir, "vibestack.tgz");
-    fs.writeFileSync(tgzPath, Buffer.from(await response.arrayBuffer()));
+    if (!response.body) throw new Error(`failed to download Vibestack ${version} from ${spec}: empty body`);
+    const reader = response.body.getReader();
+    const fd = fs.openSync(tgzPath, "w");
+    try {
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > RELEASE_TARBALL_MAX_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error(`failed to download Vibestack ${version} from ${spec}: archive exceeds ${RELEASE_TARBALL_MAX_BYTES} bytes`);
+        }
+        fs.writeSync(fd, value);
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
     const extracted = await exec("tar", ["-xzf", tgzPath, "-C", tempDir], root);
     if (extracted.status !== 0 || extracted.stopped) {
       throw new Error(`failed to extract ${spec}: ${extracted.stderr || extracted.stdout || extracted.stopped}`);
