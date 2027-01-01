@@ -1,5 +1,5 @@
 // spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"
-const CURRENCY_AMOUNT = /[$€£¥]\s*\d|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|dollars?|bucks)\b/iu;
+const CURRENCY_AMOUNT = /[$€£¥]\s*\d|\b(?:eur(?:os?)?|gbp|pounds?|jpy|yen)\s*\d|\d[\d,.]*\s*[kmb]?\s*(?:usd[a-z]?|dollars?|bucks|eur(?:os?)?|gbp|pounds?|jpy|yen)\b/iu;
 
 /** @throws {never} */
 function statesAmount(sentence: string, symbol: string | undefined): boolean {
