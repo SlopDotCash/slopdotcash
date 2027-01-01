@@ -348,6 +348,7 @@ function hostMatches(host: string, pattern: string): boolean {
 }
 
 function hostsOverlap(a: string, b: string): boolean {
+  if (a === "*" || b === "*") return true;
   if (!a.includes("*") && !b.includes("*")) return a === b;
   if (!a.includes("*")) return hostMatches(a, b);
   if (!b.includes("*")) return hostMatches(b, a);
