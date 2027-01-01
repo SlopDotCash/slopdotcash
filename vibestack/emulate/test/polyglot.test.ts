@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin plausible-simpleanalytics-umami SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-plausible-simpleanalytics-umami-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.plausible.Client", "import com.simpleanalytics.Client", "import com.umami.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["plausible", "simpleanalytics", "umami"]);
+  });
+});
