@@ -314,6 +314,10 @@ effect function settleOrPass(charge: typeof ChargeRow.Type, mode: PaidMode, unse
       try Effect.logError("card_charge_unreadable", { pull: pullKey(charge.repository_id, charge.pull_number) })
       return undefined
     }
+    if (error._tag === "StripeUnavailable") {
+      try Effect.logError("card_charge_unavailable", { status: error.status, code: error.code })
+      return undefined
+    }
     if (error._tag !== "StripeRefused") throw error
     try Effect.logError("card_charge_refused", { status: error.status, code: error.code })
     return undefined
