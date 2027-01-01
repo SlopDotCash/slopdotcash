@@ -151,16 +151,16 @@ export effect function run<A, R>(job: JobRun<A, R>) {
     const candidates = job.scope === "network" ? configured.rows.map((row) => leaseOf(row.network)) : [jobKey]
     const held: JobKey[] = []
     const busy: Network[] = []
-    for (const candidate of candidates) {
-      if ((try admission.admit(candidate, runId)) === "Admitted") held.push(candidate)
-      else if (candidate.network !== undefined) busy.push(candidate.network)
-    }
-    if (held.length === 0) {
-      try Effect.logWarning("payment job overlap refused", { kind: job.kind, key: job.key, runId })
-      return summary("Busy", job.scope === "network" ? configured.rows.map((row) => row.network) : [], configured)
-    }
-    if (busy.length > 0) try Effect.logWarning("payment job networks busy", { kind: job.kind, key: job.key, runId, busy })
     return try ensuring(effect {
+      for (const candidate of candidates) {
+        if ((try admission.admit(candidate, runId)) === "Admitted") held.push(candidate)
+        else if (candidate.network !== undefined) busy.push(candidate.network)
+      }
+      if (held.length === 0) {
+        try Effect.logWarning("payment job overlap refused", { kind: job.kind, key: job.key, runId })
+        return summary("Busy", job.scope === "network" ? configured.rows.map((row) => row.network) : [], configured)
+      }
+      if (busy.length > 0) try Effect.logWarning("payment job networks busy", { kind: job.kind, key: job.key, runId, busy })
       const admitted = busy.length === 0 ? configured : try configure({ ...job.config, networks: configured.rows.map((row) => row.network).filter((network) => !busy.includes(network)) })
       try begin(firstRun)
       for (const row of admitted.rows) try settleNetwork(leaseOf(row.network), { network: row.network, runId }, job.work)
