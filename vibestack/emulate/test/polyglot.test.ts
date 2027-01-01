@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust uberflip-mutinyhq-intellimize crates", () => {
+    const root = makeTempDir("vs-emu-rust-uberflip-mutinyhq-intellimize-");
+    writeFiles(root, {
+      "src/main.rs": ["use uberflip::Client;", "use mutinyhq::Client;", "use intellimize::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["intellimize", "mutinyhq", "uberflip"]);
+  });
+});
