@@ -136,7 +136,11 @@ export effect function supervise(request: CommandRequest) {
       try exitAt(machine, reason.code)
       try remainder(group, captured)
     } else try stop(machine, group, captured, ended, reason.kind === "canceled")
-    const confirmed = try cleaned(machine, group, ended, drained)
+    let confirmed = try cleaned(machine, group, ended, drained)
+    if (!confirmed && reason.kind === "exited" && (try owns(capturedGroup(try tableNow(), group, captured.members)))) {
+      try signal(group, "SIGKILL")
+      confirmed = try cleaned(machine, group, ended, drained)
+    }
     const settled = try machine.send({ type: "settleCommand", cleanupConfirmed: confirmed, cleanupDeadline: !confirmed })
     if (!settled.exited) try handle.unref
     return { result: fundingResult(settled), state: settled, log: request.log } satisfies Supervised
