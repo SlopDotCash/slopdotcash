@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees buildertrend-coconstruct-houzz SDK imports", () => {
+    const root = makeTempDir("vs-emu-buildertrend-coconstruct-houzz-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"buildertrend\";", "import x1 from \"coconstruct\";", "import x2 from \"houzz\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["buildertrend", "coconstruct", "houzz"]);
+  });
+});
