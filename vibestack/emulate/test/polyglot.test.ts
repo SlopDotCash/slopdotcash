@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees pyroscope-parca-polaris SDK imports", () => {
+    const root = makeTempDir("vs-emu-pyroscope-parca-polaris-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"pyroscope\";", "import x1 from \"parca\";", "import x2 from \"polaris\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["parca", "polaris", "pyroscope"]);
+  });
+});
