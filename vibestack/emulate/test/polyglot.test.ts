@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees uberflip-mutinyhq-intellimize SDK imports", () => {
+    const root = makeTempDir("vs-emu-uberflip-mutinyhq-intellimize-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"uberflip\";", "import x1 from \"mutinyhq\";", "import x2 from \"intellimize\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["intellimize", "mutinyhq", "uberflip"]);
+  });
+});
