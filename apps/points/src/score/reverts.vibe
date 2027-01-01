@@ -49,7 +49,7 @@ interface ChangedFiles {
 }
 
 function visible(body: string) {
-  return body.replace(/<!--[\s\S]*?(?:-->|$)/gu, " ").replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1|(?![\s\S]))/gmu, " ")
+  return body.replace(/<!--[\s\S]*?(?:-->|$)/gu, " ").replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1|(?![\s\S]))/gmu, " ").replace(/(`{1,2})(?:(?!\1)[\s\S])*?\1/gu, " ")
 }
 
 function changedFilesOf(pull: MergedPull): ChangedFiles | undefined {

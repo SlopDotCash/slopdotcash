@@ -17,7 +17,7 @@ edited and the files its commits changed. A revert merged outside the
 collected window is not seen. The shell turns the title and body into the
 record below. A title is a revert title when, trimmed, its first word is
 "Revert" in any case; "Reverted" and "Reverting" are not. HTML comments,
-closed or not, and fenced code are left out of the body. A body's references are the forms `#N`,
+closed or not, fenced code and inline code spans are left out of the body. A body's references are the forms `#N`,
 `owner/name#N` and `https://github.com/owner/name/pull/N`; a reference that
 names another repository is ignored, so a revert in another repository never
 touches this one. `revertsNumber` is the number of a reference that follows
