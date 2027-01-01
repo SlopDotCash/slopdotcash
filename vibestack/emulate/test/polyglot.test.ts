@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift openphone-quidgets-charlesapp SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-openphone-quidgets-charlesapp-");
+    writeFiles(root, {
+      "src/App.swift": ["import Openphone", "import Quidgets", "import Charlesapp"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["charlesapp", "openphone", "quidgets"]);
+  });
+});
