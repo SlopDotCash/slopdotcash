@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust scylladb-dynamodb-firestore crates", () => {
+    const root = makeTempDir("vs-emu-rust-scylladb-dynamodb-firestore-");
+    writeFiles(root, {
+      "src/main.rs": ["use scylladb::Client;", "use dynamodb::Client;", "use firestore::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dynamodb", "firestore", "scylladb"]);
+  });
+});
