@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees axiom-betterstack-checkly SDK imports", () => {
+    const root = makeTempDir("vs-emu-axiom-betterstack-checkly-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"axiom\";", "import x1 from \"betterstack\";", "import x2 from \"checkly\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["axiom", "betterstack", "checkly"]);
+  });
+});
