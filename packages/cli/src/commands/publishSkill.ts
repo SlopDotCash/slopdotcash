@@ -769,7 +769,37 @@ export const publishSkillCommand = defineCommand({
 
     const receipts: PublishReceipt[] = [];
     for (const skill of validated) {
-      const submitted = await submitSkill(registry, skill, token);
+      let submitted: Awaited<ReturnType<typeof submitSkill>>;
+      try {
+        submitted = await submitSkill(registry, skill, token);
+      } catch (error) {
+        // A transport failure (timeout, DNS, connection reset) must not
+        // discard the receipts of skills already published in this run:
+        // the operator needs to know what is already live before retrying.
+        const published = receipts.filter((receipt) => receipt.published).map((receipt) => receipt.name);
+        return {
+          ok: false,
+          message:
+            `Publishing "${skill.name}" to ${registry.id} failed before a response was received: ` +
+            `${error instanceof Error ? error.message : String(error)}. ` +
+            (published.length > 0
+              ? `Already published in this run: ${published.join(", ")}. `
+              : "Nothing was published in this run. ") +
+            `Whether "${skill.name}" itself reached the registry is unknown; check before retrying.`,
+          exitCode: 1,
+          data: {
+            action: "publish",
+            dryRun: false,
+            registry: registry.id,
+            endpoint: registry.endpoint,
+            tokenEnv: registry.tokenEnv,
+            tokenPresent: true,
+            ...(outDir ? { outDir } : {}),
+            files,
+            receipts,
+          },
+        };
+      }
       receipts.push(submitted.receipt);
       if (!submitted.ok) {
         return {
