@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees pinecone-weaviate-qdrant SDK imports", () => {
+    const root = makeTempDir("vs-emu-pinecone-weaviate-qdrant-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"pinecone\";", "import x1 from \"weaviate\";", "import x2 from \"qdrant\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pinecone", "qdrant", "weaviate"]);
+  });
+});
