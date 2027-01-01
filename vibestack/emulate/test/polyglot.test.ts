@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees benify-thomsons-bench SDK imports", () => {
+    const root = makeTempDir("vs-emu-benify-thomsons-bench-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"benify\";", "import x1 from \"thomsons\";", "import x2 from \"bench\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bench", "benify", "thomsons"]);
+  });
+});
