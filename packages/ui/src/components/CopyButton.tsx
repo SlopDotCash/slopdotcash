@@ -1,5 +1,5 @@
 // spec/ui/copy.md, "Copying starts from ready and reports the browser's answer"; spec/ui/copy.md, "Success settles back to ready; failure stays until the next attempt"
-import { useCallback, useReducer, useRef } from "react";
+import { useCallback, useReducer, useRef, useState } from "react";
 import { Clipboard } from "lucide-react";
 import { type CopyStatus, canRest, copyAnnouncement, enabled, initial, step } from "../../gen/ui__copy.ts";
 import { cn } from "../lib/cn.ts";
@@ -37,7 +37,9 @@ const accessibleLabel = (label: string, shown: string | undefined, iconOnly: boo
  * @model spec/ui/copy.md
  */
 export function CopyButton({ text, onCopy = (value) => navigator.clipboard.writeText(value), label = "Copy", variant = "icon", labels, tone = "quiet", restAfter = 2000, disabled, className, ...props }: CopyButtonProps) {
-  const [state, send] = useReducer(step, initial);
+  const [rawState, send] = useReducer(step, initial);
+  const [attemptText, setAttemptText] = useState<string | null>(null);
+  const state = attemptText !== null && attemptText !== text ? { ...rawState, status: "Ready" as const } : rawState;
   const mountedRef = useRef(true);
   const restingRef = useRef<AbortController | null>(null);
   const failed = state.status === "CopyFailed";
@@ -54,6 +56,7 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
     if (!enabled(state, { type: "copy" })) return;
     restingRef.current?.abort();
     restingRef.current = null;
+    setAttemptText(text);
     send({ type: "copy" });
     const written = await Promise.resolve(text).then(onCopy).then(() => true, () => false);
     if (!mountedRef.current) return;
