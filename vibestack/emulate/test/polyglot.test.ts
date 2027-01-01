@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees ably-pubnub-sendbird SDK imports", () => {
+    const root = makeTempDir("vs-emu-ably-pubnub-sendbird-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"ably\";", "import x1 from \"pubnub\";", "import x2 from \"sendbird\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ably", "pubnub", "sendbird"]);
+  });
+});
