@@ -468,7 +468,7 @@ export function aggregateMonths(
       const counts = { merged: 0, reviews: 0, calendarMerged: 0, calendarReviews: 0 };
       let complete = true;
       for (const key of new Set(all.map((c) => c.sourceSnapshotSha256))) {
-        const snap = snaps[key];
+        const snap = snaps[`${key}|${month}`];
         if (snap === undefined) {
           complete = false;
           continue;
@@ -663,8 +663,8 @@ export async function loadAll(
   const snaps: Record<string, CycleSnapshotCounts> = { ...(options.cycleSnapshots ?? {}) };
   if (options.fetchCycleSnapshots === true) {
     for (const c of cycleDocs) {
-      const key = c.sourceSnapshotSha256;
-      if (key === "" || snaps[key] !== undefined) continue;
+      const key = `${c.sourceSnapshotSha256}|${c.month}`;
+      if (c.sourceSnapshotSha256 === "" || snaps[key] !== undefined) continue;
       snaps[key] = aggregateCycleSnapshot(
         await raw(`cycles/${c.projectId}/${c.month}/source-snapshot.json`),
         c.month,
@@ -673,9 +673,9 @@ export async function loadAll(
   }
   const usedSnaps: Record<string, CycleSnapshotCounts> = {};
   for (const c of cycleDocs) {
-    const snap = snaps[c.sourceSnapshotSha256];
+    const snap = snaps[`${c.sourceSnapshotSha256}|${c.month}`];
     if (c.sourceSnapshotSha256 !== "" && snap !== undefined) {
-      usedSnaps[c.sourceSnapshotSha256] = snap;
+      usedSnaps[`${c.sourceSnapshotSha256}|${c.month}`] = snap;
     }
   }
 
