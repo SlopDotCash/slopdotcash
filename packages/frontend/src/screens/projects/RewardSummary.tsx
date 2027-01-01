@@ -2,7 +2,7 @@
 import { ExternalLink, Status } from "@repo/ui";
 import { formatPeriod } from "@repo/settlement/kernels/calendar";
 import type { ReactNode } from "react";
-import { fundingNotice } from "../../../gen/frontend__projections.ts";
+import { fundingNotice, shareLineShown } from "../../../gen/frontend__projections.ts";
 import type { PoolFunding } from "../../kernels/poolFunding.ts";
 import { projectRewardSummaries, type RewardSummary as Summary } from "../../kernels/rewardSummary.ts";
 import { bountyFundingLabel, compactPrizeLabel } from "../home/listing.ts";
@@ -72,7 +72,7 @@ export function RewardSummary({ project, funding, shareNotice }: RewardSummaryPr
           {lineOf(summary, shown)}
         </p>
       ))}
-      {shareNotice ? <p className={lineClass}>{shareNotice}</p> : null}
+      {shareNotice && shareLineShown(funding.facts) ? <p className={lineClass}>{shareNotice}</p> : null}
     </div>
   );
 }
