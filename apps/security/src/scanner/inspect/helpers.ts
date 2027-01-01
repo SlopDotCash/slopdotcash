@@ -313,7 +313,7 @@ const SU: Wrapper = {
 
 const SCRIPT_DIRECTORY = /^\$\(dirname (?:"\$0"|\$0|"\$\{BASH_SOURCE(?:\[0\])?\}"|\$\{BASH_SOURCE(?:\[0\])?\})\)$/u;
 
-const INTERPRETER_NAME = /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php)$/u;
+const INTERPRETER_NAME = /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|lua(?:jit)?|tsx|ts-node)$/u;
 
 const NON_EXECUTING = options(
   "echo printf true false : test [ [[ exit return export unset set shift local readonly declare typeset wait sleep pwd " +
@@ -446,7 +446,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
       included.add(file.path);
       const shellShebang = /^#![^\n]*\b(?:ba|da|k|z)?sh(?:\s|$)/u.test(file.text);
       const nonShell =
-        !shellShebang && (/^#![^\n]*\b(?:node|python[0-9.]*|ruby|perl|php)\b/u.test(file.text) || /\.(?:[cm]?[jt]sx?|py|rb|pl|php)$/u.test(file.path));
+        !shellShebang && (/^#![^\n]*\b(?:node|python[0-9.]*|ruby|perl|php|lua(?:jit)?|tsx|ts-node)\b/u.test(file.text) || /\.(?:[cm]?[jt]sx?|py|rb|pl|php|lua)$/u.test(file.path));
       if (shell === true || (shell === "direct" && !nonShell)) queue.push({ path: file.path, text: file.text, directory: cwd, file: true });
     };
     const parsed = commands(source.text);
@@ -602,7 +602,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         } else if (name === "bun" && leading && (leading.value.includes("/") || /\.[cm]?[jt]sx?$/u.test(leading.value))) include(leading, false);
         continue;
       }
-      if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
+      if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|lua(?:jit)?|tsx|ts-node|source|\.)$/u.test(name)) {
         const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
         if (shellCommand) {
           const parsedOptions = shellOptions(words, offset);
@@ -629,7 +629,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           }
           offset += 1;
           if (option.value === "--") break;
-          if (!sourcing && /^(?:-[empc]|--eval|--print|--version|-V|--help|-h)$/u.test(option.value)) {
+          if (!sourcing && (/^(?:-[empc]|--eval|--print|--version|-V|--help|-h)$/u.test(option.value) || (/^(?:lua(?:jit)?|tsx|ts-node)$/u.test(name) && option.value === "-v"))) {
             inline = true;
             break;
           }
