@@ -77,6 +77,11 @@ export effect function applyRetainedReviews(store: Store, repositories: Reposito
   const digest = try retainedDigest(reviewed)
   try advanceTo(store, recordedAt)
   const events = try retainedEvents(reviewed)
+  const seenKeys = new Set<string>()
+  for (const [position, item] of (try retainedAwards(repositories, events)).entries()) {
+    if (seenKeys.has(item.award.key)) throw new RetainedEventInvalid({ position })
+    seenKeys.add(item.award.key)
+  }
   const covered = new Set(store.coverage.map((entry) => entry.digest))
   const changes: Row[] = []
   const confirmations: Credited[] = []
