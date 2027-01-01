@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin dbtcloud-trino-presto SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-dbtcloud-trino-presto-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.dbtcloud.Client", "import com.trino.Client", "import com.presto.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dbtcloud", "presto", "trino"]);
+  });
+});
