@@ -1,0 +1,6 @@
+// Spec citation: Per the WOFF spec, the metadata block and private data block are separate blocks; overlapping ranges claim the same bytes as both.
+import { describe, expect, it } from "vitest";
+import { wellFormedImage } from "../src/scanner/inspect/images.ts";
+const u16=(v:number):number[]=>[(v>>8)&0xff,v&0xff];const u32=(v:number):number[]=>[(v>>>24)&0xff,(v>>>16)&0xff,(v>>>8)&0xff,v&0xff];const ascii=(t:string):number[]=>[...t].map(c=>c.charCodeAt(0));
+const woff=(metaOff:number,privOff:number)=>{const entry=[...ascii("head"),...u32(64),...u32(4),...u32(4),...u32(0)];const head=[...ascii("wOFF"),...u32(0x00010000),...u32(76),...u16(1),...u16(0),...u32(32),...u16(1),...u16(0),...u32(metaOff),...u32(metaOff?4:0),...u32(metaOff?4:0),...u32(privOff),...u32(privOff?4:0)];return new Uint8Array([...head,...entry,...new Array<number>(12).fill(0)]);};
+describe("scanner WOFF metadata/private mutual overlap",()=>{it("admits disjoint blocks",()=>{expect(wellFormedImage("a.woff",woff(68,72))).toBe("woff");expect(wellFormedImage("a.woff",woff(72,68))).toBe("woff");});it("rejects overlapping metadata and private-data blocks",()=>{expect(wellFormedImage("a.woff",woff(68,68))).toBeNull();expect(wellFormedImage("a.woff",woff(68,70))).toBeNull();expect(wellFormedImage("a.woff",woff(72,70))).toBeNull();});});
