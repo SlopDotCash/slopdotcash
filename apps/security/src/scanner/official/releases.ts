@@ -11,7 +11,7 @@ export const MAX_ASSET_BYTES = 200 * 1024 * 1024;
 
 const DAY_MS = 86_400_000;
 const MAX_ENTRIES = 65_535;
-const REPOSITORY = /github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})/gu;
+const REPOSITORY = /github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})/giu;
 const ZIP_ASSET = /\.(?:apk|aar|jar|zip|whl|nupkg)$/iu;
 
 export interface Wanted {
