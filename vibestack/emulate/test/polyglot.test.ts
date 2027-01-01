@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift workable-personio-factorial SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-workable-personio-factorial-");
+    writeFiles(root, {
+      "src/App.swift": ["import Workable", "import Personio", "import Factorial"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["factorial", "personio", "workable"]);
+  });
+});
