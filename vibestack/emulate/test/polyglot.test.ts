@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin airbrake-logdna-baselime SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-airbrake-logdna-baselime-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.airbrake.Client", "import com.logdna.Client", "import com.baselime.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airbrake", "baselime", "logdna"]);
+  });
+});
