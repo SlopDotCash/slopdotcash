@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees postmark-customerio-braze SDK imports", () => {
+    const root = makeTempDir("vs-emu-postmark-customerio-braze-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"postmark\";", "import x1 from \"customerio\";", "import x2 from \"braze\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["braze", "customerio", "postmark"]);
+  });
+});
