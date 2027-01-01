@@ -116,7 +116,10 @@ export effect function projectPenaltyHistory(projectId: string, timeoutMs = feed
 
 export effect function projectPenaltyState(projectId: string, timeoutMs = feedTimeoutMs) {
   const read = try penaltyRecords(projectId, true, true, timeoutMs)
-  if (read.kind === "active") return { penalties: read.records, history: null } satisfies PenaltyState
+  if (read.kind === "active") {
+    try assertPenaltyHistory(read.records.map((row) => ({ ...row, projectId, reversedAt: null, reversal: null })), [projectId])
+    return { penalties: read.records, history: null } satisfies PenaltyState
+  }
   const history = try assertPenaltyHistory(read.records, [projectId])
   return { penalties: history.filter((row) => row.reversedAt === null), history } satisfies PenaltyState
 }
