@@ -104,7 +104,7 @@ export const reviewFundCommand = defineCommand({
           ...verified.violations.map((violation) => `  VIOLATION: ${violation}`),
         ];
         if (!verified.ok) {
-          return { ok: false, message: `Giving report verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
+          return { ok: false, message: `Giving report verification failed (${String(verified.violations.length)} violation(s)):\n${verified.violations.map((violation) => `  VIOLATION: ${violation}`).join("\n")}`, data: verified, exitCode: 1 };
         }
         return { ok: true, data: verified, lines };
       }
@@ -123,7 +123,7 @@ export const reviewFundCommand = defineCommand({
         ...verified.violations.map((violation) => `  VIOLATION: ${violation}`),
       ];
       if (!verified.ok) {
-        return { ok: false, message: `Receipt verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
+        return { ok: false, message: `Receipt verification failed (${String(verified.violations.length)} violation(s)):\n${verified.violations.map((violation) => `  VIOLATION: ${violation}`).join("\n")}`, data: verified, exitCode: 1 };
       }
       return { ok: true, data: verified, lines };
     } catch (error) {
