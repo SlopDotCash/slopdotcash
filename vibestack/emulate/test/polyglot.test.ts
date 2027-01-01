@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift adalo-thunkable-airtable SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-adalo-thunkable-airtable-");
+    writeFiles(root, {
+      "src/App.swift": ["import Adalo", "import Thunkable", "import Airtable"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adalo", "airtable", "thunkable"]);
+  });
+});
