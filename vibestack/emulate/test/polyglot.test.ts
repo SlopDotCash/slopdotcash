@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin stytch-frontegg-workos SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-stytch-frontegg-workos-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.stytch.Client", "import com.frontegg.Client", "import com.workos.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["frontegg", "stytch", "workos"]);
+  });
+});
