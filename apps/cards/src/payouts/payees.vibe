@@ -57,7 +57,7 @@ export effect function changePayee({ repositoryId, ownerId, by, payee }: typeof 
   try database.batch([
     sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, changed_by, changed_at) SELECT ${repositoryId}, ${mode}, 'named', ${payee.githubId}, ${by}, ${at} WHERE ${sharing} AND NOT ${same}`,
     sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, changed_by, changed_at) SELECT ${repositoryId}, ${mode}, 'confirmed', ${payee.githubId}, ${by}, ${at} WHERE ${sharing} AND ${same} AND NOT EXISTS (SELECT 1 FROM card_payees p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.set_by = ${by})`,
-    sql`UPDATE card_payees SET set_by = ${by} WHERE repository_id = ${repositoryId} AND mode = ${mode} AND github_id = ${payee.githubId} AND owner_id = ${ownerId} AND ${sharing}`,
+    sql`UPDATE card_payees SET set_by = ${by}, login = ${payee.login} WHERE repository_id = ${repositoryId} AND mode = ${mode} AND github_id = ${payee.githubId} AND owner_id = ${ownerId} AND ${sharing}`,
     sql`INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) SELECT ${repositoryId}, ${mode}, ${ownerId}, ${payee.githubId}, ${payee.login}, ${by}, ${at} WHERE ${sharing} AND NOT ${same}
       ON CONFLICT(repository_id, mode) DO UPDATE SET owner_id = excluded.owner_id, github_id = excluded.github_id, login = excluded.login, set_by = excluded.set_by, set_at = excluded.set_at`,
   ])
