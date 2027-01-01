@@ -577,7 +577,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         if (entered !== null && entered !== "" && !files.some((file) => file.path.startsWith(`${entered}/`))) directory = null;
         continue;
       }
-      if (/^(?:npm|pnpm|yarn|bun)$/u.test(name)) {
+      if (/^(?:npm|pnpm|yarn|bun|npx|bunx)$/u.test(name)) {
         for (const argument of words.slice(offset)) {
           if (argument.value === "--") break;
           if (argument.value.startsWith("-") && !/^(?:--version|--help|-v|-h)$/u.test(argument.value)) missing(source.path);
@@ -589,6 +589,10 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         }
         if (leading?.value.startsWith("-")) {
           if (!/^(?:--version|--help|-v|-h)$/u.test(leading.value)) missing(source.path);
+          continue;
+        }
+        if (name === "npx" || name === "bunx" || (name === "pnpm" && leading?.value === "dlx") || (name === "bun" && leading?.value === "x") || (name === "npm" && leading?.value === "exec")) {
+          missing(source.path, name === "npx" || name === "bunx" ? leading : words[offset]);
           continue;
         }
         const target = leading?.value === "run" || leading?.value === "run-script" ? words[offset] : name === "yarn" ? leading : undefined;
