@@ -38,7 +38,7 @@ async function seed() {
   world.setPermission(values.path, "kim", "write")
   const bases = { [values.path]: world.addCommit(values.path, { message: "Target tip" }), [locked.path]: world.addCommit(locked.path, { message: "Target tip" }) }
   const pulls: Record<string, { readonly repo: string; readonly number: number; readonly head: string; readonly base: string }> = {}
-  for (const login of ["val", "gil", "ned", "lok"] as const) {
+  for (const login of ["val", "gil", "ned", "lok", "kim"] as const) {
     const repo = login === "lok" ? locked.path : values.path
     const base = bases[repo] ?? ""
     const head = world.addCommit(repo, { branch: `contribution-${login}`, parents: [base], author: login, files: { [`notes/${login}.txt`]: `${login}\n` } })
@@ -113,12 +113,12 @@ effect function nodeOf(login: Person) {
   return (try Effect.try(() => fake.world.item(pull.repo, pull.number))).nodeId
 }
 
-effect function retained(area: AreaShape, login: Person, headSha: string, reviews: ReadonlyArray<string>) {
+effect function retained(area: AreaShape, login: Person, headSha: string, reviews: ReadonlyArray<string>, projectId?: string) {
   const pull = try pullOf(login)
   const repositoryId = pull.repo === locked.path ? locked.repositoryId : values.repositoryId
   const record = JSON.stringify({
     schemaVersion: "slop-value-record:v1",
-    projectId: pull.repo === locked.path ? locked.projectId : values.projectId,
+    projectId: projectId ?? (pull.repo === locked.path ? locked.projectId : values.projectId),
     repository: pull.repo,
     repositoryNodeId: `R_${repositoryId}`,
     repositoryDatabaseId: repositoryId,
@@ -252,6 +252,7 @@ layer(Disputing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       gil: try retained(area, "gil", (try pullOf("gil")).base, []),
       ned: try retained(area, "ned", (try pullOf("ned")).head, []),
       lok: try retained(area, "lok", (try pullOf("lok")).head, []),
+      kim: try retained(area, "kim", (try pullOf("kim")).head, [], "retired-values"),
     }
     const keys = {
       val: try keyOf("val", digests.val, "val"),
@@ -272,6 +273,7 @@ layer(Disputing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       gil: try disputed(area, "gil", "gil", try disputeComment("gil", "gil", "GIL-CLAIM")),
       ned: try disputed(area, "ned", "ned", try disputeComment("ned", "ned", "NED-CLAIM")),
       lok: try disputed(area, "lok", "lok", try disputeComment("lok", "lok", "LOK-CLAIM")),
+      kim: try disputed(area, "kim", "kim", try disputeComment("kim", "kim", "KIM-CLAIM")),
     }
     const commands = {
       revReject: try commanded(area, "val", keys.rev, "reject", idOf("rev")),
@@ -310,6 +312,7 @@ layer(Disputing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         gil: { result: "value dispute escalated" },
         ned: { result: "value dispute drafted (deny)" },
         lok: { result: "value dispute escalated" },
+        kim: { result: "this pull request has no retained value assessment" },
       },
       commands: {
         revReject: { result: "appeal escalated: the appellant rejected the draft" },
@@ -340,7 +343,7 @@ layer(Disputing, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         labels: [moderatorLabel],
         state: "open",
       },
-      unchanged: { journal: [{ n: 4 }], penalties: [{ n: 0 }] },
+      unchanged: { journal: [{ n: 5 }], penalties: [{ n: 0 }] },
       providerCalls: 4,
       unanswered: 0,
       unexpected: [0, 0],

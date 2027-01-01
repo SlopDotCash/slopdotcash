@@ -150,7 +150,7 @@ export effect function currentRetained(projectId: string, itemNodeId: string) {
         AND NOT EXISTS (SELECT 1 FROM slopbot_work_unit_predecessors p WHERE p.predecessor_digest = j.record_digest)
       ORDER BY j.sequence DESC LIMIT 1`)
   if (joint !== undefined) return try retainedOf(joint, "joint", itemNodeId)
-  const single = try first(StoredValue, sql`SELECT record_digest, record_json FROM slopbot_value_journal WHERE pull_request_node_id = ${itemNodeId} ORDER BY sequence DESC LIMIT 1`)
+  const single = try first(StoredValue, sql`SELECT record_digest, record_json FROM slopbot_value_journal WHERE pull_request_node_id = ${itemNodeId} AND json_extract(record_json, '$.projectId') = ${projectId} ORDER BY sequence DESC LIMIT 1`)
   return single === undefined ? undefined : try retainedOf(single, "single", itemNodeId)
 }
 
