@@ -53,6 +53,13 @@ effect function earlierReports(caseId: string) {
       )
       AND (c.received_at < r.received_at OR (c.received_at = r.received_at AND c.rowid < r.rowid))
       AND NOT ${depositHeldOn("c.id")}
+      AND EXISTS (SELECT 1 FROM security_case_analyses a
+        LEFT JOIN security_submission_intake i ON i.case_id = a.case_id
+        WHERE a.case_id = c.id AND a.state = 'complete' AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)
+          AND a.summary IS NOT NULL AND a.summary <> ''
+          AND a.attempt = (SELECT MAX(a2.attempt) FROM security_case_analyses a2
+            LEFT JOIN security_submission_intake i2 ON i2.case_id = a2.case_id
+            WHERE a2.case_id = c.id AND a2.state = 'complete' AND COALESCE(a2.report_version, 1) = COALESCE(i2.report_version, 1)))
     ORDER BY c.received_at DESC, c.rowid DESC LIMIT ${earlierLimit}`)
   return found.flatMap((entry) => entry.summary === null || entry.summary === "" ? [] : [{ id: entry.id, summary: entry.summary.slice(0, earlierSummaryChars) } satisfies EarlierReport])
 }
