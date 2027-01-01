@@ -174,7 +174,9 @@ because installed skills and the admission scan check a digest against it.
 
 A request that carries an operator key (`POINTS_PROTECTION_TOKEN` or
 `OPERATOR_FEED_TOKEN`, as `Authorization: Bearer`) reads the same addresses in
-full: every registered project, as before the rule, never cached. Points
+full: every registered project, as before the rule, never cached. A deployment
+that holds no operator key leaves nobody out, because nothing there could then
+read the full list. Points
 collection, releases and the payment keeper read it that way. Without a key,
 or with a wrong one, they get the public answer and stop on `partial: true`,
 so a missing key never drops a project from scoring or payment.
@@ -186,6 +188,8 @@ treats each entry as retired: history resolves and nothing lists it.
 
 ```quint
 type Reader = PublicReader | OperatorReader
+pure def ruleHours(operatorKeyHeld: bool, now: int): int = if (operatorKeyHeld) now else 0
+pure def lawNobodyIsLeftOutWithoutAnOperatorKey(now: int): bool = not(onSlopRuleRuns(ruleHours(false, now))) and ruleHours(true, now) == now
 pure def shownRead(read: PublicRead, here: bool, reader: Reader): PublicRead =
   if (reader == PublicReader and read == Listed and not(here)) NotFound else read
 pure def inProjectList(read: PublicRead, here: bool, now: int, reader: Reader): bool =

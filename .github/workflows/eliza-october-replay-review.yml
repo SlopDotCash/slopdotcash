@@ -67,6 +67,7 @@ jobs:
       - run: pnpm all build --filter=@repo/points
       - name: Verify and encrypt the exact private review bundle
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           DONOR_COMMIT: ${{ inputs.donor_commit }}
           DONOR_RUN: ${{ inputs.donor_run }}
           DONOR_ATTEMPT: ${{ inputs.donor_attempt }}

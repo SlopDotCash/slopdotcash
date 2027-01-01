@@ -29,6 +29,10 @@
       "types": "./.vibe/declarations/src/listing/monthListing.d.vibe.ts",
       "default": "./src/listing/monthListing.vibe"
     },
+    "./operatorRead": {
+      "types": "./.vibe/declarations/src/client/operatorRead.d.vibe.ts",
+      "default": "./src/client/operatorRead.vibe"
+    },
     "./placement": {
       "types": "./.vibe/declarations/src/listing/placement.d.vibe.ts",
       "default": "./src/listing/placement.vibe"

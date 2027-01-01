@@ -2,7 +2,7 @@
 import { DeploymentTier } from "@repo/platform/config"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
 import type { RegistryManifest } from "@repo/ports/backend"
-import { type PublicRead, onSlop, onSlopRuleRuns, onSlopStartsAtHours } from "../../gen/backend__listing.effect.vibe"
+import { type PublicRead, onSlop, onSlopRuleRuns, onSlopStartsAtHours, ruleHours } from "../../gen/backend__listing.effect.vibe"
 import { manifestJson } from "../projects/public/reads.vibe"
 import { fundingRead, poolFactsFor, securityOpen } from "./monthListing.vibe"
 import { type ProjectFacts, type Standing, type StoredProject, publicReadOf, sourceOf } from "./view.vibe"
@@ -40,8 +40,9 @@ export effect function operatorReads() {
 }
 
 export effect function placementHours() {
-  if ((try DeploymentTier).tier === "local") return (try RegistryReaders).localRuleRuns ? onSlopStartsAtHours : 0
-  return Math.floor((try Clock.currentTimeMillis) / hourMs)
+  const { localRuleRuns, operators } = try RegistryReaders
+  if ((try DeploymentTier).tier === "local") return ruleHours(localRuleRuns, onSlopStartsAtHours)
+  return ruleHours(operators.length > 0, Math.floor((try Clock.currentTimeMillis) / hourMs))
 }
 
 export function asRegistryManifest(project: StoredProject): RegistryManifest {

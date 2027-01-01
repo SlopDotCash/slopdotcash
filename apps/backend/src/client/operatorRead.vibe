@@ -1,0 +1,28 @@
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"
+const keyless: Readonly<Record<string, string>> = {}
+const keyNames: ReadonlyArray<string> = ["POINTS_PROTECTION_TOKEN", "OPERATOR_FEED_TOKEN"]
+
+export const operatorKeyNeeded = "The project list leaves out projects that are not on Slop; set POINTS_PROTECTION_TOKEN to the operator key to read every registered project"
+
+function takesOperatorKey(origin: string) {
+  const url = URL.parse(origin)
+  if (url === null) return false
+  if (url.protocol === "http:") return url.hostname === "127.0.0.1"
+  return url.protocol === "https:" && (url.hostname === "slop.cash" || url.hostname.endsWith(".slop.cash"))
+}
+
+export effect function operatorReadHeaders(origin: string) {
+  if (!takesOperatorKey(origin)) return keyless
+  for (const name of keyNames) {
+    const key = Redacted.value(try Config.withDefault(Config.Redacted(name), Redacted.make(""))).trim()
+    if (key !== "") {
+      const keyed: Readonly<Record<string, string>> = { authorization: `Bearer ${key}` }
+      return keyed
+    }
+  }
+  return keyless
+}
+
+export function leavesProjectsOut(answer: unknown): boolean {
+  return typeof answer === "object" && answer !== null && "partial" in answer && answer.partial !== undefined
+}

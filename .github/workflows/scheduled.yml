@@ -45,6 +45,8 @@ jobs:
           publication: "true"
       - run: pnpm all build --filter=@repo/operations
       - name: Check public uptime and cached vault freshness
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: node apps/operations/dist/programs/main.js watch production
 
   intake-watch:

@@ -303,7 +303,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
       },
     } satisfies PoolMonthFunding.Shape)
     const db = try D1
-    const services = Layer.mergeAll(clock.layer, pools, deploymentTier("production"), registryReaders({}), Layer.provide(RegistryManifestsLive, Layer.succeed(D1, db)))
+    const services = Layer.mergeAll(clock.layer, pools, deploymentTier("production"), registryReaders({ OPERATOR_FEED_TOKEN: "operator-key-for-the-notice-journey" }), Layer.provide(RegistryManifestsLive, Layer.succeed(D1, db)))
     const sentNow = effect () => {
       provide services { try sendOnSlopNotices() }
       return (try rows(Notice, sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications WHERE event_key LIKE 'on-slop:slop-%' ORDER BY event_key`)).map((row) => [row.event_key, row.recipient_github_id, row.kind, row.action_path])

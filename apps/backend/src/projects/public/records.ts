@@ -50,6 +50,7 @@ export function historyRecord(manifest: unknown, month: string): Fields {
     ...(project.escrow === undefined ? {} : { escrow: { ...picked(escrow, ["effectiveCycle", "chain"]), deployments: [] } }),
     reward: {
       ...picked(reward, ["kind", "currency", "chain", "rewardStartAt", "feeBasisPoints", "fundingState", "payoutExclusions", "externalOpportunity", "maintainerShare", "maintainerShareHistory"]),
+      committedMinor: "0",
       monthlyCapMinor: "0",
       monthlyCapDisplay: "",
       cycleCaps: pastCaps(reward, month),

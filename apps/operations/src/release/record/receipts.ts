@@ -488,14 +488,15 @@ export interface ReceiptsBundle {
 export async function loadReceipts(
   fetchJson: JsonFetcher,
   rpcCall: RpcCaller,
-  options: { readonly previous?: ReceiptsBundle | null; readonly now?: Date } = {},
+  options: { readonly previous?: ReceiptsBundle | null; readonly now?: Date; readonly fetchRegistry?: JsonFetcher } = {},
 ): Promise<ReceiptsBundle> {
   const now = options.now ?? new Date();
   const previous = options.previous ?? null;
   const raw = await walk(fetchJson, `${PAY_API}/vault-payments`);
   if (raw === null) throw new Error("vault payment record unreadable");
   const payments = raw.map(payment).filter((p): p is VaultPayment => p !== null);
-  const registry = asRecord(await fetchJson(PROJECTS_URL));
+  const registry = asRecord(await (options.fetchRegistry ?? fetchJson)(PROJECTS_URL));
+  if (registry?.partial !== undefined) throw new Error("project list needs the operator key");
   if (!Array.isArray(registry?.projects) || registry.projects.length === 0) {
     throw new Error("project list unreadable");
   }
