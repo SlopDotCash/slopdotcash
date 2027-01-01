@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust outreachio-apolloio-clearbitdata crates", () => {
+    const root = makeTempDir("vs-emu-rust-outreachio-apolloio-clearbitdata-");
+    writeFiles(root, {
+      "src/main.rs": ["use outreachio::Client;", "use apolloio::Client;", "use clearbitdata::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apolloio", "clearbitdata", "outreachio"]);
+  });
+});
