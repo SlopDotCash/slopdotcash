@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mouseflow-sessionstack-userpilot SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mouseflow-sessionstack-userpilot-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mouseflow.Client", "import com.sessionstack.Client", "import com.userpilot.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mouseflow", "sessionstack", "userpilot"]);
+  });
+});
