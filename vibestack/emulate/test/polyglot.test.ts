@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names arangodb-neo4j-tigergraph hosts", () => {
+    const root = makeTempDir("vs-emu-arangodb-neo4j-tigergraph-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.arangodb.com\";", "export const u1 = \"https://api.neo4j.com\";", "export const u2 = \"https://api.tigergraph.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arangodb", "neo4j", "tigergraph"]);
+  });
+});
