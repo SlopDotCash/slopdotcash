@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin langfuse-helicone-portkey SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-langfuse-helicone-portkey-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.langfuse.Client", "import com.helicone.Client", "import com.portkey.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["helicone", "langfuse", "portkey"]);
+  });
+});
