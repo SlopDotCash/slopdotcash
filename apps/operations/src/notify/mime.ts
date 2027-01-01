@@ -138,11 +138,14 @@ export function quotedPrintable(text: string): string {
     //@ invariant forall(k, 0 <= k && k < line.length ==> isBodyCode(line.charCodeAt(k)))
     //@ decreases bytes.length - i
     const byte = bytes[i];
-    if (byte === 10) {
+    const crlf = byte === 13 && i + 1 < bytes.length && bytes[i + 1] === 10;
+    if (byte === 10 || crlf) {
       out = out + line + "\r\n";
       line = "";
+      if (crlf) i = i + 1;
     } else {
-      const last = i + 1 === bytes.length || bytes[i + 1] === 10;
+      const last = i + 1 === bytes.length || bytes[i + 1] === 10
+        || (bytes[i + 1] === 13 && i + 2 < bytes.length && bytes[i + 2] === 10);
       const token = quotedToken(byte, last || ((byte === 32 || byte === 9) && line.length >= 72));
       if (line.length + token.length > 75) {
         out = out + line + "=\r\n";

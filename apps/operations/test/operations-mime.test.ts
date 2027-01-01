@@ -1,6 +1,18 @@
 // spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"
 import { describe, expect, it } from "vitest";
-import { inboxMime, quotedPrintable } from "../src/notify/mime.ts";
+import { adminMime, inboxMime, quotedPrintable } from "../src/notify/mime.ts";
+
+it('preserves CRLF in blog summaries without doubling carriage returns (spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again")', () => {
+  const raw = adminMime({
+    from: "notify@slop.cash",
+    to: "admin@slop.cash",
+    subject: "New Slop blog post: Releases",
+    date: "Sat, 05 Dec 2026 00:00:00 +0000",
+    messageId: "blog-1",
+    text: "Releases\nFirst \r\nSecond\t\r\n\r\nRead more\rhere",
+  });
+  expect(raw.slice(raw.indexOf("\r\n\r\n") + 4)).toBe("Releases\r\nFirst=20\r\nSecond=09\r\n\r\nRead more=0Dhere");
+});
 
 describe("inboxMime", () => {
   it("never leaves a space or tab at the end of a soft-wrapped quoted-printable line", () => {
