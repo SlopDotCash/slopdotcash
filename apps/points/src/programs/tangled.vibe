@@ -94,10 +94,17 @@ effect function prepare(copy: TangledCopy, clone: string, out: string, skip: Rea
         const name = `award-tangled-${ticket.ticket}.json`
         isAdmitted = try admitted({ path: `evaluations/${copy.projectId}/${name}`, text }, project)
         if (isAdmitted) {
-          try fs.makeDirectory(out, { recursive: true })
-          const change = try changeOf(copy, clone, ticket, ticket.head, reached)
-          try atomicWrite(`${out}/change-tangled-${ticket.ticket}.json`, utf8(`${JSON.stringify(change)}\n`))
-          try atomicWrite(`${out}/${name}`, utf8(text))
+          const change = changeOf(copy, clone, ticket, ticket.head, reached) catch effect (error) => {
+            if (error._tag !== "CloneRefused" && error._tag !== "MergeRefused") throw error
+            try Console.error(error._tag === "CloneRefused" ? error.message : error.reason)
+            return undefined
+          }
+          if (change === undefined) isAdmitted = false
+          else {
+            try fs.makeDirectory(out, { recursive: true })
+            try atomicWrite(`${out}/change-tangled-${ticket.ticket}.json`, utf8(`${JSON.stringify(change)}\n`))
+            try atomicWrite(`${out}/${name}`, utf8(text))
+          }
         }
       }
     }
