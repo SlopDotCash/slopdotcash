@@ -48,7 +48,7 @@ export function exactJsonIdentity(source: string): string | null {
         if (
           path.length === 1 &&
           path[0] === "overrides" &&
-          ordered.every(([key, entry]) => packageName.test(key) && Array.isArray(entry) && entry[0] === "string")
+          ordered.every(([key]) => packageName.test(key))
         )
           ordered.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
         return ["object", ordered];
