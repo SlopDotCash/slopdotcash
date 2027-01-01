@@ -1,4 +1,4 @@
-import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
+import { parseArgs, stripVTControlCharacters, type ParseArgsOptionsConfig } from "node:util";
 
 export type FlagKind = "boolean" | "string";
 
@@ -249,6 +249,10 @@ function extractGlobalFlags(
   return { json, help, rest };
 }
 
+function humanText(text: string): string {
+  return stripVTControlCharacters(text).replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ");
+}
+
 function emitJson(io: CliIo, payload: unknown): void {
   io.writeOut(`${JSON.stringify(payload, null, 2)}\n`);
 }
@@ -263,7 +267,7 @@ function emitFailure(io: CliIo, json: boolean, command: string | undefined, mess
     });
     return;
   }
-  io.writeErr(`error: ${message}\n`);
+  io.writeErr(`error: ${humanText(message)}\n`);
 }
 
 function emitCommandHelp(io: CliIo, json: boolean, command: RegisteredCommand): number {
@@ -327,7 +331,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   if (json) {
     emitJson(options.io, { ok: true, command: command.name, data: result.data });
   } else if (result.lines) {
-    options.io.writeOut(`${result.lines.join("\n")}\n`);
+    options.io.writeOut(`${result.lines.map(humanText).join("\n")}\n`);
   }
   return 0;
 }
