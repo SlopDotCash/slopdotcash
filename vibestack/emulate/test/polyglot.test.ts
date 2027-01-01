@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift camplegal-servicetitan-kickserv SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-camplegal-servicetitan-kickserv-");
+    writeFiles(root, {
+      "src/App.swift": ["import Camplegal", "import Servicetitan", "import Kickserv"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["camplegal", "kickserv", "servicetitan"]);
+  });
+});
