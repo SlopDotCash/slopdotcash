@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift everlaw-relativity-logikcull SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-everlaw-relativity-logikcull-");
+    writeFiles(root, {
+      "src/App.swift": ["import Everlaw", "import Relativity", "import Logikcull"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["everlaw", "logikcull", "relativity"]);
+  });
+});
