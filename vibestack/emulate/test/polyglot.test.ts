@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin sprinto-hyperproof-onetrust SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-sprinto-hyperproof-onetrust-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.sprinto.Client", "import com.hyperproof.Client", "import com.onetrust.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hyperproof", "onetrust", "sprinto"]);
+  });
+});
