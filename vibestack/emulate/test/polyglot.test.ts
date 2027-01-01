@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift starburst-dremio-denodo SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-starburst-dremio-denodo-");
+    writeFiles(root, {
+      "src/App.swift": ["import Starburst", "import Dremio", "import Denodo"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["denodo", "dremio", "starburst"]);
+  });
+});
