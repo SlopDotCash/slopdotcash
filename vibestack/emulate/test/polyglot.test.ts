@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin smokeball-filevine-litify SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-smokeball-filevine-litify-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.smokeball.Client", "import com.filevine.Client", "import com.litify.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["filevine", "litify", "smokeball"]);
+  });
+});
