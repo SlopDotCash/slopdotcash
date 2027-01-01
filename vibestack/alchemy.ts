@@ -933,6 +933,48 @@ async function cancelBody(response: Response): Promise<void> {
   }
 }
 
+// Loose ceilings, well above legitimate payloads readable from this client:
+// state objects are JSON written by write() below, an S3 list page holds at
+// most one server page of keys (no max-keys is sent), a quiet batch delete of
+// at most 1,000 keys returns only per-key errors, and a Cloudflare API list
+// page holds one page of keys. Anything larger is a broken or misdirected
+// endpoint, so refuse it instead of buffering the whole body in memory.
+const R2_OBJECT_MAX_BYTES = 16 * 1024 * 1024;
+const R2_LIST_MAX_BYTES = 16 * 1024 * 1024;
+
+async function readBoundedR2Text(response: Response, maxBytes: number, what: string): Promise<string> {
+  const encoding = (response.headers.get("content-encoding") ?? "").trim().toLowerCase();
+  const declared = response.headers.get("content-length");
+  if ((encoding === "" || encoding === "identity") && declared !== null) {
+    const parsedLength = Number(declared);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      await cancelBody(response);
+      throw new R2RequestError(`${what} exceeds ${String(maxBytes)} bytes`, response.status);
+    }
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let received = 0;
+  let text = "";
+  try {
+    let step = await reader.read();
+    while (!step.done) {
+      received += step.value.byteLength;
+      if (received > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new R2RequestError(`${what} exceeds ${String(maxBytes)} bytes`, response.status);
+      }
+      text += decoder.decode(step.value, { stream: true });
+      step = await reader.read();
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function runWithConcurrency<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
   const worker = async () => {
@@ -969,7 +1011,7 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
         await cancelBody(response);
         throw new R2RequestError(`${transport.label} read "${key}" failed (HTTP ${String(response.status)})`, response.status);
       }
-      const text = await response.text();
+      const text = await readBoundedR2Text(response, R2_OBJECT_MAX_BYTES, `${transport.label} read "${key}"`);
       return { text, version: response.headers.get("etag") ?? sha256Hex(text) };
     },
     async write(key, body, condition) {
@@ -1098,7 +1140,7 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
         if (delimiter) query.push(["delimiter", delimiter]);
         if (continuationToken) query.push(["continuation-token", continuationToken]);
         const response = await request({ method: "GET", query });
-        const xml = await response.text();
+        const xml = await readBoundedR2Text(response, R2_LIST_MAX_BYTES, "R2 S3 list");
         if (!response.ok) {
           throw new R2RequestError(`R2 S3 list failed (HTTP ${String(response.status)})`, response.status);
         }
@@ -1128,7 +1170,7 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
         await cancelBody(response);
         return false;
       }
-      const xml = await response.text();
+      const xml = await readBoundedR2Text(response, R2_LIST_MAX_BYTES, "R2 S3 batch delete");
       if (!response.ok) {
         throw new R2RequestError(`R2 S3 batch delete failed (HTTP ${String(response.status)})`, response.status);
       }
@@ -1172,7 +1214,9 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
           await cancelBody(response);
           throw new R2RequestError(`Cloudflare R2 API list failed (HTTP ${String(response.status)})`, response.status);
         }
-        const payload = (await response.json()) as {
+        const payload = JSON.parse(
+          await readBoundedR2Text(response, R2_LIST_MAX_BYTES, "Cloudflare R2 API list"),
+        ) as {
           readonly success?: boolean;
           readonly result?: readonly { readonly key?: string }[];
           readonly result_info?: {
