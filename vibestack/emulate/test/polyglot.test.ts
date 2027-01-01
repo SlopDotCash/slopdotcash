@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names openphonequo-gongio-chorusai hosts", () => {
+    const root = makeTempDir("vs-emu-openphonequo-gongio-chorusai-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.openphonequo.com\";", "export const u1 = \"https://api.gongio.com\";", "export const u2 = \"https://api.chorusai.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chorusai", "gongio", "openphonequo"]);
+  });
+});
