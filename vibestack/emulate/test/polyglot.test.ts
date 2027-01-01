@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust churnzero-vitally-totango crates", () => {
+    const root = makeTempDir("vs-emu-rust-churnzero-vitally-totango-");
+    writeFiles(root, {
+      "src/main.rs": ["use churnzero::Client;", "use vitally::Client;", "use totango::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["churnzero", "totango", "vitally"]);
+  });
+});
