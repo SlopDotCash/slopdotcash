@@ -55,6 +55,7 @@ export interface DeviceOps {
   readonly probeAppDir: (baseUrl: string) => Promise<string | undefined>;
   readonly listAndroidDevices: () => readonly string[];
   readonly adbReverse: (serial: string, port: number) => { readonly ok: boolean; readonly error?: string };
+  readonly adbReverseRemove?: (serial: string, port: number) => { readonly ok: boolean; readonly error?: string };
   readonly openAndroidUrl: (serial: string, url: string) => { readonly ok: boolean; readonly error?: string };
   readonly openIosUrl: (target: string, url: string) => { readonly ok: boolean; readonly error?: string };
   readonly startServer: (options: {
@@ -181,6 +182,11 @@ function defaultListAndroidDevices(): readonly string[] {
 
 function defaultAdbReverse(serial: string, port: number): { readonly ok: boolean; readonly error?: string } {
   const result = runCommandSync("adb", ["-s", serial, "reverse", `tcp:${String(port)}`, `tcp:${String(port)}`]);
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
+}
+
+function defaultAdbReverseRemove(serial: string, port: number): { readonly ok: boolean; readonly error?: string } {
+  const result = runCommandSync("adb", ["-s", serial, "reverse", "--remove", `tcp:${String(port)}`]);
   return result.ok ? { ok: true } : { ok: false, error: result.error };
 }
 
@@ -321,6 +327,7 @@ export const defaultDeviceOps: DeviceOps = {
   probeAppDir,
   listAndroidDevices: defaultListAndroidDevices,
   adbReverse: defaultAdbReverse,
+  adbReverseRemove: defaultAdbReverseRemove,
   openAndroidUrl: defaultOpenAndroidUrl,
   openIosUrl: defaultOpenIosUrl,
   startServer: defaultStartServer,
@@ -470,7 +477,14 @@ export async function runDeviceWith(
     startedStop = started.stop;
   }
 
+  const adbReversed: string[] = [];
   const fail = (message: string, exitCode: number, data?: unknown): CommandResult => {
+    // A mapping this run created points at the server fail() is about to stop;
+    // remove it so it does not outlive that server. A reused server stays up,
+    // so its mapping stays useful and is kept.
+    if (!reused) {
+      for (const serial of adbReversed) ops.adbReverseRemove?.(serial, activePort);
+    }
     startedStop?.();
     return data === undefined ? { ok: false, message, exitCode } : { ok: false, message, exitCode, data };
   };
@@ -482,7 +496,6 @@ export async function runDeviceWith(
       ? addresses.map((addr) => `${protocol}://${addr}:${String(activePort)}/`)
       : [`${protocol}://${localHost}:${String(activePort)}/`];
 
-  const adbReversed: string[] = [];
   let openedOn: "ios" | "android" | undefined;
   let chosenTarget = flags.target;
 
