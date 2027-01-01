@@ -138,6 +138,7 @@ export effect function lookAtPayees() {
     if (!payeeLooksAgain(now - secondsOf(row.opened_at), now - secondsOf(row.looked_at))) continue
     let answered = true
     lookAt(row) catch effect (error) => {
+      try (try D1).run(sql`UPDATE card_payee_accounts SET looked_at = ${try isoAt(now * 1000)} WHERE account_ref = ${row.account_ref} AND looked_at = ${row.looked_at}`)
       try Effect.logWarning("card_payee_unread", { failure: error._tag, ..."code" in error ? { code: error.code } : {} })
       answered = false
       return undefined
