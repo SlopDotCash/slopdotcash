@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names logrocket-honeycomb-cribl hosts", () => {
+    const root = makeTempDir("vs-emu-logrocket-honeycomb-cribl-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.logrocket.com\";", "export const u1 = \"https://api.honeycomb.com\";", "export const u2 = \"https://api.cribl.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cribl", "honeycomb", "logrocket"]);
+  });
+});
