@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin typebot-savvycal-calendly SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-typebot-savvycal-calendly-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.typebot.Client", "import com.savvycal.Client", "import com.calendly.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["calendly", "savvycal", "typebot"]);
+  });
+});
