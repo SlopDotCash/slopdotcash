@@ -57,7 +57,7 @@ function makeRecordStore(runtime: PageRuntime): RecordStore {
             publish(viewOf(snap));
           });
         })
-        .catch(() => undefined);
+        .catch(() => { if (mine === generation) publish({ status: "failed" }); });
     });
   };
 
@@ -89,7 +89,7 @@ function makeRecordStore(runtime: PageRuntime): RecordStore {
             fetchFor(fresh, 1, mine);
           });
         })
-        .catch(() => undefined);
+        .catch(() => { if (mine === generation) publish({ status: "failed" }); });
       return;
     }
     void runtime
@@ -99,7 +99,7 @@ function makeRecordStore(runtime: PageRuntime): RecordStore {
         controller = fresh;
         fetchFor(fresh, 1, mine);
       })
-      .catch(() => undefined);
+      .catch(() => { if (mine === generation) publish({ status: "failed" }); });
   };
 
   const retry = () => {
@@ -130,7 +130,7 @@ function makeRecordStore(runtime: PageRuntime): RecordStore {
           fetchFor(current, snap.state.life, mine);
         });
       })
-      .catch(() => undefined);
+      .catch(() => { if (mine === generation) publish({ status: "failed" }); });
   };
 
   return {
