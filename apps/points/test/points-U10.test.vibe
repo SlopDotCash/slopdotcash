@@ -269,6 +269,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       const malformed = []
       for (const cycle of [
         { ...monthly, settledAt: "2026-11-04T12:00:00Z" },
+        { ...monthly, settledAt: "2026-11-06T00:00:00.000Z" },
         { ...monthly, cycleId: "2026-13" },
         { ...monthly, contributors: [paid("paid", "05")] },
         { ...monthly, contributors: [paid("paid", "100"), paid("unclaimed", "0")] },
@@ -292,6 +293,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         payout: [["payout-received", "ada", 25, "2026-11-04T12:00:00.000Z", `payout:2026-10:${ada}`, "verified-payout-v1"]],
         malformed: [
           "a cycle's settledAt is not a UTC timestamp",
+          "the cycle index predates a cycle's settlement",
           "a cycle's cycleId is invalid",
           "a contributor's paidMinor is not canonical minor units",
           "a cycle repeats a contributor",

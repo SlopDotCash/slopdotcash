@@ -88,6 +88,7 @@ function cycleProblem(cycle: PaidCycle) {
 
 function indexProblem(index: PaidCycleIndex) {
   if (!exactUtc(index.generatedAt)) return "the cycle index generatedAt is not a UTC timestamp"
+  if (index.cycles.some((cycle) => cycle.settledAt !== null && exactUtc(cycle.settledAt) && cycle.settledAt > index.generatedAt)) return "the cycle index predates a cycle's settlement"
   const keys = index.cycles.map((cycle) => `${cycle.projectId}\u0000${cycle.cycleId}`)
   if (new Set(keys).size !== keys.length) return "the cycle index repeats a project cycle"
   for (let position = 1; position < index.cycles.length; position += 1) {
