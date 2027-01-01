@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin signalhire-contactout-kaspr SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-signalhire-contactout-kaspr-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.signalhire.Client", "import com.contactout.Client", "import com.kaspr.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["contactout", "kaspr", "signalhire"]);
+  });
+});
