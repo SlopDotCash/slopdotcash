@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift vanta-drata-secureframe SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-vanta-drata-secureframe-");
+    writeFiles(root, {
+      "src/App.swift": ["import Vanta", "import Drata", "import Secureframe"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drata", "secureframe", "vanta"]);
+  });
+});
