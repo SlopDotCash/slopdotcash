@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin peakon-glint-fifteenfive SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-peakon-glint-fifteenfive-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.peakon.Client", "import com.glint.Client", "import com.fifteenfive.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fifteenfive", "glint", "peakon"]);
+  });
+});
