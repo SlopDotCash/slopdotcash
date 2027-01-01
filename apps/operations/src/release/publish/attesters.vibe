@@ -69,7 +69,7 @@ function boundaryIssue(reviewed: Reviewed, environment: Environment, entry: Plan
   if (pinned || vars.PAYMENT_DEPLOYMENTS !== "[]" || (reviewed.file.triggers?.crons ?? []).length > 0) return `${reviewed.path} must stay zero-pin and unscheduled; the release derives its pins and schedule from the registry snapshot`
   const declared = [...reviewed.file.expectedSecrets ?? []].sort()
   if (!escrowOptionalSecretsAllowed(environment, entry.network, entry.family === "solana", [...reviewed.file.optionalSecrets ?? []])) return `${reviewed.path} declares unsupported optional attester secrets`
-  if (JSON.stringify(declared) !== JSON.stringify(entry.secrets)) return `${reviewed.path} must expect exactly the secrets ${entry.secrets.join(", ")}`
+  if (JSON.stringify(declared) !== JSON.stringify([...entry.secrets].sort())) return `${reviewed.path} must expect exactly the secrets ${entry.secrets.join(", ")}`
   if ([...entry.ordinary, ...entry.security].some((pin) => pin.network !== entry.network)) return `the ${entry.network} attester plan pins a deployment of another network`
   return undefined
 }
