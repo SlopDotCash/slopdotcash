@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift plausible-simpleanalytics-umami SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-plausible-simpleanalytics-umami-");
+    writeFiles(root, {
+      "src/App.swift": ["import Plausible", "import Simpleanalytics", "import Umami"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["plausible", "simpleanalytics", "umami"]);
+  });
+});
