@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust blameless-dagster-temporalio crates", () => {
+    const root = makeTempDir("vs-emu-rust-blameless-dagster-temporalio-");
+    writeFiles(root, {
+      "src/main.rs": ["use blameless::Client;", "use dagster::Client;", "use temporalio::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["blameless", "dagster", "temporalio"]);
+  });
+});
