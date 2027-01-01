@@ -131,6 +131,12 @@ contract HumanCheckDepositsTest is HumanCheckDepositsBase {
         new HumanCheckDeposits(address(usd), OWNER, OWNER, RESOLVER);
         vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
         new HumanCheckDeposits(address(usd), RESOLVER, OWNER, RESOLVER);
+        vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
+        new HumanCheckDeposits(address(usd), address(usd), OWNER, RESOLVER);
+        vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
+        new HumanCheckDeposits(address(usd), FEE_WALLET, address(usd), RESOLVER);
+        vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
+        new HumanCheckDeposits(address(usd), FEE_WALLET, OWNER, address(usd));
     }
 
     // spec/contracts/humanCheckDeposits.md, "Only the owner pauses and unpauses new deposits, rotates the resolver and hands over ownership, and none of these moves a deposit"
