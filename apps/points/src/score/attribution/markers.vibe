@@ -436,6 +436,7 @@ export effect function assessModelAttribution(sources: ReadonlyArray<PullTextSou
       for (const declaration of visibleIdentifiers) {
         if (!isExactProviderIdentifier(declaration.provider) || !isDeclaredModelIdentifier(declaration.model)) continue
         const model = declaredModel(declaration.model)
+        if (/^\d+$/u.test(declaration.provider) && /^\d+$/u.test(model)) continue
         if (!isPublishableIdentity(declaration.provider, model)) continue
         const identifier = exactIdentifier(declaration.provider, model)
         validSourceIds.add(source.id)
