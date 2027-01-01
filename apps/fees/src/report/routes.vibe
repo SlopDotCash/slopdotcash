@@ -123,7 +123,11 @@ function decimal(amount: ReadonlyArray<number>) {
 }
 
 function byText<T>(key: (item: T) => string) {
-  return (left: T, right: T) => key(left) < key(right) ? -1 : 1
+  return (left: T, right: T) => {
+    const a = key(left)
+    const b = key(right)
+    return a < b ? -1 : a > b ? 1 : 0
+  }
 }
 
 function conversionLine(row: Row): FeeConversionLine {
@@ -207,11 +211,11 @@ effect function report() {
     schemaVersion: "1",
     recent: try linesOf(model.recent, bySeq, conversionLine),
     routes: reportRoutes.map(routeOf),
-    totals: model.totals.map(totalOf).sort(byText((total) => total.network + total.token)),
+    totals: model.totals.map(totalOf).sort(byText((total) => JSON.stringify([total.network, total.token, total.targetToken]))),
     last24Hours: model.last24Hours.map(countOf).sort(byText(countKey)),
     buyback: {
       recent: try linesOf(model.buyback.recent, bySeq, buybackLine),
-      totals: model.buyback.totals.map(legOf).sort(byText((total) => total.network + total.kind + total.token)),
+      totals: model.buyback.totals.map(legOf).sort(byText((total) => JSON.stringify([total.network, total.kind, total.token]))),
     },
     claims: {
       recent: try linesOf(model.claims.recent, bySeq, claimLine),
@@ -284,7 +288,7 @@ effect function ledger(query: URLSearchParams) {
     schemaVersion: "1",
     bought: decimal(model.bought),
     burned: decimal(model.burned),
-    legs: model.legs.map(legOf).sort(byText((total) => total.network + total.kind + total.token)),
+    legs: model.legs.map(legOf).sort(byText((total) => JSON.stringify([total.network, total.kind, total.token]))),
     ...(try ledgerPage(found, records, window)),
     balance: try finalizedFeeWalletBalance(),
   } as const
@@ -299,7 +303,7 @@ effect function ledgerHistory(query: URLSearchParams) {
     schemaVersion: "1",
     bought: decimal(model.bought),
     burned: decimal(model.burned),
-    legs: model.legs.map(legOf).sort(byText((total) => total.network + total.kind + total.token)),
+    legs: model.legs.map(legOf).sort(byText((total) => JSON.stringify([total.network, total.kind, total.token]))),
     ...(try ledgerPage(found, try ledgerRecords(found), window)),
     balance: try finalizedFeeWalletBalance(),
   } as const
