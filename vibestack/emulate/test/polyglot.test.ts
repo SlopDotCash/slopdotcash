@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift convex-appwrite-pocketbase SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-convex-appwrite-pocketbase-");
+    writeFiles(root, {
+      "src/App.swift": ["import Convex", "import Appwrite", "import Pocketbase"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appwrite", "convex", "pocketbase"]);
+  });
+});
