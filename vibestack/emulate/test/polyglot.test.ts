@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift lowcoder-openblocks-directus SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-lowcoder-openblocks-directus-");
+    writeFiles(root, {
+      "src/App.swift": ["import Lowcoder", "import Openblocks", "import Directus"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["directus", "lowcoder", "openblocks"]);
+  });
+});
