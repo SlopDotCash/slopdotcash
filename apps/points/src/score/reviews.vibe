@@ -240,9 +240,7 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
       for (const candidate of [source, ...repeats]) exclude(candidate.review, "review-credit-zero-share")
       continue
     }
-    creditedActors.push(source.actor.id)
     const key = authorReviewKey(pull, source)
-    if (key !== null) authorReviews.set(key, (authorReviews.get(key) ?? 0) + 1)
     for (const candidate of repeats) exclude(candidate.review, "already-awarded-reviewer")
     const reason = "landed" in pull && pull.landed !== undefined && !source.valued.provisional
       ? `Useful review of a merge sized from what it landed; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds.`
@@ -267,9 +265,11 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
         scoreDecisionAt: source.valued.recordedAt,
         reason,
       })
+      creditedActors.push(source.actor.id)
+      if (key !== null) authorReviews.set(key, (authorReviews.get(key) ?? 0) + 1)
       continue
     }
-    try context.ledger.credit({
+    if (try context.ledger.credit({
       id: `${pull.id}:value-review:${source.review.id}`,
       actor: source.actor,
       category: "substantive-review",
@@ -281,7 +281,10 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
       repository: pull.repository,
       source: reviewSource(pull, source.review),
       reason,
-    })
+    })) {
+      creditedActors.push(source.actor.id)
+      if (key !== null) authorReviews.set(key, (authorReviews.get(key) ?? 0) + 1)
+    } else exclude(source.review, "reviewer-cycle-cap")
   }
   return creditedActors
 }
