@@ -743,6 +743,7 @@ export function ebmlChildren(bytes: Uint8Array, start: number, end: number, comp
     if (!element.ok && !complete && ebmlHeaderCut(bytes, offset)) return { ok: true, elements };
     if (!element.ok || element.payloadStart > end) return { ok: false, elements: [] };
     elements.push(element);
+    if (element.truncated && complete) return { ok: false, elements: [] };
     if (element.truncated || element.end <= offset) return { ok: true, elements };
     offset = element.end;
   }
@@ -865,6 +866,7 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   if (header.end < 0) return none();
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (!segment.ok || segment.id !== segmentId) return none();
+  if (complete && segment.end !== bytes.length) return none();
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   let tracks = missingElement();
   let i = 0;
