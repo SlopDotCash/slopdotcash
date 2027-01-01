@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin churnzero-vitally-totango SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-churnzero-vitally-totango-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.churnzero.Client", "import com.vitally.Client", "import com.totango.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["churnzero", "totango", "vitally"]);
+  });
+});
