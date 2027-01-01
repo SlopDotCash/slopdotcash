@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names cosmolex-lawmatics-docketwise hosts", () => {
+    const root = makeTempDir("vs-emu-cosmolex-lawmatics-docketwise-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.cosmolex.com\";", "export const u1 = \"https://api.lawmatics.com\";", "export const u2 = \"https://api.docketwise.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cosmolex", "docketwise", "lawmatics"]);
+  });
+});
