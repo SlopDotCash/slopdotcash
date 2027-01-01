@@ -78,16 +78,16 @@ export function payingVaultFreeMinor(
   const recorded = new Set(deployments.filter((deployment) => networkPays(deployment.network)).map((deployment) => vaultKey(deployment.network, deployment.vault)));
   const seen = new Set<string>();
   let total = 0n;
-  let found = false;
+  let known = 0;
   for (const vault of vaults) {
     const key = vaultKey(vault.network, vault.vault);
     if (!recorded.has(key) || seen.has(key)) continue;
     seen.add(key);
     if (vault.freeBalance === null) continue;
-    found = true;
+    known += 1;
     total += vault.freeBalance;
   }
-  return found ? total : undefined;
+  return known > 0 && known === recorded.size ? total : undefined;
 }
 
 /** @throws {never} */
