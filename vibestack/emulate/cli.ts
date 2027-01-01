@@ -650,12 +650,13 @@ export async function runEmulateCommand(
         out("No running emulators to stop.");
       } else {
         for (const item of stopped) {
-          if (item.wasRunning) out(`✓ Stopped ${item.service} (pid ${item.pid})`);
+          if (item.wasRunning && item.stopped) out(`✓ Stopped ${item.service} (pid ${item.pid})`);
+          else if (item.wasRunning) out(`✗ ${item.service} (pid ${item.pid}) is still running`);
           else if (item.stopped) out(`- Cleaned stale state for ${item.service}`);
           else out(`- ${item.service} is not running`);
         }
       }
-      return 0;
+      return stopped.some((item) => item.wasRunning && !item.stopped) ? 1 : 0;
     }
 
     if (subcommand === "ps") {

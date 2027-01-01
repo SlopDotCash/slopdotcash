@@ -128,12 +128,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function terminatePid(pid: number, timeoutMs = DEFAULT_STOP_TIMEOUT_MS): Promise<void> {
-  if (!isPidAlive(pid)) return;
+async function terminatePid(pid: number, timeoutMs = DEFAULT_STOP_TIMEOUT_MS): Promise<boolean> {
+  if (!isPidAlive(pid)) return true;
   sendSignal(pid, "SIGTERM");
   const deadline = Date.now() + Math.max(1, timeoutMs);
   while (Date.now() < deadline) {
-    if (!isPidAlive(pid)) return;
+    if (!isPidAlive(pid)) return true;
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
     await sleep(Math.min(40, remaining));
@@ -142,10 +142,11 @@ async function terminatePid(pid: number, timeoutMs = DEFAULT_STOP_TIMEOUT_MS): P
     sendSignal(pid, "SIGKILL");
     const killDeadline = Date.now() + 1_000;
     while (Date.now() < killDeadline) {
-      if (!isPidAlive(pid)) return;
+      if (!isPidAlive(pid)) return true;
       await sleep(30);
     }
   }
+  return !isPidAlive(pid);
 }
 
 function probeTcpPort(port: number, host = "127.0.0.1", timeoutMs = 400): Promise<boolean> {
@@ -416,18 +417,18 @@ export async function stopEmulators(
       return [{ service: options.service, stopped: false, wasRunning: false }];
     }
     const alive = isPidAlive(record.pid);
-    if (alive) await terminatePid(record.pid, timeoutMs);
-    fs.rmSync(pidPath, { force: true });
-    return [{ service: record.service, pid: record.pid, stopped: true, wasRunning: alive }];
+    const stopped = !alive || (await terminatePid(record.pid, timeoutMs));
+    if (stopped) fs.rmSync(pidPath, { force: true });
+    return [{ service: record.service, pid: record.pid, stopped, wasRunning: alive }];
   }
 
   const all = loadAllRecords(resolvedRoot);
   const results: StoppedEmulatorProcess[] = [];
   for (const { filePath, record } of all) {
     const alive = isPidAlive(record.pid);
-    if (alive) await terminatePid(record.pid, timeoutMs);
-    fs.rmSync(filePath, { force: true });
-    results.push({ service: record.service, pid: record.pid, stopped: true, wasRunning: alive });
+    const stopped = !alive || (await terminatePid(record.pid, timeoutMs));
+    if (stopped) fs.rmSync(filePath, { force: true });
+    results.push({ service: record.service, pid: record.pid, stopped, wasRunning: alive });
   }
   return results;
 }
