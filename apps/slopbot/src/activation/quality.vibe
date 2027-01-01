@@ -234,13 +234,12 @@ effect function verifiedReceipt(envelopeText: string, trust: QualityTrust, subje
   return { defect, receipt: counted } satisfies CountedReceipt
 }
 
-const receiptCommentPages = 10
 const receiptCommentPageSize = 100
 
 effect function receiptComments(target: ReviewTarget, commentId: number | undefined) {
   const github = try GitHub
   const listed: Array<{ readonly body: string | null }> = []
-  for (let page = 1; page <= receiptCommentPages; page++) {
+  for (let page = 1; ; page++) {
     const read = try github.json(`/repositories/${target.repositoryId}/issues/${target.number}/comments?per_page=${receiptCommentPageSize}&page=${page}`, comments)
     listed.push(...read)
     if (read.length < receiptCommentPageSize) break
