@@ -35,14 +35,14 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
-effect function manifest(projectId: string, id: string, contentSha256: string) {
+effect function manifest(projectId: string, id: string, contentSha256: string, actorId: string = userNodeId(1101)) {
   return {
     schemaVersion: "1",
     kind: "evaluated-contribution",
     id,
     projectId,
     repository: `acme/${projectId}`,
-    actor: { id: userNodeId(1101), login: "ada", avatarUrl: "https://avatars.githubusercontent.com/u/1101?v=4", url: "https://github.com/ada", kind: "User" },
+    actor: { id: actorId, login: "ada", avatarUrl: "https://avatars.githubusercontent.com/u/1101?v=4", url: "https://github.com/ada", kind: "User" },
     occurredAt: "2026-10-10T00:00:00.000Z",
     points: 2,
     source: {
@@ -58,8 +58,8 @@ effect function manifest(projectId: string, id: string, contentSha256: string) {
   }
 }
 
-effect function input(projectId: string, name: string, id: string, contentSha256: string) {
-  return { path: `evaluations/${projectId}/${name}`, text: JSON.stringify(try manifest(projectId, id, contentSha256)) }
+effect function input(projectId: string, name: string, id: string, contentSha256: string, actorId?: string) {
+  return { path: `evaluations/${projectId}/${name}`, text: JSON.stringify(try manifest(projectId, id, contentSha256, actorId)) }
 }
 
 effect function outcome(inputs: ReadonlyArray<ManifestInput>) {
@@ -79,10 +79,12 @@ it.live(`Award one external source once across projects (spec/points/evaluations
     const alpha = try input("alpha", "award-alpha.json", "award_alpha", "a".repeat(64))
     const alphaCopy = try input("alpha", "award-alpha-copy.json", "award_alpha_copy", "b".repeat(64))
     const beta = try input("beta", "award-beta.json", "award_beta", "c".repeat(64))
+    const bogusActor = try input("alpha", "award-bogus-actor.json", "award_bogus_actor", "d".repeat(64), "not-a-node-id")
     const baseline = try outcome([alpha])
     const sameProject = try outcome([alpha, alphaCopy])
     const crossProject = try outcome([alpha, beta])
-    try same({ baseline, sameProject, crossProject }, { baseline: "admitted", sameProject: repeated, crossProject: repeated })
+    const bogus = try outcome([bogusActor])
+    try same({ baseline, sameProject, crossProject, bogus }, { baseline: "admitted", sameProject: repeated, crossProject: repeated, bogus: "evaluator award.actor is invalid" })
   }
   }
 })
