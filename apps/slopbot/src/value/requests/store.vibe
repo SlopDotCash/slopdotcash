@@ -324,6 +324,7 @@ export effect function dueRequests(limit: number, pausedInstallations: ReadonlyA
   const now = try isoAt((try nowSeconds()) * 1000)
   const read = limit * 2
   const paused = pausedInstallations.slice(0, maxPaused)
+  const pausedSet = new Set(pausedInstallations)
   const states = new Map<string, PullRow>()
   effect function learn(found: ReadonlyArray<DueRow>) {
     const pairs = [...new Map(found.filter((row) => !states.has(pullKey(row.repository_id, row.pull_request_number))).map((row) => [pullKey(row.repository_id, row.pull_request_number), [row.repository_id, row.pull_request_number]])).values()]
@@ -335,6 +336,7 @@ export effect function dueRequests(limit: number, pausedInstallations: ReadonlyA
     if (pull === undefined) return false
     if (pull.live === 1) return false
     if (kind === "expired") return true
+    if (pausedSet.has(row.installation_id)) return false
     if (kind === "merged") return pull.started !== 1
     return pull.backing_off !== 1 && !(kind === "unread" && pull.parked === 1)
   }
