@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees getresponse-mailerlite-beehiiv SDK imports", () => {
+    const root = makeTempDir("vs-emu-getresponse-mailerlite-beehiiv-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"getresponse\";", "import x1 from \"mailerlite\";", "import x2 from \"beehiiv\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["beehiiv", "getresponse", "mailerlite"]);
+  });
+});
