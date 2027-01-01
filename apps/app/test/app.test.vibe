@@ -368,6 +368,16 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
       ["Sitemap: https://slop.cash/sitemap.xml", "Sitemap: https://slop.cash/pages-sitemap.xml", "Sitemap: https://slop.cash/blog/sitemap.xml"]],
   ))
 
+  // spec/frontend/blog.md, "Story: Read the blog"
+  const { db } = try Blog
+  for (let index = 0; index < 205; index += 1) {
+    const published = new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
+    try promise(() => db.prepare("INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, updated_at, published_at) VALUES (?, ?, ?, ?, 'Slop', ?, 1, NULL, NULL, 'published', 1, 1, 'actor-7', ?, ?, ?)").bind((0xf000 + index).toString(16).padStart(32, "0"), `sitemap-post-${index}`, `Sitemap post ${index}`, "Older than the newest 200 live posts.", JSON.stringify([{ kind: "paragraph", text: "Hello." }]), published, published, published).run())
+  }
+  const crowdedFile = try blogFile("/blog/sitemap.xml", "production")
+  const crowded = try Effect.try(() => xmlOf(crowdedFile.text).texts("loc")[0] ?? [])
+  try Effect.try(() => assert.deepStrictEqual([crowded.length, crowded.includes("https://slop.cash/blog/sitemap-post-0"), crowded.includes("https://slop.cash/blog/sitemap-post-204")], [208, true, true]))
+
   // spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
   const videoEmbed = try oembedOf("https://slop.cash/blog/how-slop-works")
   const linkEmbed = try oembedOf("https://slop.cash/blog/plain-post")
