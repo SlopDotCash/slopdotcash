@@ -706,6 +706,9 @@ const SWIFT_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   Stripe: "stripe",
   StripePaymentSheet: "stripe",
   OpenAI: "openai",
+  Arangodb: "arangodb",
+  Neo4j: "neo4j",
+  Tigergraph: "tigergraph",
 };
 
 const KOTLIN_SDK_PREFIX_TO_SERVICE: readonly [string, string][] = [
