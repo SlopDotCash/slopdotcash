@@ -29,8 +29,8 @@ function Pool({ pot, now }: { pot: PrizePot; now: number }) {
 export function EventPools({ runtime, project, open = openPrizeNetworks() }: EventPoolsProps) {
   const section = prizeRuntime(runtime);
   const now = Math.floor(useNow() / 1000);
-  const key = eventPoolsKey(project.id);
   const { event } = project;
+  const key = `${eventPoolsKey(project.id)}:${event === undefined ? "none" : "event"}`;
   const read = useOnce(section, key, () => loadEventPools(event === undefined ? undefined : project.id));
   if (event === undefined || read.status === "running") return null;
   if (read.status === "failed")
