@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust workday-sapling-lattice crates", () => {
+    const root = makeTempDir("vs-emu-rust-workday-sapling-lattice-");
+    writeFiles(root, {
+      "src/main.rs": ["use workday::Client;", "use sapling::Client;", "use lattice::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lattice", "sapling", "workday"]);
+  });
+});
