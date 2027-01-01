@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift workday-sapling-lattice SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-workday-sapling-lattice-");
+    writeFiles(root, {
+      "src/App.swift": ["import Workday", "import Sapling", "import Lattice"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lattice", "sapling", "workday"]);
+  });
+});
