@@ -44,7 +44,23 @@ describe("prize signer pick reason length", () => {
     assert.deepStrictEqual(prizePrecheck(rowWithReason(`  ${"a".repeat(19)}  `), view), { kind: "refused", reason: "reason_missing" });
   });
 
-  it("gives the same answer at submission and at signing", () => {
+it("refuses a reason carrying invisible or direction characters at submission and at signing", () => {
+  for (const reason of [
+    "Merged the \u202etxt.exe fix that unblocked the release",
+    "Merged the fix\u200b that unblocked the whole release",
+    "Merged the fix that unblocked the release\u{e0041} train",
+    "\ufeffMerged the fix that unblocked the whole release",
+    "Merged the fix\nthat unblocked the whole release train",
+  ]) {
+    assert.strictEqual(pickReasonOk(reason), false);
+    assert.deepStrictEqual(prizePrecheck(rowWithReason(reason), view), { kind: "refused", reason: "reason_missing" });
+  }
+  const joined = "Merged the family \u{1f468}\u200d\u{1f469}\u200d\u{1f467} fix that unblocked the release";
+  assert.strictEqual(pickReasonOk(joined), true);
+  assert.strictEqual(prizePrecheck(rowWithReason(joined), view).kind, "entries");
+});
+
+it("gives the same answer at submission and at signing", () => {
     for (const [count, accepted] of [[19, false], [20, true], [500, true], [501, false]] as const) {
       const reason = "🏆".repeat(count);
       assert.strictEqual(pickReasonOk(reason), accepted);
