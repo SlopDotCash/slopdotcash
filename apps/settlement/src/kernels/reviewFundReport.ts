@@ -565,6 +565,13 @@ export function verifyGivingReport(
       payoutsOk = false;
       violations.push(`Payout for ${payout.githubUserId} does not match receipt totals`);
     }
+    const transactionConsistent = payout.state === "paid"
+      ? typeof payout.paidTransaction === "string" && payout.paidTransaction !== ""
+      : payout.paidTransaction === null;
+    if (!transactionConsistent) {
+      payoutsOk = false;
+      violations.push(`Payout for ${payout.githubUserId} has state "${payout.state}" inconsistent with its paidTransaction`);
+    }
     const expectedDigest = computePayoutSourceDigest(report.fund.fundId, report.period, payout.githubUserId, payout.grossBase, report.reportSha256);
     if (payout.sourceDigest !== expectedDigest) {
       payoutsOk = false;

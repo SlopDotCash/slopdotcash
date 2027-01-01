@@ -126,6 +126,22 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(twice.violations, ["Duplicate receipt for acme/demo#1"]);
   });
 
+  it('refuses a payout marked paid without a paid transaction (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const base = report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
+      ["101", 2, "50000000"],
+      ["102", 1, "25000000"],
+    ]);
+    const unpaid = verifyGivingReport({
+      ...base,
+      payouts: base.payouts.map((payout, index) => index === 0 ? { ...payout, paidTransaction: null } : payout),
+    });
+    assert.strictEqual(unpaid.ok, false);
+    assert.strictEqual(unpaid.checks.payouts, false);
+    assert.deepStrictEqual(unpaid.violations, [
+      'Payout for 101 has state "paid" inconsistent with its paidTransaction',
+    ]);
+  });
+
   it('refuses a receipt decided outside the report month (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const outOfMonth = verifyGivingReport(
       report(
