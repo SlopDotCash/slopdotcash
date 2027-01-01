@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust datagrail-filigran-archer crates", () => {
+    const root = makeTempDir("vs-emu-rust-datagrail-filigran-archer-");
+    writeFiles(root, {
+      "src/main.rs": ["use datagrail::Client;", "use filigran::Client;", "use archer::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["archer", "datagrail", "filigran"]);
+  });
+});
