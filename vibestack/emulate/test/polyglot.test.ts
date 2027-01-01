@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin blameless-dagster-temporalio SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-blameless-dagster-temporalio-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.blameless.Client", "import com.dagster.Client", "import com.temporalio.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["blameless", "dagster", "temporalio"]);
+  });
+});
