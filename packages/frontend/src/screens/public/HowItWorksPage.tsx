@@ -19,6 +19,7 @@ import { cardTerms, maintainerTerms } from "../cards/terms.ts";
 import { solanaPrizesOpen } from "../prizes/gate.ts";
 import { Milestones, PaymentLifecycle, payoutTimeline } from "./PaymentLifecycle.tsx";
 import { ContributionPointTiers, PenaltyPointTable, pointsNotice } from "./PointsRules.tsx";
+import { onSlopStartDay } from "../funding/pool/SlopStanding.tsx";
 
 const link = "inline-flex min-h-6 items-center underline underline-offset-3";
 const panel = "border border-border bg-card p-6 max-md:p-4";
@@ -331,7 +332,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="What if a project is unfunded?">
               <p>
-                Its page says Unfunded and shows no amount. Merged work stays on your record, but it is not paid unless the owner funds that month, and only the owner can say if they will. Check that the project page shows a monthly amount before you start.
+                From {onSlopStartDay} a project is on Slop only while it pays: this month&apos;s pool is in its vault, its paid security program is open, or it has an outside prize. Until then an unfunded project&apos;s page says Unfunded and shows no amount. Merged work stays on your record, but it is not paid unless the owner funds that month, and only the owner can say if they will. Check that the project page shows a monthly amount before you start.
               </p>
             </Answer>
             <Answer question="Do reviews count?">

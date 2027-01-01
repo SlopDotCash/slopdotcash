@@ -5,7 +5,7 @@ import { type PoolKind, comesOffSlopOwnerText, newProjectOwnerText, notOnSlopOwn
 import type { ListingFacts } from "../../../../gen/frontend__poolListing.ts";
 
 const hourMs = 3_600_000;
-const startDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(onSlopStartsAtHours * hourMs);
+export const onSlopStartDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(onSlopStartsAtHours * hourMs);
 
 /** @throws {never} */
 function hoursAt(nowMs: number): number {
@@ -15,12 +15,12 @@ function hoursAt(nowMs: number): number {
 /** @throws {never} */
 export function slopStandingText(facts: ListingFacts, nowMs: number): string | undefined {
   const standing = slopStanding(facts, hoursAt(nowMs));
-  return standing === "NotOnSlop" ? notOnSlopOwnerText : standing === "ComesOffSlop" ? `From ${startDay}, ${comesOffSlopOwnerText}` : undefined;
+  return standing === "NotOnSlop" ? notOnSlopOwnerText : standing === "ComesOffSlop" ? `From ${onSlopStartDay}, ${comesOffSlopOwnerText}` : undefined;
 }
 
 /** @throws {never} */
 export function newProjectText(nowMs: number): string {
-  return onSlopRuleRuns(hoursAt(nowMs)) ? newProjectOwnerText : `From ${startDay}: ${newProjectOwnerText}`;
+  return onSlopRuleRuns(hoursAt(nowMs)) ? newProjectOwnerText : `From ${onSlopStartDay}: ${newProjectOwnerText}`;
 }
 
 /** @throws {never} */
