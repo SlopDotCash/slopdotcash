@@ -105,8 +105,8 @@ export function reviewIdentity(registry: Registry | undefined, url: string) {
 function viewSource(view: View, award: Award) {
   if (award.category !== "substantive-review" && award.category !== "evaluated-contribution") return award.sourceId
   const identity = reviewIdentity(view.registry, award.sourceUrl)
-  if (identity !== undefined) return `review\u0000${identity}`
-  return award.category === "substantive-review" ? `review\u0000${award.sourceUrl.split("#")[0] ?? ""}` : `evaluated\u0000${award.key}`
+  if (identity !== undefined) return `review^@${identity}`
+  return award.category === "substantive-review" ? `review^@${award.sourceUrl.split("#")[0] ?? ""}` : `evaluated^@${award.key}`
 }
 
 export effect function instant(at: string) {
@@ -116,11 +116,11 @@ export effect function instant(at: string) {
 }
 
 export function ownUnit(project: string, source: string) {
-  return `pr\u0000${project}\u0000${source}`
+  return `pr^@${project}^@${source}`
 }
 
 export function jointUnit(project: string, workUnit: string) {
-  return `wu\u0000${project}\u0000${workUnit}`
+  return `wu^@${project}^@${workUnit}`
 }
 
 export function projectOf(repositories: Repositories, repository: string) {
@@ -236,10 +236,10 @@ function closure(store: Store, scope: Scope) {
   const units = new Set(scope.units)
   const sources = new Set([...scope.sources, ...scope.awards.map((award) => award.sourceId)])
   const keys = new Set(scope.awards.map((award) => award.key))
-  const members = new Set((scope.view?.actors ?? []).map((member) => `${member.projectId}\u0000${member.actorId}`))
+  const members = new Set((scope.view?.actors ?? []).map((member) => `${member.projectId}^@${member.actorId}`))
   if (members.size > 0) {
     for (const row of store.latest.values()) {
-      if (!members.has(`${row.award.projectId}\u0000${row.award.actor.id}`)) continue
+      if (!members.has(`${row.award.projectId}^@${row.award.actor.id}`)) continue
       keys.add(row.award.key)
       sources.add(row.award.sourceId)
     }
@@ -255,8 +255,17 @@ function interned(values: Iterable<string>) {
   return new Map([...new Set(values)].sort(compareCodeUnits).map((value, position) => [value, position + 1] as const))
 }
 
+function decisionRowOf(rows: ReadonlyArray<Row>) {
+  const valued = rows.filter((row) => row.decision?.sourceId.startsWith("value:") === true)
+  const pool = valued.length > 0 ? valued : rows.filter((row) => row.decision !== undefined)
+  return [...pool].sort((left, right) =>
+    (instantOf(left.recordedAt) ?? -1) - (instantOf(right.recordedAt) ?? -1) ||
+    compareCodeUnits(left.decision?.sourceId ?? "", right.decision?.sourceId ?? "") ||
+    compareCodeUnits(left.award.key, right.award.key)).at(-1)
+}
+
 function decisionOf(key: AwardKey, rule: SourceRule, rows: ReadonlyArray<Row>, amount: number, recordedAt: number): Decision {
-  const decided = rows.find((row) => row.decision?.sourceId.startsWith("value:") === true)?.decision ?? rows.find((row) => row.decision !== undefined)?.decision
+  const decided = decisionRowOf(rows)?.decision
   if (decided === undefined || !(key.category === "Penalty" || rule === "ScoreV2" || rule === "ValueV1")) return noDecision
   return {
     basis: key.category === "Penalty" ? "PenaltyChange" : "Reassessment",
@@ -270,7 +279,7 @@ function decisionOf(key: AwardKey, rule: SourceRule, rows: ReadonlyArray<Row>, a
 
 function revisionOf(id: number, key: AwardKey, rows: ReadonlyArray<Row>, actors: ReadonlyMap<string, number>): Revision {
   const [first] = rows
-  const { rule, tableVersion } = ruleOf(first?.sourceRule ?? "")
+  const { rule, tableVersion } = ruleOf((decisionRowOf(rows) ?? first)?.sourceRule ?? "")
   const amount = rows.reduce((sum, row) => sum + row.award.amount, 0)
   const merged = key.category === "MergedWork"
   const recipients = merged
