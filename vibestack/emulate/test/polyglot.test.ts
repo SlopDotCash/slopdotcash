@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust plausible-simpleanalytics-umami crates", () => {
+    const root = makeTempDir("vs-emu-rust-plausible-simpleanalytics-umami-");
+    writeFiles(root, {
+      "src/main.rs": ["use plausible::Client;", "use simpleanalytics::Client;", "use umami::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["plausible", "simpleanalytics", "umami"]);
+  });
+});
