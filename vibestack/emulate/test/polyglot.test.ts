@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin planhat-custify-crisp SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-planhat-custify-crisp-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.planhat.Client", "import com.custify.Client", "import com.crisp.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crisp", "custify", "planhat"]);
+  });
+});
