@@ -128,6 +128,7 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
       } else if (flag === "--url") {
         url = taken.value;
       } else {
+        if (appDir !== undefined) return fail("pass either the app directory or --app, not both");
         appDir = taken.value;
       }
       continue;
