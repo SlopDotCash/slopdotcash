@@ -55,7 +55,7 @@ effect function selection(day: string, page: number, ordinal: number) {
   if (
     selected === undefined || copy === undefined || !copy.key.startsWith("vetting/") ||
     copy.key.split("/").some((segment) => segment === "" || segment === "." || segment === "..") ||
-    !sha256Pattern.test(copy.sha256) || !Number.isSafeInteger(copy.sizeBytes) || copy.sizeBytes < 1 || copy.sizeBytes > maxPartBytes ||
+    !sha256Pattern.test(copy.sha256) || !Number.isSafeInteger(copy.sizeBytes) || copy.sizeBytes < 0 || copy.sizeBytes > maxPartBytes ||
     copy.backupKey !== (try copyKey(day, copy.key))
   ) throw new ProductionRestoreRefused({ message: "Selected scanner backup object is ineligible" })
   const result = try (try ControlPlane).call("backup copy metadata", "GET", `${location}?prefix=${encodeURIComponent(copy.backupKey)}&per_page=1`)
