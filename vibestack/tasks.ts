@@ -247,7 +247,7 @@ async function generationLayout(root: string): Promise<GenerationLayout> {
     ]);
     const specDir = loadConfig(root).spec.dir;
     const files = specFiles(root);
-    const areas = [...new Set(files.map((file) => file.split("/")).filter((parts) => parts.length > 2).map((parts) => parts[1]))].sort();
+    const areas = [...new Set(files.map((file) => file.slice(specDir.length + 1).split("/")).filter((parts) => parts.length > 1).map((parts) => parts[0]))].sort();
     return {
       kind: files.some(inProofDirectory) ? "proof-directory" : "ordinary",
       owners: areas.map((area) => [area, owner(root, `${specDir}/${area}/`) ?? null]),
