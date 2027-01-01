@@ -962,6 +962,148 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function stripRushComments(text: string): string | undefined {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n" && text[i] !== "\r") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      if (i >= text.length) return undefined;
+      i++;
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function stripRushTrailingCommas(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j]!)) j++;
+      let k = out.length - 1;
+      while (k >= 0 && /\s/.test(out[k]!)) k--;
+      const prev = k >= 0 ? out[k] : "";
+      if ((text[j] === "}" || text[j] === "]") && prev !== "{" && prev !== "[" && prev !== "," && prev !== ":") continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function parseRushJson(text: string): unknown {
+  const uncommented = stripRushComments(text.replace(/^\uFEFF/, ""));
+  if (uncommented === undefined) return undefined;
+  const stripped = stripRushTrailingCommas(uncommented);
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    return undefined;
+  }
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    const boundary = rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`;
+    return real === rootReal || real.startsWith(boundary);
+  } catch {
+    return false;
+  }
+}
+
+function parseRushProjectDirs(root: string): string[] {
+  const rushPath = path.join(root, "rush.json");
+  if (!fs.existsSync(rushPath) || !insideRootReal(root, "rush.json")) return [];
+  try {
+    if (fs.statSync(rushPath).size > 1048576) return [];
+  } catch {
+    return [];
+  }
+  let parsed: unknown;
+  try {
+    parsed = parseRushJson(fs.readFileSync(rushPath, "utf8"));
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+  const projects = (parsed as Record<string, unknown>).projects;
+  if (!Array.isArray(projects)) return [];
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  const isContained = (rel: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, rel));
+      const boundary = canonicalRoot.endsWith(path.sep) ? canonicalRoot : canonicalRoot + path.sep;
+      return real === canonicalRoot || real.startsWith(boundary);
+    } catch { return false; }
+  };
+  const dirs: string[] = [];
+  const pushDir = (rel: string): void => {
+    try {
+      fs.realpathSync(path.join(root, rel, "src"));
+    } catch { return; }
+    dirs.push(rel);
+  };
+  for (const project of projects) {
+    if (!project || typeof project !== "object" || Array.isArray(project)) continue;
+    const folder = (project as Record<string, unknown>).projectFolder;
+    if (typeof folder !== "string") continue;
+    const raw = folder.trim();
+    if (!raw || raw.startsWith("/") || raw.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const stack: string[] = [];
+    let escapes = false;
+    for (const seg of normalizeRelPosix(raw).split("/")) {
+      if (seg === "" || seg === ".") continue;
+      if (seg === "..") {
+        if (stack.length === 0) { escapes = true; break; }
+        stack.pop();
+      } else stack.push(seg);
+    }
+    if (escapes) continue;
+    const rel = stack.join("/");
+    if (rel === "") {
+      if (isContained("src")) pushDir("");
+      continue;
+    }
+    if (!isContained(rel) || !isContained(`${rel}/src`)) continue;
+    pushDir(rel);
+  }
+  return dirs;
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -973,29 +1115,32 @@ function hasDirectPythonFiles(dirPath: string): boolean {
 
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
-  const candidate = (rel: string): void => {
+  const candidate = (rel: string): boolean => {
     const norm = normalizeRelPosix(rel);
-    if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
+    if (!norm || isIgnoredDir(norm, ignoreDirs)) return false;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) return false;
+    dirs.add(norm);
+    return true;
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
     const absBase = baseRel ? path.join(root, baseRel) : root;
     if (!fs.statSync(absBase, { throwIfNoEntry: false })?.isDirectory()) return;
 
-    const before = dirs.size;
+    let hadCandidate = false;
+    const track = (rel: string): void => { if (candidate(rel)) hadCandidate = true; };
     if (fs.existsSync(path.join(absBase, "foundry.toml"))) {
-      candidate(`${prefix}${parseFoundrySrcDir(absBase)}`);
+      track(`${prefix}${parseFoundrySrcDir(absBase)}`);
     } else {
-      candidate(`${prefix}src`);
+      track(`${prefix}src`);
     }
-    candidate(`${prefix}Sources`);
-    candidate(`${prefix}app/src/main/kotlin`);
-    candidate(`${prefix}app/src/main/java`);
-    candidate(`${prefix}src/main/kotlin`);
-    candidate(`${prefix}src/main/java`);
-    candidate(`${prefix}src/main`);
+    track(`${prefix}Sources`);
+    track(`${prefix}app/src/main/kotlin`);
+    track(`${prefix}app/src/main/java`);
+    track(`${prefix}src/main/kotlin`);
+    track(`${prefix}src/main/java`);
+    track(`${prefix}src/main`);
 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {
@@ -1005,7 +1150,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
           ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
         ]) {
-          candidate(`${prefix}${pkg}`);
+          track(`${prefix}${pkg}`);
         }
       } catch { /* ignore */ }
       try {
@@ -1013,13 +1158,13 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
           if (!entry.isDirectory() || SKIP_DIR_NAMES.has(entry.name)) continue;
           if (entry.name === "test" || entry.name === "tests" || entry.name === "spec" || entry.name === "emulators") continue;
           if (fs.existsSync(path.join(absBase, entry.name, "__init__.py"))) {
-            candidate(`${prefix}${entry.name}`);
+            track(`${prefix}${entry.name}`);
           }
         }
       } catch { /* ignore */ }
     }
 
-    if (dirs.size === before && baseRel && hasDirectPythonFiles(absBase)) {
+    if (!hadCandidate && baseRel && hasDirectPythonFiles(absBase)) {
       candidate(baseRel);
     }
   };
@@ -1049,6 +1194,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const rushDir of parseRushProjectDirs(root)) {
+    candidate(rushDir ? `${rushDir}/src` : "src");
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
@@ -1606,7 +1755,11 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
   const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
   const rawFiles: string[] = [];
   for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
-  const files = [...new Set(rawFiles)].sort();
+  const files = [...new Map(rawFiles.map((relFile) => {
+    let key = relFile;
+    try { key = fs.realpathSync(path.join(resolvedRoot, relFile)); } catch { /* keep spelling */ }
+    return [key, relFile] as const;
+  })).values()].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
   const httpClients: ExternalServiceReference[] = [];
