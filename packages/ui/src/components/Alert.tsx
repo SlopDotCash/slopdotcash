@@ -22,8 +22,8 @@ export type AlertProps = ComponentProps<"div"> &
  */
 export function Alert({ variant, announcement = variant === "warn" || variant === "destructive" ? "Assertive" : "Polite", action, className, children, ...props }: AlertProps) {
   return (
-    <div role={announcer[announcement]} className={cn(alertVariants({ variant }), className)} {...props}>
-      <div className="min-w-0 flex-1">{children}</div>
+    <div className={cn(alertVariants({ variant }), className)} {...props}>
+      <div role={announcer[announcement]} className="min-w-0 flex-1">{children}</div>
       {action}
     </div>
   );
