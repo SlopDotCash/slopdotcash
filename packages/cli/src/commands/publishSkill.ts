@@ -106,7 +106,7 @@ const MAX_SKILL_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
 const ALLOWED_FRONTMATTER_KEYS: ReadonlySet<string> = new Set(["name", "description", "license", "allowed-tools", "metadata"]);
-const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
+const COMMIT_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
 const HYPHEN_NAME_PATTERN = /^[a-z0-9-]+$/u;
 
@@ -637,7 +637,7 @@ export const publishSkillCommand = defineCommand({
 
     const commit = readGitCommit(ctx.rootDir);
     if (commit === undefined) {
-      return { ok: false, message: `Could not read a 40-character git HEAD commit in ${ctx.rootDir}.`, exitCode: 1 };
+      return { ok: false, message: `Could not read a git HEAD commit in ${ctx.rootDir}.`, exitCode: 1 };
     }
 
     const selectedSpecs = rawSkill === "all" ? GLOBAL_SKILLS : GLOBAL_SKILLS.filter((entry) => entry.name === rawSkill);
