@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names convertkit-klaviyo-omnisend hosts", () => {
+    const root = makeTempDir("vs-emu-convertkit-klaviyo-omnisend-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.convertkit.com\";", "export const u1 = \"https://api.klaviyo.com\";", "export const u2 = \"https://api.omnisend.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["convertkit", "klaviyo", "omnisend"]);
+  });
+});
