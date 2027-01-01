@@ -49,10 +49,13 @@ export function mentionedRepositories(files: ReadonlyArray<ScanInputFile>, wante
     if (file.templateInput === true || file.bytes.byteLength > 2 * 1024 * 1024) continue;
     const text = decodeText(file.bytes);
     if (text === null) continue;
-    const near = names.some((name) => text.includes(name.replace(/\.[^.]+$/u, ""))) ? 1 : 0;
+    const near = names.some((name) => {
+      const stem = name.replace(/\.[^.]+$/u, "");
+      return stem.length >= 3 && text.includes(stem);
+    }) ? 1 : 0;
     const seen = new Map<string, string>();
     for (const match of text.matchAll(REPOSITORY)) {
-      const name = `${match[1] ?? ""}/${(match[2] ?? "").replace(/(?:\.git|\.)$/u, "")}`;
+      const name = `${match[1] ?? ""}/${(match[2] ?? "").replace(/(?:\.git|\.)+$/u, "")}`;
       seen.set(name.toLowerCase(), name);
     }
     for (const [key, name] of seen) {
