@@ -602,6 +602,28 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         } else if (name === "bun" && leading && (leading.value.includes("/") || /\.[cm]?[jt]sx?$/u.test(leading.value))) include(leading, false);
         continue;
       }
+      if (!command.dynamic && name === "deno") {
+        const sub = words[offset++];
+        if (sub && !/^(?:--version|-V|--help|-h|eval)$/u.test(sub.value)) {
+          if (sub.value !== "run" || sub.dynamic) missing(source.path, sub);
+          else {
+            let script: Word | undefined;
+            let gap = false;
+            for (let i = offset; i < words.length; i += 1) {
+              const word = words[i];
+              if (word === undefined) break;
+              if (word.dynamic) { gap = true; break; }
+              if (word.value === "--") { script = words[i + 1]; break; }
+              if (!word.value.startsWith("-") || word.value === "-") { script = word; break; }
+              if (/^(?:--config|--import-map|--lock|--cert|--env-file|-c)$/u.test(word.value)) i += 1;
+              else if (!/^(?:--allow-[a-z-]+(?:=.*)?|--deny-[a-z-]+(?:=.*)?|--no-prompt|--quiet|-q|-A|--unstable(?:-[a-z-]+)?|--cached-only|--frozen(?:=.*)?|--node-modules-dir(?:=.*)?|--vendor(?:=.*)?|--check(?:=.*)?|--no-check(?:=.*)?|--config=.*|--import-map=.*|--lock=.*|--cert=.*|--env-file=.*|-c.+)$/u.test(word.value)) { gap = true; break; }
+            }
+            if (gap || !script || script.dynamic || script.value === "-" || /^[a-z][a-z0-9+.-]*:\/\//iu.test(script.value)) missing(source.path, script);
+            else include(script, false);
+          }
+        }
+        continue;
+      }
       if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
         const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
         if (shellCommand) {
