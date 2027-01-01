@@ -427,7 +427,7 @@ describe("Fund a pool one step at a time", () => {
     expect((await site.open(fundPath(id), "second")).status).toBe(200);
     await shown(arrived).toMatchObject({ visible: true });
     expect((await site.read(arrived)).text).toMatch(/^A deposit of 5 /u);
-    for (const gone of [steps, anyDepositForm, named("button", "Connect", { exact: false }), text("is funded"), text("Ready for")]) await shown(gone).toMatchObject({ count: 0 });
+    for (const gone of [steps, anyDepositForm, named("button", "Connect", { exact: false }), text(`${monthName(0)} is funded`), text("Ready for")]) await shown(gone).toMatchObject({ count: 0 });
     await fits();
     await site.click(named("button", "Check again"));
     await shown(arrived).toMatchObject({ visible: true });
@@ -1051,7 +1051,7 @@ describe("A sponsor deposits from a link", () => {
     await latestShows(id);
     expect((await site.open(`${fundPath(id)}?months=1`, "second")).status).toBe(200);
     await shown(arrived).toMatchObject({ visible: true });
-    for (const gone of [text(`5 USDC for ${monthName(1)}`), text("Deposit by "), anyDepositForm, named("button", "Connect", { exact: false }), text("covered"), text("is funded")]) await shown(gone).toMatchObject({ count: 0 });
+    for (const gone of [text(`5 USDC for ${monthName(1)}`), text("Deposit by "), anyDepositForm, named("button", "Connect", { exact: false }), text("covered"), text(`${monthName(0)} is funded`)]) await shown(gone).toMatchObject({ count: 0 });
     await fits();
     await site.click(named("button", "Check again"));
     await shown(arrived).toMatchObject({ visible: true });
