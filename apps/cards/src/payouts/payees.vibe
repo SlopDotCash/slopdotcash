@@ -61,7 +61,7 @@ export effect function changePayee({ repositoryId, ownerId, by, payee }: typeof 
     sql`INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) SELECT ${repositoryId}, ${mode}, ${ownerId}, ${payee.githubId}, ${payee.login}, ${by}, ${at} WHERE ${sharing} AND NOT ${same}
       ON CONFLICT(repository_id, mode) DO UPDATE SET owner_id = excluded.owner_id, github_id = excluded.github_id, login = excluded.login, set_by = excluded.set_by, set_at = excluded.set_at`,
   ])
-  const held = try first(CountRow, sql`SELECT count(*) AS n FROM card_payees WHERE repository_id = ${repositoryId} AND mode = ${mode} AND github_id = ${payee.githubId} AND owner_id = ${ownerId}`)
+  const held = try first(CountRow, sql`SELECT count(*) AS n FROM card_payees WHERE repository_id = ${repositoryId} AND mode = ${mode} AND github_id = ${payee.githubId} AND owner_id = ${ownerId} AND ${sharing}`)
   if (held?.n !== 1) throw refuse(409, "share_off", "Turn the project's share on first.")
   return { changed: true as const }
 }
