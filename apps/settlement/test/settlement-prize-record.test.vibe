@@ -47,23 +47,23 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ description: "a".repeat(2000) }), null)
     })
   })
-  it.effect(`refuses a title or description carrying invisible or direction characters (spec/settlement/prizePots.md, "A draft outside any bound is refused with one fixed code")`, () => effect {
-  try Effect.try(() => {
-  assert.strictEqual(problem({ title: "Cup \u202etxt.exe" }), "title")
-  assert.strictEqual(problem({ title: "Agent\u200bcup prize" }), "title")
-  assert.strictEqual(problem({ title: "Agent cup\u{e0041} prize" }), "title")
-  assert.strictEqual(problem({ title: "Agent cup\ue000 prize" }), "title")
-  assert.strictEqual(problem({ title: "Agent cup\ud800 prize" }), "title")
-  assert.strictEqual(problem({ title: "Agent cup\u2028prize" }), "title")
-  assert.strictEqual(problem({ description: "A prize for the \u2066contributors\u2069 whose work landed." }), "description")
-  assert.strictEqual(problem({ description: "\ufeffA prize for the contributors whose work landed." }), "description")
-  assert.strictEqual(problem({ description: "A prize for the contributors\u0085whose work landed." }), "description")
-  assert.strictEqual(problem({ title: "Prize \u{1f468}\u200d\u{1f469}\u200d\u{1f467} cup" }), null)
-  assert.strictEqual(problem({ title: "Cafe\u0301 contributors cup" }), null)
-  assert.strictEqual(problem({ description: "A prize for the contributors\nwhose work\tlanded in the window." }), null)
+    it.effect(`refuses a title or description carrying invisible or direction characters (spec/settlement/prizePots.md, "A draft outside any bound is refused with one fixed code")`, () => effect {
+    try Effect.try(() => {
+    assert.strictEqual(problem({ title: "Cup \u202etxt.exe" }), "title")
+    assert.strictEqual(problem({ title: "Agent\u200bcup prize" }), "title")
+    assert.strictEqual(problem({ title: "Agent cup\u{e0041} prize" }), "title")
+    assert.strictEqual(problem({ title: "Agent cup\ue000 prize" }), "title")
+    assert.strictEqual(problem({ title: "Agent cup\ud800 prize" }), "title")
+    assert.strictEqual(problem({ title: "Agent cup\u2028prize" }), "title")
+    assert.strictEqual(problem({ description: "A prize for the \u2066contributors\u2069 whose work landed." }), "description")
+    assert.strictEqual(problem({ description: "\ufeffA prize for the contributors whose work landed." }), "description")
+    assert.strictEqual(problem({ description: "A prize for the contributors\u0085whose work landed." }), "description")
+    assert.strictEqual(problem({ title: "Prize \u{1f468}\u200d\u{1f469}\u200d\u{1f467} cup" }), null)
+    assert.strictEqual(problem({ title: "Cafe\u0301 contributors cup" }), null)
+    assert.strictEqual(problem({ description: "A prize for the contributors\nwhose work\tlanded in the window." }), null)
+    })
   })
-})
-it.effect("refuses no repository, more than 20, a bad name or a duplicate", () => effect {
+  it.effect("refuses no repository, more than 20, a bad name or a duplicate", () => effect {
     try Effect.try(() => {
     assert.strictEqual(problem({ repositories: [] }), "repositories")
     assert.strictEqual(problem({ repositories: Array.from({ length: 21 }, (_, i) => `o/r${i}`) }), "repositories")
