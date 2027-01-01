@@ -132,7 +132,7 @@ effect function storeFile() {
   if ((try sha256Hex(bytes)) !== sha256) return json({ error: "digest_mismatch" }, 400)
   const store = bucket(access.binding)
   const kept = store.head(dataFileKey(sha256)) catch () => undefined
-  if (kept !== undefined && kept.size === bytes.length) return json({ stored: sha256, size: bytes.length }, 200)
+  if (kept !== undefined && kept.size === bytes.length && kept.sha256 === sha256) return json({ stored: sha256, size: bytes.length }, 200)
   try store.put(dataFileKey(sha256), bytes, { sha256, contentType: "application/octet-stream" })
   return json({ stored: sha256, size: bytes.length }, 201)
 }
@@ -145,7 +145,7 @@ effect function complete(binding: R2Bucket, manifest: DataGeneration) {
   for (const file of manifest.files) {
     if (!isDataPath(file.path) || !digestPattern.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0) return false
     const kept = store.head(dataFileKey(file.sha256)) catch () => undefined
-    if (kept === undefined || kept.size !== file.size || (kept.sha256 !== undefined && kept.sha256 !== file.sha256)) return false
+    if (kept === undefined || kept.size !== file.size || kept.sha256 !== file.sha256) return false
   }
   return true
 }
