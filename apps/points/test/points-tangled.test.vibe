@@ -11,6 +11,8 @@ import { admitManifests } from "../src/evaluations/manifests.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import type { TangledChange } from "../src/client/tangledChange.vibe"
 import { tangled } from "../src/programs/tangled.vibe"
+import { changeOf } from "../src/tangled/change.vibe"
+import { charterCopy } from "../src/tangled/read.vibe"
 import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
 import { type TangledWorld, captureStamp, servedRecord, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl, slopProject } from "./support/tangled.ts"
 import { userNodeId } from "./support/u10/actors.ts"
@@ -324,6 +326,45 @@ it.live(`Prepare Slop awards from Slop's Tangled copy and refuse a project with 
         reason: [],
         admitted: ["evaluations/slopdotcash/award-tangled-1.json"],
         saves: [url],
+      })
+    })
+  }
+})
+
+it.live(`A Tangled change supplied for sizing names what it leaves out (spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points")`, () => effect {
+  provide NodeServices.layer, systemGit {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const root = try fs.makeTempDirectoryScoped()
+      const source = `${root}/source`
+      try fs.makeDirectory(source)
+      try git(source, ["init", "-q", "-b", "main"])
+      const base = try commit(source, "base", "2026-12-01T00:00:00Z")
+      const tree = try git(source, ["rev-parse", "HEAD^{tree}"])
+      let parent = base
+      for (let index = 1; index <= 105; index += 1) parent = try git(source, ["commit-tree", tree, "-p", parent, "-m", `commit-${index}`])
+      try fs.writeFileString(`${source}/blob.bin`, "\u0000\u0001\u0002binary")
+      try fs.writeFileString(`${source}/f`, "final\n")
+      try git(source, ["add", "-A"])
+      const headTree = try git(source, ["write-tree"])
+      const head = try git(source, ["commit-tree", headTree, "-p", parent, "-m", "commit-106"])
+      const ticket = { ticket: 7, author: "did:plc:adaadaadaadaadaadaadaada", title: "Big change", body: "", branch: "main", head }
+      const change = try changeOf(charterCopy, source, ticket, head, { at: "2026-12-05T00:00:00.000Z", commit: base, parent: base })
+      try same({
+        commits: change.commits.length,
+        first: change.commits[0]?.message,
+        last: change.commits.at(-1)?.message,
+        binary: change.files.find((file) => file.path === "blob.bin"),
+        limitations: change.limitations,
+      }, {
+        commits: 100,
+        first: "commit-7",
+        last: "commit-106",
+        binary: { path: "blob.bin", status: "added", additions: 0, deletions: 0 },
+        limitations: [
+          "The patch text of 1 binary changed files is not supplied.",
+          "Only the newest 100 commits are supplied; earlier commits in this change are not listed.",
+        ],
       })
     })
   }
