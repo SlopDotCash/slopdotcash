@@ -880,7 +880,7 @@ export function ownerConfigFor(root: string, dirPrefix: string): ResolvedOwnerCo
 
 export function isExcludedSpecPath(relPosixPath: string, specConfig: Pick<ResolvedVibestackConfig["spec"], "dir" | "exclude">): boolean {
   if (!specConfig.exclude.length) return false;
-  const normalized = relPosixPath.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  const normalized = relPosixPath.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
   const prefix = `${specConfig.dir}/`;
   const withinSpec = normalized.startsWith(prefix) ? normalized.slice(prefix.length) : normalized;
   for (const excluded of specConfig.exclude) {
