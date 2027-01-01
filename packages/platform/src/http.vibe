@@ -312,17 +312,23 @@ function allowedOrigin(origins: ReadonlyArray<string> | undefined, request: Http
   return origin !== undefined && origins.includes(origin) ? origin : undefined
 }
 
+function varyWithOrigin(response: HttpServerResponse.HttpServerResponse) {
+  const existing = (response.headers["vary"] ?? "").split(",").map((part) => part.trim()).filter((part) => part !== "")
+  const parts = existing.some((part) => part.toLowerCase() === "origin") ? existing : [...existing, "Origin"]
+  return HttpServerResponse.setHeader(response, "vary", parts.join(", "))
+}
+
 function withCors(response: HttpServerResponse.HttpServerResponse, origin: string | undefined, credentials: boolean) {
   if (origin === undefined) return response
   const allowed = HttpServerResponse.setHeader(response, "access-control-allow-origin", origin)
   if (origin === "*") return allowed
-  const varied = HttpServerResponse.setHeader(allowed, "vary", "Origin")
+  const varied = varyWithOrigin(allowed)
   return credentials ? HttpServerResponse.setHeader(varied, "access-control-allow-credentials", "true") : varied
 }
 
 function variedByOrigin(response: HttpServerResponse.HttpServerResponse, origins: ReadonlyArray<string> | undefined, cache: Cache) {
   const stored = cache !== "no-store" && cache !== "private"
-  return stored && origins !== undefined && !origins.includes("*") ? HttpServerResponse.setHeader(response, "vary", "Origin") : response
+  return stored && origins !== undefined && !origins.includes("*") ? varyWithOrigin(response) : response
 }
 
 effect function crossOriginAdmitted(route: AnyRoute, origins: ReadonlyArray<string> | undefined, request: HttpServerRequest.HttpServerRequest) {
