@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin chroma-milvus-zilliz SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-chroma-milvus-zilliz-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.chroma.Client", "import com.milvus.Client", "import com.zilliz.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chroma", "milvus", "zilliz"]);
+  });
+});
