@@ -234,6 +234,7 @@ export effect function admitManifests(inputs: ReadonlyArray<ManifestInput>, repo
   const machine = try heldRetirement(initial)
   const names: Names = { ids: new Interned(), actors: new Interned(), sources: new Interned(), work: new Interned(), content: new Interned(), pulls: new Interned(), reviewers: new Interned() }
   const admitted: Admitted[] = []
+  const awardKeys = new Set<string>()
   for (const input of [...inputs].sort((left, right) => left.path.localeCompare(right.path))) {
     const { manifest, identity } = try validated(input, scope)
     const model = modelOf(names, manifest, identity)
@@ -241,6 +242,11 @@ export effect function admitManifests(inputs: ReadonlyArray<ManifestInput>, repo
     if (refused) {
       throw new EvaluationRefused({ path: input.path, reason: wellFormed(model) ? "evaluator award repeats an admitted identity, source, work, content or reviewer pull request" : "evaluator award is not well formed" })
     }
+    const awardKey = JSON.stringify([manifest.projectId, manifest.actor.id, manifest.source.id])
+    if (awardKeys.has(awardKey)) {
+      throw new EvaluationRefused({ path: input.path, reason: "evaluator award repeats an admitted award key for its project, actor and source id" })
+    }
+    awardKeys.add(awardKey)
     const sha256 = try sha256Hex(input.text)
     admitted.push({ path: input.path, sha256, manifest, event: eventOf(manifest, input.path, sha256), model })
   }

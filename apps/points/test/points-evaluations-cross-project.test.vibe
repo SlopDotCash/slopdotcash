@@ -25,9 +25,11 @@ function repo(projectId: string) {
   }
 }
 
+const alphaExtra = { ...repo("alpha"), id: "acme/alpha-extra", name: "alpha-extra", displayName: "alpha-extra", githubUrl: "https://github.com/acme/alpha-extra", description: "alpha-extra", nodeId: "R_alpha_extra" }
+
 const registry: RepositoryRegistry = {
-  registered: [repo("alpha"), repo("beta")],
-  targets: [repo("alpha"), repo("beta")],
+  registered: [repo("alpha"), alphaExtra, repo("beta")],
+  targets: [repo("alpha"), alphaExtra, repo("beta")],
   projects: [{ id: "alpha", skillSourcePath: "SKILL.md" }, { id: "beta", skillSourcePath: "SKILL.md" }],
 }
 
@@ -83,6 +85,44 @@ it.live(`Award one external source once across projects (spec/points/evaluations
     const sameProject = try outcome([alpha, alphaCopy])
     const crossProject = try outcome([alpha, beta])
     try same({ baseline, sameProject, crossProject }, { baseline: "admitted", sameProject: repeated, crossProject: repeated })
+  }
+  }
+})
+
+function githubManifest(repository: string, id: string, number: number, comment: number) {
+  return {
+    schemaVersion: "1",
+    kind: "evaluated-contribution",
+    id,
+    projectId: "alpha",
+    repository,
+    actor: { id: userNodeId(1101), login: "ada", avatarUrl: "https://avatars.githubusercontent.com/u/1101?v=4", url: "https://github.com/ada", kind: "User" },
+    occurredAt: "2026-10-10T00:00:00.000Z",
+    points: 2,
+    source: {
+      id: "42",
+      kind: "comment",
+      number,
+      title: "Ada GitHub comment",
+      url: `https://github.com/${repository}/issues/${number}#issuecomment-${comment}`,
+    },
+    reason: "Reviewed GitHub contribution with verified evidence and a bounded award.",
+    review: { decisionUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1", reviewedAt: "2026-10-12T00:00:00.000Z", reviewer: "maintainer1" },
+  }
+}
+
+it.live(`Refuse two admitted awards that would share one journal award key (spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once")`, () => effect {
+  const optedIn = JSON.stringify({ id: "alpha", reward: { externalEvaluations: { enabled: true } } })
+  provide webCrypto {
+  const layers = snapshotRegistry([
+    { projectId: "alpha", active: true, revision: 1, manifest: optedIn, manifestSha256: try sha256Hex(optedIn), updatedAt: "2026-10-01T00:00:00.000Z" },
+  ])
+  provide layers {
+    const first = { path: "evaluations/alpha/award-first.json", text: JSON.stringify(githubManifest("acme/alpha", "award_alpha_first", 7, 1001)) }
+    const second = { path: "evaluations/alpha/award-second.json", text: JSON.stringify(githubManifest("acme/alpha-extra", "award_alpha_second", 9, 2002)) }
+    const baseline = try outcome([first])
+    const colliding = try outcome([first, second])
+    try same({ baseline, colliding }, { baseline: "admitted", colliding: "evaluator award repeats an admitted award key for its project, actor and source id" })
   }
   }
 })
