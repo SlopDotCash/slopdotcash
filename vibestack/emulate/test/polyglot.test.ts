@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift blameless-dagster-temporalio SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-blameless-dagster-temporalio-");
+    writeFiles(root, {
+      "src/App.swift": ["import Blameless", "import Dagster", "import Temporalio"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["blameless", "dagster", "temporalio"]);
+  });
+});
