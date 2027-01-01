@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin instantlyai-woodpeckerco-replyio SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-instantlyai-woodpeckerco-replyio-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.instantlyai.Client", "import com.woodpeckerco.Client", "import com.replyio.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["instantlyai", "replyio", "woodpeckerco"]);
+  });
+});
