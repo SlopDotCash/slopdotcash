@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin brightflag-procore-autodesk SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-brightflag-procore-autodesk-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.brightflag.Client", "import com.procore.Client", "import com.autodesk.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["autodesk", "brightflag", "procore"]);
+  });
+});
