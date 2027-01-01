@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
-import {ProjectEscrow, EscrowFactory, IERC20, Purpose} from "../src/ProjectEscrow.sol";
+import {ProjectEscrow, EscrowFactory, ERC1967Proxy, IERC20, Purpose} from "../src/ProjectEscrow.sol";
 import {OpusBase} from "./OpusBase.sol";
 
 contract VaultNext is ProjectEscrow {
@@ -17,6 +17,18 @@ contract FactoryNext is EscrowFactory {
 
 /// @dev A real funded proxy lifecycle: retain obligations and signatures across both upgrades.
 contract UpgradeLifecycleTest is OpusBase {
+    function test_factoryRefusesItsOwnAddressAsAnyRole() public {
+        ProjectEscrow vaultLogic = new ProjectEscrow();
+        EscrowFactory logic = new EscrowFactory();
+        for (uint256 i; i < 4; ++i) {
+            ERC1967Proxy proxy = new ERC1967Proxy(address(logic), "");
+            address[4] memory roles = [REGISTRAR, FEE, AUTHORITY, address(0xABCDE)];
+            roles[i] = address(proxy);
+            vm.expectRevert(ProjectEscrow.InvalidInput.selector);
+            EscrowFactory(address(proxy)).initialize(roles[0], roles[1], roles[2], 0, roles[3], address(vaultLogic));
+        }
+    }
+
     // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
     function test_upgradeFundedVaultAndPayImmediately() public {
         deployWithDelay(0);

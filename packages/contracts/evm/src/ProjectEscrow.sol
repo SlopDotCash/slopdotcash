@@ -1056,7 +1056,9 @@ contract EscrowFactory is Initializable, UUPSUpgradeable, AutomaticPayout {
     ) external initializer {
         if (
             upgradeAuthority_ == address(0) || upgradeAuthority_ == feeRecipient_
-                || upgradeAuthority_ == identityAuthority_
+                || upgradeAuthority_ == identityAuthority_ || upgradeAuthority_ == address(this)
+                || registrar_ == address(this) || feeRecipient_ == address(this)
+                || identityAuthority_ == address(this)
         ) {
             revert ProjectEscrow.InvalidInput();
         }
