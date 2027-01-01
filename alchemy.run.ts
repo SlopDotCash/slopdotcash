@@ -741,13 +741,24 @@ export default Alchemy.Stack(
     assertSlopStageIsolation(stageTarget, reviewed);
     const migrationLedger = verifyPinnedMigrationLedger(rootDir);
 
+    const bundleDir = process.env.SLOP_RELEASE_BUNDLE?.trim() ?? "";
+    const receiptsDir = process.env.SLOP_RELEASE_RECEIPTS?.trim() ?? "";
+    const executePagesPublish = process.env.SLOP_ALCHEMY_PAGES_PUBLISH === "1";
+    const expectedManifestSha256 = process.env.SLOP_RELEASE_MANIFEST_SHA256?.trim();
+    if (!isLocal && executePagesPublish && (!bundleDir || !receiptsDir || !expectedManifestSha256)) {
+      throw new Error(
+        "SLOP_ALCHEMY_PAGES_PUBLISH=1 requires SLOP_RELEASE_BUNDLE, SLOP_RELEASE_RECEIPTS and SLOP_RELEASE_MANIFEST_SHA256",
+      );
+    }
+    const manifest = !isLocal && bundleDir
+      ? verifyReleaseManifest(bundleDir, expectedManifestSha256, envName)
+      : undefined;
+
     const data = yield* provisionDataResources(ctx);
     const core = yield* provisionCoreWorkers(ctx, data);
     const scheduledWorkerNames = yield* provisionScheduledWorkers(ctx, data.slopDb, core.notifyWorker);
 
     const pagesConfig = findReviewedConfig(reviewed, "app", "pages", tier);
-    const bundleDir = process.env.SLOP_RELEASE_BUNDLE?.trim() ?? "";
-    const receiptsDir = process.env.SLOP_RELEASE_RECEIPTS?.trim() ?? "";
     const siteAssetsDir = bundleDir ? path.join(bundleDir, "site") : appDistDir;
     const assets = fs.existsSync(path.join(siteAssetsDir, "index.html"))
       ? hashAssetDirectory(siteAssetsDir)
@@ -829,17 +840,6 @@ export default Alchemy.Stack(
         verification,
       };
     }
-
-    const executePagesPublish = process.env.SLOP_ALCHEMY_PAGES_PUBLISH === "1";
-    const expectedManifestSha256 = process.env.SLOP_RELEASE_MANIFEST_SHA256?.trim();
-    if (executePagesPublish && (!bundleDir || !expectedManifestSha256)) {
-      throw new Error(
-        "SLOP_ALCHEMY_PAGES_PUBLISH=1 requires SLOP_RELEASE_BUNDLE and SLOP_RELEASE_MANIFEST_SHA256",
-      );
-    }
-    const manifest = bundleDir
-      ? verifyReleaseManifest(bundleDir, expectedManifestSha256, envName)
-      : undefined;
 
     const pagesProject = yield* Cloudflare.Pages.Project("SlopPages", {
       name: pagesConfig.file.name,
