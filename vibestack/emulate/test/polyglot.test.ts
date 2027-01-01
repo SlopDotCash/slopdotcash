@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift deepnote-observable-jupyterhub SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-deepnote-observable-jupyterhub-");
+    writeFiles(root, {
+      "src/App.swift": ["import Deepnote", "import Observable", "import Jupyterhub"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deepnote", "jupyterhub", "observable"]);
+  });
+});
