@@ -281,7 +281,7 @@ function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onO
       {shown ? (
         <div id={id} className="flex flex-col gap-1 pb-2 pl-5">
           {unread.length > 0 ? (
-            <Button size="sm" variant="ghost" className="self-end" disabled={busy} aria-label={`Mark these read: ${label}`} onClick={() => onMark(unread)}>
+            <Button size="sm" variant="ghost" className="self-end" disabled={busy} aria-label={`Mark these read: ${label}`} onClick={() => onMark(unread.slice(0, maxNotificationMark))}>
               <CheckCheck aria-hidden /> Mark these read
             </Button>
           ) : null}
