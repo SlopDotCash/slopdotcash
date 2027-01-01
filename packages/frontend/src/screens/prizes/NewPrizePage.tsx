@@ -47,7 +47,7 @@ function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<st
   const id = useId();
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
-  const matches = names.filter((name) => picked.includes(name) || (wanted !== "" && name.toLowerCase().includes(wanted))).slice(0, shownMatches);
+  const matches = [...names.filter((name) => picked.includes(name)), ...names.filter((name) => !picked.includes(name) && wanted !== "" && name.toLowerCase().includes(wanted)).slice(0, shownMatches)];
   return (
     <fieldset className="flex min-w-0 flex-col gap-3">
       <legend className="mb-2 text-sm font-medium text-foreground">Repos</legend>
