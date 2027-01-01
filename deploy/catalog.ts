@@ -50,9 +50,10 @@ export const PRODUCTION_DOMAINS: readonly string[] = [
   "identity.slop.cash",
 ];
 
-export const PINNED_MIGRATION_COUNT = 164;
+export const PINNED_MIGRATION_COUNT = 249;
 export const PINNED_MIGRATION_LEDGER_SHA256 =
-  "41bc60076356a4b31cf6bed63514f0d3273940e7a3306a272837adc9f923a87f";
+  "01855b52864833c21878bda0ca86917d22232543230a6a5291d39ad5008f3683";
+const APPENDED_MIGRATION_FROM = 164;
 
 const MAINNET_MARKERS = [
   "base-mainnet",
@@ -561,9 +562,9 @@ export function assertSlopStageIsolation(
 export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerResult {
   const migrationsDir = path.join(rootDir, "migrations");
   const names = fs.readdirSync(migrationsDir).sort(byteOrder);
-  if (names.length < PINNED_MIGRATION_COUNT) {
+  if (names.length !== PINNED_MIGRATION_COUNT) {
     throw new Error(
-      `Migration ledger has ${String(names.length)} files; expected at least ${String(PINNED_MIGRATION_COUNT)}`,
+      `Migration ledger has ${String(names.length)} files; expected exactly ${String(PINNED_MIGRATION_COUNT)}: adding a migration must extend the pin in the same change`,
     );
   }
   const lines: string[] = [];
@@ -576,7 +577,7 @@ export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerRes
     if (!stat.isFile() || stat.size > MAX_MIGRATION_BYTES) {
       throw new Error(`migrations/${name} is not a bounded regular file`);
     }
-    if (index >= PINNED_MIGRATION_COUNT) {
+    if (index >= APPENDED_MIGRATION_FROM) {
       if (!APPENDED_MIGRATION_PATTERN.test(name)) {
         throw new Error(`migrations/${name} is not a valid 0200_* appended migration`);
       }
@@ -586,7 +587,6 @@ export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerRes
       }
       seenAppendedPrefixes.add(prefix);
       appended.push(name);
-      continue;
     }
     const digest = sha256Hex(fs.readFileSync(filePath));
     lines.push(`${name}\t${digest}`);

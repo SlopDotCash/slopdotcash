@@ -158,11 +158,11 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     }
   });
 
-  it("verifies the 164 pinned SQL migrations and Pages routes", () => {
+  it("verifies the pinned SQL migration ledger and Pages routes", () => {
     const ledger = verifyPinnedMigrationLedger(rootDir);
     expect(ledger.pinnedCount).toBe(PINNED_MIGRATION_COUNT);
     expect(ledger.pinnedSha256).toBe(PINNED_MIGRATION_LEDGER_SHA256);
-    expect(ledger.count).toBeGreaterThanOrEqual(PINNED_MIGRATION_COUNT);
+    expect(ledger.count).toBe(PINNED_MIGRATION_COUNT);
 
     const routes = loadPagesRoutes(rootDir);
     expect(routes).toContain("/api/v1/*");
