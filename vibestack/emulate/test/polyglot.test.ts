@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust terminus-rollworks-pathfactory crates", () => {
+    const root = makeTempDir("vs-emu-rust-terminus-rollworks-pathfactory-");
+    writeFiles(root, {
+      "src/main.rs": ["use terminus::Client;", "use rollworks::Client;", "use pathfactory::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pathfactory", "rollworks", "terminus"]);
+  });
+});
