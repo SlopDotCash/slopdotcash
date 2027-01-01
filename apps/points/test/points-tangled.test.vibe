@@ -11,6 +11,7 @@ import { admitManifests } from "../src/evaluations/manifests.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import type { TangledChange } from "../src/client/tangledChange.vibe"
 import { tangled } from "../src/programs/tangled.vibe"
+import { linkedAccounts } from "../src/tangled/read.vibe"
 import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
 import { type TangledWorld, captureStamp, servedRecord, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl, slopProject } from "./support/tangled.ts"
 import { userNodeId } from "./support/u10/actors.ts"
@@ -327,4 +328,16 @@ it.live(`Prepare Slop awards from Slop's Tangled copy and refuse a project with 
       })
     })
   }
+})
+
+it.live(`Refuse Tangled links that are not one-to-one (spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account")`, () => effect {
+  const ada = "did:plc:adaadaadaadaadaadaadaada"
+  const grace = "did:plc:gracegracegracegracegrac"
+  const worldWith = (links: TangledWorld["links"]): TangledWorld => ({ tickets: [], links, unsaved: new Set(), records: new Map(), handles: new Map(), saves: [], optedIn: true, projectOutages: 0, projectReads: 0 })
+  const outcome = (links: TangledWorld["links"]): string => Effect.map(Effect.provide(linkedAccounts(), outboundVia(fetcherOf(worldWith(links)))), (accounts) => `links:${accounts.size}`) catch (error) => error._tag
+  try same({
+    duplicateAccount: outcome([linkOf(ada, 1101, "ada"), linkOf(ada, 1102, "grace")]),
+    duplicateMember: outcome([linkOf(ada, 1101, "ada"), linkOf(grace, 1101, "ada")]),
+    oneToOne: outcome([linkOf(ada, 1101, "ada"), linkOf(grace, 1102, "grace")]),
+  }, { duplicateAccount: "FeedRefused", duplicateMember: "FeedRefused", oneToOne: "links:2" })
 })

@@ -113,8 +113,11 @@ export effect function completedTickets(copy: TangledCopy) {
 export effect function linkedAccounts() {
   const links = try decodedFeed(TangledLinks, try json("Tangled links", `${slopOrigin}${tangledLinks.path}`), "Tangled links", "The Tangled links have an unexpected shape")
   const accounts = new Map<string, TangledLinkEntry>()
+  const members = new Set<string>()
   for (const link of links.links) {
     if (!githubId.test(link.githubId)) throw new FeedRefused({ feed: "Tangled links", reason: "A Tangled link has an invalid GitHub id" })
+    if (accounts.has(link.did) || members.has(link.githubId)) throw new FeedRefused({ feed: "Tangled links", reason: "The Tangled links repeat an account or a member" })
+    members.add(link.githubId)
     accounts.set(link.did, link)
   }
   return accounts
