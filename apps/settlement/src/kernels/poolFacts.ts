@@ -20,6 +20,11 @@ export interface PoolFacts {
   readonly withdrawnSince: boolean;
   readonly pledgeSupport: boolean;
   readonly pledged: Amount;
+  readonly hour: number;
+  readonly freeAll: Amount;
+  readonly earlierAmount: Amount;
+  readonly lockedElsewhere: Amount;
+  readonly heldSinceStart: Amount;
 }
 
 export interface FactsMonthStart {
@@ -98,18 +103,37 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
     return [{ first, held: fresh && holds > first.freeBalance ? holds : first.freeBalance, withdrawnNow: vault.totalGrossWithdrawn }];
   });
   const priorOwed = prior >= FIRST_PERIOD && counted.some(earlier);
+  const priorPending = nowSeconds < cutoffAt(prior);
+  const earlierCap = prior >= FIRST_PERIOD && paying.some(earlier) ? pool.capFor(prior) : 0n;
+  const openFor = (chosen: (period: Period) => boolean) =>
+    sum(pledging.flatMap((vault) => (vault.pledges ?? []).filter((pledge) => pledge.open && chosen(pledge.period)).map((pledge) => pledge.amount)));
+  const openPrior = openFor((pledged) => pledged === prior);
+  const countedAsOwed = priorPending ? earlierCap : 0n;
+  const held = paying.map((vault) => {
+    const free = vault.freeBalance ?? 0n;
+    const first = vault.monthStarts?.find((start) => start.period === period);
+    if (first === undefined) return free;
+    const withdrawn = (vault.totalGrossWithdrawn ?? first.totalGrossWithdrawn) - first.totalGrossWithdrawn;
+    const since = withdrawn > 0n ? free + withdrawn : free;
+    return since > first.freeBalance ? since : first.freeBalance;
+  });
   return {
     read,
     monthlyPool: pool.monthlyPool,
     period,
     amount: toAmount(pool.capFor(period)),
     priorAmount: toAmount(priorOwed ? pool.capFor(prior) : 0n),
-    priorPending: nowSeconds < cutoffAt(prior),
+    priorPending,
     freeNow: toAmount(sum(counted.map((vault) => vault.freeBalance ?? 0n))),
     monthStartRead: firstReads.length > 0,
     freeAtStart: toAmount(sum(firstReads.map(({ held }) => held))),
     withdrawnSince: firstReads.some(({ first, withdrawnNow }) => withdrawnNow !== undefined && withdrawnNow > first.totalGrossWithdrawn),
     pledgeSupport: pledging.length > 0,
     pledged: toAmount(sum(pledging.flatMap((vault) => (vault.pledges ?? []).filter((pledge) => pledge.period === period).map((pledge) => pledge.amount)))),
+    hour: Math.floor(nowSeconds / 3600),
+    freeAll: toAmount(sum(paying.map((vault) => vault.freeBalance ?? 0n))),
+    earlierAmount: toAmount(earlierCap),
+    lockedElsewhere: toAmount(openFor((pledged) => pledged !== period && pledged !== prior) + (openPrior > countedAsOwed ? openPrior - countedAsOwed : 0n)),
+    heldSinceStart: toAmount(sum(held)),
   };
 }

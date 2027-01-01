@@ -448,6 +448,19 @@ pure val unlistedSharesValues = Set(0, 1, 2)
 
 ### Pool funding is Funded, Withdrawn or points only
 
+From 12 January 2027 at 00:00 UTC (`heldMonthStartsAtHours`) a month is Funded
+as soon as the vaults hold it (operator decision, 1 January 2027, replacing the
+15 November 2026 rule that a month is promised only from the first read of the
+1st). A current read of a positive amount is Funded when the free funds of the
+project's paying vaults, with or without month locks, cover this month's
+amount, last month's until its cutoff when a paying vault was there before this
+month, and the funds locked for any other month (`holdsThisMonth`), or when the
+month's own pledges reach its amount. It does not matter when the money came in,
+and no lock is needed. A withdrawal that leaves less takes the month off again:
+it is Withdrawn when the 1st had held it, otherwise points only. Reads that are
+loading, stale or failed show no amount, as before. Everything below describes
+the months until then.
+
 The operator decision of 15 November 2026 (PRD section 6) shows a monthly
 pool's vault-backed amount on cards, lists, project and funding pages only when the
 project's recorded vaults on paying networks hold it, from cached finalized
@@ -489,16 +502,28 @@ type PoolRead = PoolLoading | PoolCurrent | PoolStale | PoolFailed
 type PoolDisplay = PoolFunded | PoolWithdrawn | PointsOnly
 type PoolFacts = { read: PoolRead, monthlyPool: bool, period: int, amount: M::Amount, priorAmount: M::Amount,
   priorPending: bool, freeNow: M::Amount, monthStartRead: bool, freeAtStart: M::Amount, withdrawnSince: bool,
-  pledgeSupport: bool, pledged: M::Amount }
+  pledgeSupport: bool, pledged: M::Amount, hour: int, freeAll: M::Amount, earlierAmount: M::Amount,
+  lockedElsewhere: M::Amount, heldSinceStart: M::Amount }
 pure val fundedOnFirstFrom = 202612
+pure val heldMonthStartsAtHours = 499920
+pure def heldRuleRuns(pool: PoolFacts): bool = pool.hour >= heldMonthStartsAtHours
+pure def heldOwed(pool: PoolFacts): M::Amount =
+  if (pool.priorPending) M::addAmounts(pool.amount, pool.earlierAmount) else pool.amount
 pure def owedNow(pool: PoolFacts): M::Amount =
-  if (pool.priorPending) M::addAmounts(pool.amount, pool.priorAmount) else pool.amount
+  if (heldRuleRuns(pool)) heldOwed(pool)
+  else if (pool.priorPending) M::addAmounts(pool.amount, pool.priorAmount) else pool.amount
+pure def shownPool(pool: PoolFacts): bool = pool.read == PoolCurrent and pool.monthlyPool and M::positiveAmount(pool.amount)
+pure def holdsThisMonth(pool: PoolFacts): bool = shownPool(pool)
+  and ((pool.pledgeSupport and M::compareAmounts(pool.pledged, pool.amount) >= 0)
+    or M::compareAmounts(pool.freeAll, M::addAmounts(heldOwed(pool), pool.lockedElsewhere)) >= 0)
 pure def promisedAtStart(pool: PoolFacts): bool = pool.monthStartRead
   and M::compareAmounts(pool.freeAtStart, M::addAmounts(pool.amount, pool.priorAmount)) >= 0
 pure def poolDisplay(pool: PoolFacts): PoolDisplay =
   val coversNow = M::compareAmounts(pool.freeNow, owedNow(pool)) >= 0
   if (pool.read != PoolCurrent or not(pool.monthlyPool) or not(M::positiveAmount(pool.amount))) PointsOnly
   else if (pool.pledgeSupport and M::compareAmounts(pool.pledged, pool.amount) >= 0) PoolFunded
+  else if (heldRuleRuns(pool))
+    (if (holdsThisMonth(pool)) PoolFunded else if (pool.withdrawnSince and promisedAtStart(pool)) PoolWithdrawn else PointsOnly)
   else if (pool.period < fundedOnFirstFrom) (if (coversNow) PoolFunded else PointsOnly)
   else if (not(promisedAtStart(pool))) PointsOnly
   else if (coversNow) PoolFunded
@@ -508,9 +533,18 @@ pure def lawOnlyCurrentReadsShowMoney(pool: PoolFacts): bool =
 pure def lockedByPledges(pool: PoolFacts): bool = pool.read == PoolCurrent and pool.monthlyPool
   and M::positiveAmount(pool.amount) and pool.pledgeSupport and M::compareAmounts(pool.pledged, pool.amount) >= 0
 pure def lawFundedIsCovered(pool: PoolFacts): bool =
-  (poolDisplay(pool) == PoolFunded and not(lockedByPledges(pool))) implies M::compareAmounts(pool.freeNow, owedNow(pool)) >= 0
+  (poolDisplay(pool) == PoolFunded and not(lockedByPledges(pool)))
+    implies (if (heldRuleRuns(pool)) holdsThisMonth(pool) else M::compareAmounts(pool.freeNow, owedNow(pool)) >= 0)
+pure def lawAHeldMonthIsFunded(pool: PoolFacts): bool =
+  (heldRuleRuns(pool) and shownPool(pool)) implies (poolDisplay(pool) == PoolFunded) == holdsThisMonth(pool)
+pure def lawTheFirstReadDecidesNothingOnceHeldCounts(pool: PoolFacts): bool =
+  (heldRuleRuns(pool) and poolDisplay(pool) == PoolFunded)
+    implies poolDisplay({ ...pool, monthStartRead: false, freeAtStart: M::zero }) == PoolFunded
+pure def lawAnEarlierMonthStillOwedCountsFirst(pool: PoolFacts): bool =
+  (heldRuleRuns(pool) and pool.priorPending and not(lockedByPledges(pool)) and poolDisplay(pool) == PoolFunded)
+    implies M::compareAmounts(pool.freeAll, M::addAmounts(pool.amount, pool.earlierAmount)) >= 0
 pure def lawPromiseNeedsTheFirst(pool: PoolFacts): bool =
-  (pool.period >= fundedOnFirstFrom and poolDisplay(pool) != PointsOnly and not(lockedByPledges(pool))) implies promisedAtStart(pool)
+  (not(heldRuleRuns(pool)) and pool.period >= fundedOnFirstFrom and poolDisplay(pool) != PointsOnly and not(lockedByPledges(pool))) implies promisedAtStart(pool)
 pure def lawWithdrawnNeedsWithdrawal(pool: PoolFacts): bool =
   poolDisplay(pool) == PoolWithdrawn implies pool.withdrawnSince and promisedAtStart(pool)
 pure def lawPledgedMonthIsLockedFunded(pool: PoolFacts): bool =
@@ -669,28 +703,36 @@ pure def lawOnlyATokenIsNamedAsOne(projectToken: bool): bool = (paidInSuffix(pro
 
 While the month is Funded, the owner withdrawal form on Slop's pages refuses
 an amount that would leave the withdrawing vault's free balance, as the
-withdrawal review just read it (`vaultFree`), below what is owed now
+withdrawal review just read it (`vaultFree`), below what is owed now and, from
+12 January 2027, the funds locked for other months (`keptNow`)
 (development `src/VaultActions.tsx:268–289` at `67fd54fd4`). A vault without month locks does
 not enforce this; for it the refusal is a promise of Slop's pages only. A
-vault with month locks, and a month Funded by its pledges
-(`lockedByPledges`), is guarded by the contract's locks instead
+month Funded by its pledges (`lockedByPledges`), and until 12 January 2027 a
+vault with month locks, is guarded by the contract's locks instead
 ([month locks](./vaultLocks.md), `withdrawalAllowed`): both lie outside
 `withdrawalAllowedOnSlopPages`, which still refuses in every Funded month,
 so a review calls it only through `withdrawalAllowed`.
 
 ```quint
+pure def keptNow(pool: PoolFacts): M::Amount =
+  if (heldRuleRuns(pool)) M::addAmounts(owedNow(pool), pool.lockedElsewhere) else owedNow(pool)
 pure def withdrawalAllowedOnSlopPages(pool: PoolFacts, vaultFree: M::Amount, withdrawal: M::Amount): bool =
   poolDisplay(pool) != PoolFunded
-    or M::compareAmounts(vaultFree, M::addAmounts(owedNow(pool), withdrawal)) >= 0
+    or M::compareAmounts(vaultFree, M::addAmounts(keptNow(pool), withdrawal)) >= 0
 pure def lawWithdrawalKeepsPromise(pool: PoolFacts, vaultFree: M::Amount, withdrawal: M::Amount): bool =
   (poolDisplay(pool) == PoolFunded and withdrawalAllowedOnSlopPages(pool, vaultFree, withdrawal))
-    implies M::compareAmounts(vaultFree, M::addAmounts(owedNow(pool), withdrawal)) >= 0
+    implies M::compareAmounts(vaultFree, M::addAmounts(keptNow(pool), withdrawal)) >= 0
 pure def lawUnpromisedMonthNeverRefuses(pool: PoolFacts, vaultFree: M::Amount, withdrawal: M::Amount): bool =
   poolDisplay(pool) != PoolFunded implies withdrawalAllowedOnSlopPages(pool, vaultFree, withdrawal)
 pure val fundedPool: PoolFacts = { read: PoolCurrent, monthlyPool: true, period: 202612, amount: List(10),
   priorAmount: List(10), priorPending: true, freeNow: List(25), monthStartRead: true, freeAtStart: List(20), withdrawnSince: false,
-  pledgeSupport: false, pledged: List(0) }
-pure val poolValues = Set(fundedPool, { ...fundedPool, read: PoolStale }, { ...fundedPool, freeNow: List(15), withdrawnSince: true },
+  pledgeSupport: false, pledged: List(0), hour: 0, freeAll: List(25), earlierAmount: List(10), lockedElsewhere: List(0),
+  heldSinceStart: List(25) }
+pure val heldPool: PoolFacts = { ...fundedPool, period: 202701, hour: heldMonthStartsAtHours, monthStartRead: true, freeAtStart: List(0) }
+pure val poolValues = Set(heldPool, { ...heldPool, freeAll: List(15) }, { ...heldPool, freeAll: List(15), priorPending: false },
+  { ...heldPool, pledgeSupport: true, freeNow: List(0), lockedElsewhere: List(6) }, { ...heldPool, pledgeSupport: true, freeNow: List(0), lockedElsewhere: List(5) },
+  { ...heldPool, freeAll: List(5), freeNow: List(5), freeAtStart: List(20), withdrawnSince: true }, { ...heldPool, read: PoolFailed },
+  fundedPool, { ...fundedPool, read: PoolStale }, { ...fundedPool, freeNow: List(15), withdrawnSince: true },
   { ...fundedPool, freeAtStart: List(15) }, { ...fundedPool, period: 202611, monthStartRead: false },
   { ...fundedPool, pledgeSupport: true, pledged: List(10), freeNow: List(0), monthStartRead: false, freeAtStart: List(0) },
   { ...fundedPool, pledgeSupport: true, pledged: List(5), freeNow: List(0), monthStartRead: false, freeAtStart: List(0) })

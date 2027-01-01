@@ -34,7 +34,7 @@ export function vaultedFunding(projects: ReadonlyArray<RegistryManifest>, now: n
   const period = Number(new Date(now).toISOString().slice(0, 7).replace("-", ""))
   return new Map(projects.map((project) => {
     const funded = Option.isSome(vaulted(project.manifest)) ? [1] : [0]
-    return [project.projectId, { read: "PoolCurrent", monthlyPool: project.manifest.includes('"monthly-pool"'), period, amount: [1], priorAmount: [0], priorPending: false, freeNow: funded, monthStartRead: true, freeAtStart: funded, withdrawnSince: false, pledgeSupport: false, pledged: [0] }] as const
+    return [project.projectId, { read: "PoolCurrent", monthlyPool: project.manifest.includes('"monthly-pool"'), period, amount: [1], priorAmount: [0], priorPending: false, freeNow: funded, monthStartRead: true, freeAtStart: funded, withdrawnSince: false, pledgeSupport: false, pledged: [0], hour: 0, freeAll: funded, earlierAmount: [0], lockedElsewhere: [0], heldSinceStart: funded }] as const
   }))
 }
 

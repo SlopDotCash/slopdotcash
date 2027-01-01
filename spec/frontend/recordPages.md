@@ -102,8 +102,7 @@ page reads the current registry and this month's pool funding as Home does
 when the current registry lists it as active and its pool shows Funded on a
 current funding read (`P::poolDisplay`, [pool funding](./projections.md)): a
 monthly pool whose amount for this month, its month override resolved, is
-positive and is held by the vaults' first read of the 1st or locked by
-pledges. Every such project is also listed this month by /sponsors and agent
+positive and is held by the vaults now or locked by pledges. Every such project is also listed this month by /sponsors and agent
 discovery (`PL::listedThisMonth`). A configured or pledged amount the vaults
 do not hold, a zero amount, a paused
 project, another reward kind, and a project the current registry does not
