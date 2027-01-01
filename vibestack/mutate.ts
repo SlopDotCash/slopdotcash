@@ -298,7 +298,7 @@ export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Pr
       const bodySpan = findDefBodySpan(spec.qnt, defName);
       if (!bodySpan) return;
       const spans = extractConjunctSpans(spec.qnt, bodySpan);
-      if (spans.length < 2) return;
+      if (spans.length < 2 || spans.length !== irConjuncts.length) return;
       targets.push({ def: defName, kind, spans });
     };
 
