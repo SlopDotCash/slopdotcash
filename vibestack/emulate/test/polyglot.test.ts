@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift anecdotes-trustcloud-eramba SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-anecdotes-trustcloud-eramba-");
+    writeFiles(root, {
+      "src/App.swift": ["import Anecdotes", "import Trustcloud", "import Eramba"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anecdotes", "eramba", "trustcloud"]);
+  });
+});
