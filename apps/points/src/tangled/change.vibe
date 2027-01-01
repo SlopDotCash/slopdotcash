@@ -53,13 +53,15 @@ function counted(patch: string | undefined, sign: "+" | "-") {
 }
 
 effect function commitsOf(clone: string, base: string, head: string) {
-  const listing = try text(clone, ["log", "-z", "--reverse", `--max-count=${maximumCommits}`, "--format=%H%x1f%P%x1f%ct%x1f%B", `${base}..${head}`])
+  const listing = try text(clone, ["log", "-z", "--reverse", `--max-count=${maximumCommits + 1}`, "--format=%H%x1f%P%x1f%ct%x1f%B", `${base}..${head}`])
+  const entries = listing.split("\0").filter((value) => value !== "")
+  const truncated = entries.length > maximumCommits
   const commits: TangledChangeCommit[] = []
-  for (const entry of listing.split("\0").filter((value) => value !== "")) {
+  for (const entry of truncated ? entries.slice(1) : entries) {
     const [sha = "", parents = "", seconds = "", message = ""] = entry.split("\u001f")
     commits.push({ sha, parents: parents.split(" ").filter((parent) => parent !== ""), at: try isoAt(Number(seconds) * 1000), message: message.trim().slice(0, 4000) })
   }
-  return commits
+  return { commits, truncated }
 }
 
 effect function policyOf(clone: string, base: string) {
@@ -93,6 +95,8 @@ export effect function changeOf(copy: TangledCopy, clone: string, ticket: Comple
   if (named.length > maximumFiles) limitations.push(`${named.length - maximumFiles} changed files are not listed.`)
   if (omitted > 0) limitations.push(`The patch text of ${omitted} changed files is left out because the change is too large to supply whole.`)
   if (landing.commit === head) limitations.push("The branch was fast-forwarded, so only the last commit is certain to be this pull request's own work and only it is supplied.")
+  const listed = try commitsOf(clone, base, head)
+  if (listed.truncated) limitations.push(`Only the newest ${maximumCommits} commits are listed; earlier commits in this change are left out.`)
   return {
     ticket: ticket.ticket,
     uri: `at://${copy.repoDid}/org.tangled.track.ticket/${ticket.ticket}`,
@@ -108,7 +112,7 @@ export effect function changeOf(copy: TangledCopy, clone: string, ticket: Comple
     mergedAt: landing.at,
     policy: try policyOf(clone, base),
     files,
-    commits: try commitsOf(clone, base, head),
+    commits: listed.commits,
     limitations,
   } satisfies TangledChange
 }
