@@ -40,8 +40,10 @@ function projectOf(route: Route, boot: RegistryBoot): RegistryProject | undefine
   return route.kind === "Cycle" ? listed ?? findHistoricalProject(boot, route.projectId) : listed;
 }
 
+const encodeSegment = (segment: string) => (segment === "." ? "%252E" : segment === ".." ? "%252E%252E" : encodeURIComponent(segment));
+
 const filled = (pattern: string, segments: Readonly<Record<string, string>>) =>
-  pattern.replace(/:(\w+)/gu, (_, key: string) => encodeURIComponent(segments[key] ?? ""));
+  pattern.replace(/:(\w+)/gu, (_, key: string) => encodeSegment(segments[key] ?? ""));
 
 export interface PrizeRecord {
   readonly title: string;
