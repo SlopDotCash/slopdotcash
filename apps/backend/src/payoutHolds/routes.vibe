@@ -7,6 +7,7 @@ import { TEAM_GITHUB_IDS } from "@repo/platform/team"
 import { type Hold, administratorPlaces, reasonAccepted, releasesHold } from "../../gen/backend__payoutHolds.effect.vibe"
 import { type AcceptListBody, type PayoutHoldView, type PlaceHoldBody, type ReleaseHoldBody, acceptTreasuryList, payoutHolds, placePayoutHold, releasePayoutHold } from "../client/payoutHolds.vibe"
 import { openHold, payoutHoldsSwitchedOn, placed } from "./holds.vibe"
+import { reasonCharacters } from "./reason.ts"
 
 schema HoldRow {
   readonly id: number
@@ -76,12 +77,12 @@ effect function place(actor: Actor, input: PlaceHoldBody) {
   if (!(try payoutHoldsSwitchedOn())) throw refused(409, "holds_off", "Payout holds are not switched on yet. Nothing was changed, and this account can still be paid.")
   const reason = input.reason.trim()
   if (!accountPattern.test(input.githubId)) throw refused(422, "invalid_account", "Enter the account's GitHub number.")
-  if (!reasonAccepted(reason.length)) throw refused(422, "reason_required", reasonRule)
+  if (!reasonAccepted(reasonCharacters(reason))) throw refused(422, "reason_required", reasonRule)
   const known = try first(LoginRow, sql`SELECT m.login FROM points_members m WHERE m.github_id = ${input.githubId}`)
   if (known !== undefined && known.login.toLowerCase() !== input.login.trim().toLowerCase()) throw refused(422, "login_mismatch", `Account ${input.githubId} is ${known.login}. Check the number and the login.`)
   const open: Hold[] = (try rows(HoldRow, sql`SELECT h.id, h.github_user_id, NULL AS login, h.source, h.evidence, h.reason, h.placed_by, h.placed_at, NULL AS released_reason, NULL AS released_by, NULL AS released_at FROM payout_holds h WHERE h.github_user_id = ${input.githubId} AND h.source = 'administrator' AND ${openHold}`))
     .map(() => ({ source: "ByAdministrator", evidence: "", released: false }))
-  if (!administratorPlaces(true, reason.length, open)) throw refused(409, "already_held", "This account is already on hold.")
+  if (!administratorPlaces(true, reasonCharacters(reason), open)) throw refused(409, "already_held", "This account is already on hold.")
   try (try D1).run(placed(input.githubId, "administrator", "", reason, actor.githubId, try isoNow()))
   return try listed(actor)
 }
@@ -91,13 +92,13 @@ effect function release(actor: Actor, input: ReleaseHoldBody) {
   const owner = owners.includes(actor.githubId)
   if (!owner) throw refused(403, "owner_required", "Only an owner can release a payout hold.")
   const reason = input.reason.trim()
-  if (!reasonAccepted(reason.length)) throw refused(422, "reason_required", reasonRule)
+  if (!reasonAccepted(reasonCharacters(reason))) throw refused(422, "reason_required", reasonRule)
   const row = try first(ReleaseRow, sql`SELECT ${openHold} AS open, (h.source = 'listed_wallet' AND EXISTS (SELECT 1 FROM treasury_list t JOIN treasury_list_wallets w ON w.copy_id = t.copy_id AND w.address = h.evidence)) AS listed,
     EXISTS (SELECT 1 FROM effective_payment_wallet_claims e JOIN payment_wallet_authorizations a ON a.claim_id = e.id AND a.github_user_id = e.github_user_id
       WHERE e.github_user_id = h.github_user_id AND h.evidence = CASE WHEN e.wallet_address LIKE '0x%' THEN lower(e.wallet_address) ELSE e.wallet_address END) AS current FROM payout_holds h WHERE h.id = ${input.holdId}`)
   if (row === undefined) throw refused(404, "not_found", "There is no such hold.")
   if (row.listed === 1 && row.current === 1) throw refused(409, "wallet_listed", "This wallet is on the Treasury list and still registered to the account.")
-  if (!releasesHold({ administrator: true, owner, reasonLength: reason.length, open: row.open === 1, walletListed: row.listed === 1, walletCurrent: row.current === 1 })) throw refused(409, "already_released", "This hold is already released.")
+  if (!releasesHold({ administrator: true, owner, reasonLength: reasonCharacters(reason), open: row.open === 1, walletListed: row.listed === 1, walletCurrent: row.current === 1 })) throw refused(409, "already_released", "This hold is already released.")
   const write = effect {
     return try (try D1).run(sql`INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) VALUES (${input.holdId}, ${reason}, ${actor.githubId}, ${try isoNow()})`)
   }
