@@ -112,6 +112,8 @@ function extractDeployedUrl(output: string): string | undefined {
       const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
       if (origin) return origin;
     }
+  }
+  for (const allowNonRootPath of [false, true]) {
     if (matches) {
       for (const candidate of matches.toReversed()) {
         const origin = cleanOriginCandidate(candidate, allowNonRootPath);
