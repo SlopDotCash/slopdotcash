@@ -193,6 +193,7 @@ export async function checkReferralFiles(options: {
         Date.parse(file.generatedAt) >= Date.parse(periodBounds(period).end) &&
         Date.parse(file.generatedAt) <= options.now.getTime() &&
         file.parameters.claimChain === "robinhood" &&
+        file.parameters.tokenDecimals === 6 &&
         Array.isArray(file.accruals) &&
         Array.isArray(file.referrers),
       "referral_file_identity_mismatch",
