@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust intercom-drift-zendesk crates", () => {
+    const root = makeTempDir("vs-emu-rust-intercom-drift-zendesk-");
+    writeFiles(root, {
+      "src/main.rs": ["use intercom::Client;", "use drift::Client;", "use zendesk::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drift", "intercom", "zendesk"]);
+  });
+});
