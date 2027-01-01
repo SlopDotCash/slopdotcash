@@ -37,4 +37,12 @@ describe("trustedArtifacts opaque-upload identity", () => {
     const other = "https://github.com/user-attachments/assets/bbbbbbbb-1111-2222-3333-444444444444";
     expect(trustedArtifacts(`${lower}\n${other}`, [])).toHaveLength(2);
   });
+
+  it("reads repository case variants of one release upload as one artifact", () => {
+    const text = [
+      "https://github.com/Owner/Repo/releases/download/pr-evidence/shot.png",
+      "https://github.com/owner/repo/releases/download/pr-evidence/shot.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["owner/repo"])).toHaveLength(1);
+  });
 });
