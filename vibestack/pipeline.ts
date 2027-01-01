@@ -2538,7 +2538,7 @@ export async function main(argv = process.argv.slice(2)) {
     } else if (command === "cache" && args[0] === "why" && args.slice(1).every((arg) => arg === "--json")) {
       const explained = explainMisses(root);
       console.log(args.includes("--json") ? JSON.stringify(explained) : showMisses(explained));
-    } else if (command === "conformance" && args.every((arg) => arg === "--nightly" || !arg.startsWith("-"))) {
+    } else if (command === "conformance" && args.filter((arg) => arg !== "--nightly").length <= 1 && args.every((arg) => arg === "--nightly" || !arg.startsWith("-"))) {
       const nightly = args.includes("--nightly");
       const moduleName = args.find((arg) => !arg.startsWith("-"));
       const ok = await runConformanceCommand(root, moduleName, nightly ? "nightly" : "normal", lockProject);
