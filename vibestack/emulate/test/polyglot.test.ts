@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names intercom-drift-zendesk hosts", () => {
+    const root = makeTempDir("vs-emu-intercom-drift-zendesk-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.intercom.com\";", "export const u1 = \"https://api.drift.com\";", "export const u2 = \"https://api.zendesk.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drift", "intercom", "zendesk"]);
+  });
+});
