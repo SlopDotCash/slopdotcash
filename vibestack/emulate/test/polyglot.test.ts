@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin inngest-windmillapps-retoolapps SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-inngest-windmillapps-retoolapps-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.inngest.Client", "import com.windmillapps.Client", "import com.retoolapps.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["inngest", "retoolapps", "windmillapps"]);
+  });
+});
