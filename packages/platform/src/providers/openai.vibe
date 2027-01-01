@@ -51,6 +51,8 @@ export function responsesAnswer(body: unknown): Answer {
   const messages = items.filter((item) => item?.type === "message")
   const [message] = messages
   const content = Array.isArray(message?.content) ? message.content.map(recordOf) : []
+  if (messages.length === 1 && message?.role === "assistant" && content.length === 1 && content[0]?.type === "refusal")
+    return { kind: "stopped", category: "Refused", reason: "refusal" }
   const text = boundedText(content[0]?.text, Number.MAX_SAFE_INTEGER)
   if (
     items.length === 0 ||
