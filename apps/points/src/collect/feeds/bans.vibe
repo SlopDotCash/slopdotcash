@@ -53,7 +53,7 @@ export effect function participationBans(retainedActorNodeIds: Iterable<string> 
       throw error
     }
     if (account === undefined) continue
-    if (String(account.id) !== ban.githubId) try refuse("GitHub returned a different account for a ban")
+    if (String(account.id) !== ban.githubId || String(githubUserIdFromNodeId(account.node_id)) !== ban.githubId) try refuse("GitHub returned a different account for a ban")
     bans.set(account.node_id, bannedAt)
   }
   return bans

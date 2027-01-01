@@ -6977,3 +6977,26 @@ import { seededGithub, slopbotFake } from fakes
     }
   }), { timeout: 120_000 })
 }
+
+it.live('A ban lookup whose GitHub node id names a different account is refused, not keyed to that account (spec/backend/access.md, "A ban blocks new awards while funded awards stay payable")', () => effect {
+  const fake = try Effect.try(() => githubFake())
+  try Effect.try(() => fake.world.addUser({ id: 42, login: "ada", nodeId: "MDQ6VXNlcjQz" }))
+  try Effect.try(() => fake.world.addUser({ id: 43, login: "bea", nodeId: "MDQ6VXNlcjQz" }))
+  const net = scripted(fake)
+  const bannedAt = "2026-12-01T00:00:00.000Z"
+  net.reply(accountBanFeedUrl, { json: banFeed([{ githubId: "42", bannedAt }]) }, { json: banFeed([{ githubId: "43", bannedAt }]) })
+  const live = Layer.mergeAll(Layer.provideMerge(github({ userAgent: "slop-points-test" }), outboundVia(net.fetcher)), webCrypto)
+  provide live {
+    const mismatched = try Effect.flip(participationBans())
+    const valid = try participationBans()
+    try Effect.try(() => assert.deepStrictEqual({
+      mismatched: `${mismatched._tag}: ${mismatched.reason}`,
+      valid: [...valid.entries()],
+      unexpected: net.unexpected,
+    }, {
+      mismatched: "FeedRefused: GitHub returned a different account for a ban",
+      valid: [["MDQ6VXNlcjQz", bannedAt]],
+      unexpected: [],
+    }))
+  }
+})
