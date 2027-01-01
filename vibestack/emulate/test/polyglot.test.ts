@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin arangodb-neo4j-tigergraph SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-arangodb-neo4j-tigergraph-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.arangodb.Client", "import com.neo4j.Client", "import com.tigergraph.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arangodb", "neo4j", "tigergraph"]);
+  });
+});
