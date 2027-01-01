@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin campaignmonitor-constantcontact-activecampaign SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-campaignmonitor-constantcontact-activecampaign-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.campaignmonitor.Client", "import com.constantcontact.Client", "import com.activecampaign.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["activecampaign", "campaignmonitor", "constantcontact"]);
+  });
+});
