@@ -166,18 +166,21 @@ effect function due(mode: PaidMode, at: string) {
 }
 
 effect function dropUnclear(mode: PaidMode) {
-  const untried = try rows(PayoutRow, sql`SELECT ${payoutColumns} FROM card_payouts WHERE mode = ${mode} AND state = 'written' AND tried_at IS NULL ORDER BY written_at LIMIT ${untriedPerRun}`)
   let dropped = false
-  for (const payout of untried) {
-    const { drops } = checksOf(payout) catch effect (error) => {
-      try Effect.logWarning("card_payout_unchecked", { payout: payout.payout_id, failure: error._tag })
-      return { drops: false }
+  let offset = 0
+  for (;;) {
+    const untried = try rows(PayoutRow, sql`SELECT ${payoutColumns} FROM card_payouts WHERE mode = ${mode} AND state = 'written' AND tried_at IS NULL ORDER BY written_at, payout_id LIMIT ${untriedPerRun} OFFSET ${offset}`)
+    if (untried.length === 0) return dropped
+    for (const payout of untried) {
+      const { drops } = checksOf(payout) catch effect (error) => {
+        try Effect.logWarning("card_payout_unchecked", { payout: payout.payout_id, failure: error._tag })
+        return { drops: false }
+      }
+      if (!drops) { offset += 1; continue }
+      try (try D1).run(sql`UPDATE card_payouts SET state = 'dropped', next_at = NULL, ended_at = ${try isoNow()} WHERE payout_id = ${payout.payout_id} AND state = 'written' AND tried_at IS NULL`)
+      dropped = true
     }
-    if (!drops) continue
-    try (try D1).run(sql`UPDATE card_payouts SET state = 'dropped', next_at = NULL, ended_at = ${try isoNow()} WHERE payout_id = ${payout.payout_id} AND state = 'written' AND tried_at IS NULL`)
-    dropped = true
   }
-  return dropped
 }
 
 effect function waitingFor(mode: PaidMode, account: string, now: number) {
