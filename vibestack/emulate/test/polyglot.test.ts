@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees voiceflow-botpress-dialogflow SDK imports", () => {
+    const root = makeTempDir("vs-emu-voiceflow-botpress-dialogflow-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"voiceflow\";", "import x1 from \"botpress\";", "import x2 from \"dialogflow\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["botpress", "dialogflow", "voiceflow"]);
+  });
+});
