@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust lowcoder-openblocks-directus crates", () => {
+    const root = makeTempDir("vs-emu-rust-lowcoder-openblocks-directus-");
+    writeFiles(root, {
+      "src/main.rs": ["use lowcoder::Client;", "use openblocks::Client;", "use directus::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["directus", "lowcoder", "openblocks"]);
+  });
+});
