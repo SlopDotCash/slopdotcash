@@ -109,7 +109,9 @@ pub mod slop_submission_deposits {
                 && kept_to != Pubkey::default()
                 && kept_to != ctx.accounts.config.key()
                 && kept_to != ctx.accounts.ledger.key()
-                && kept_to != ctx.accounts.vault.key(),
+                && kept_to != ctx.accounts.vault.key()
+                && kept_to != ctx.accounts.deposit.key()
+                && kept_to != crate::ID,
             DepositsError::InvalidInput
         );
         let before = ctx.accounts.vault.amount;

@@ -270,13 +270,16 @@ test("a deposit refuses a zero amount and an unusable kept wallet", async () => 
   const good = { from: alice, mint, amount: FEE, keptTo: kept };
   const before = await snapshot(mint, [ata(alice.publicKey, mint)]);
   await refuses(deposit({ ...good, amount: 0n }), /InvalidInput/);
+  const nonce = freshNonce();
   for (const keptTo of [
     PublicKey.default,
     addresses.config(),
     addresses.ledger(mint),
     addresses.vault(mint),
+    addresses.deposit(alice.publicKey, nonce),
+    new PublicKey(idl.address),
   ])
-    await refuses(deposit({ ...good, keptTo }), /InvalidInput/);
+    await refuses(deposit({ ...good, keptTo, nonce }), /InvalidInput/);
   assert.equal(await snapshot(mint, [ata(alice.publicKey, mint)]), before);
 });
 
