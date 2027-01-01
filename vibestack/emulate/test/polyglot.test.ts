@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names kestra-mageai-bruin hosts", () => {
+    const root = makeTempDir("vs-emu-kestra-mageai-bruin-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.kestra.com\";", "export const u1 = \"https://api.mageai.com\";", "export const u2 = \"https://api.bruin.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bruin", "kestra", "mageai"]);
+  });
+});
