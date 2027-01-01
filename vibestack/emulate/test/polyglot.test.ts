@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift postmark-customerio-braze SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-postmark-customerio-braze-");
+    writeFiles(root, {
+      "src/App.swift": ["import Postmark", "import Customerio", "import Braze"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["braze", "customerio", "postmark"]);
+  });
+});
