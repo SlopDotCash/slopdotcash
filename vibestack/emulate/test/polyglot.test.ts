@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bookingkit-squareappointments-tidycal SDK imports", () => {
+    const root = makeTempDir("vs-emu-bookingkit-squareappointments-tidycal-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"bookingkit\";", "import x1 from \"squareappointments\";", "import x2 from \"tidycal\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bookingkit", "squareappointments", "tidycal"]);
+  });
+});
