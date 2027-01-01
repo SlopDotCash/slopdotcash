@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift pinot-druid-ksql SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-pinot-druid-ksql-");
+    writeFiles(root, {
+      "src/App.swift": ["import Pinot", "import Druid", "import Ksql"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["druid", "ksql", "pinot"]);
+  });
+});
