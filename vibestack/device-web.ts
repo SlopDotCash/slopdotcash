@@ -283,6 +283,12 @@ function patchServerArgs(args: readonly string[], host: string, port: number): s
     } else if (arg.startsWith("--port=")) {
       out[i] = `--port=${String(port)}`;
       setPort = true;
+    } else if (arg.startsWith("-p=")) {
+      out[i] = `-p=${String(port)}`;
+      setPort = true;
+    } else if (/^-p\d+$/.test(arg)) {
+      out[i] = `-p${String(port)}`;
+      setPort = true;
     } else if (arg === "--host" && i + 1 < out.length) {
       out[i + 1] = host;
       setHost = true;
