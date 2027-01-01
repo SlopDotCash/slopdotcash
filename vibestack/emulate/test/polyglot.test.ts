@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust adalo-thunkable-airtable crates", () => {
+    const root = makeTempDir("vs-emu-rust-adalo-thunkable-airtable-");
+    writeFiles(root, {
+      "src/main.rs": ["use adalo::Client;", "use thunkable::Client;", "use airtable::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adalo", "airtable", "thunkable"]);
+  });
+});
