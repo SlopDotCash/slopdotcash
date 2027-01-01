@@ -1,12 +1,12 @@
 // spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
-import { rows, sql } from "@repo/platform/d1"
+import { first, rows, sql } from "@repo/platform/d1"
 import { compareSeconds, matches, stuckSeconds } from "../gen/cards__charges.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
 import { ChargeRow, applyNotice, chargeStates, paidPull, payerIn, pullKey, seenNow } from "./charges.vibe"
 import { CardSettings, type PaidMode } from "./config.vibe"
 import { pullPaidBy } from "./notices.vibe"
-import { type Payment, disputesSince, isInquiry, paymentsSince } from "./stripe.vibe"
+import { type Payment, disputesSince, isInquiry, payment, paymentsSince } from "./stripe.vibe"
 
 effect function missedDisputes(mode: PaidMode, since: number) {
   for (const dispute of try disputesSince(since)) {
@@ -23,10 +23,27 @@ export effect function compareRecords() {
   const since = now - compareSeconds
   try missedDisputes(mode, since)
   const payments = try paymentsSince(since)
-  const charges = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, amount_minor, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
+  const windowed = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, amount_minor, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
     WHERE mode = ${mode} AND created_at >= ${try isoAt((since - stuckSeconds) * 1000)}`)
+  const charges = [...windowed]
   const byPull = new Map<string, Payment[]>()
-  for (const payment of payments) byPull.set(paidPull(payment), [...byPull.get(paidPull(payment)) ?? [], payment])
+  for (const listed of payments) byPull.set(paidPull(listed), [...byPull.get(paidPull(listed)) ?? [], listed])
+  // A row and its payment are created at different times, so a matching pair
+  // can straddle the window: the payment is listed but its row is older than
+  // the row window. Fetch that row by pull identity; only a pair that truly
+  // agrees joins the comparison, anything else keeps the stranger path below
+  // (difference counted, PaymentSucceeded applied so the row is made/healed).
+  const known = new Set(charges.map((charge) => pullKey(charge.repository_id, charge.pull_number)))
+  for (const [key, listed] of byPull) {
+    if (known.has(key)) continue
+    const payer = listed.map((entry) => payerIn(entry)).find((entry) => entry !== undefined)
+    if (payer === undefined) continue
+    const older = try first(ChargeRow, sql`SELECT repository_id, pull_number, github_id, amount_minor, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
+      WHERE repository_id = ${payer.repositoryId} AND pull_number = ${payer.pullNumber} AND mode = ${mode}`)
+    if (older === undefined) continue
+    const own = listed.find((entry) => entry.id === older.payment_ref) ?? listed[0]
+    if (own !== undefined && matches(chargeStates[older.state], try seenNow(own), older.amount_minor, own.amount)) charges.push(older)
+  }
   let differences = 0
   for (const charge of charges) {
     const key = pullKey(charge.repository_id, charge.pull_number)
@@ -34,8 +51,22 @@ export effect function compareRecords() {
     byPull.delete(key)
     const createdAt = Date.parse(charge.created_at) / 1000
     if (createdAt > now - stuckSeconds || createdAt < since && seen.length === 0) continue
-    const own = seen.find((payment) => payment.id === charge.payment_ref) ?? seen[0]
-    const extraPaid = seen.filter((payment) => payment !== own && payment.status === "succeeded").length
+    // The other straddle: this row is inside the window (a late notice or a
+    // claim settling an old payment creates it now) but its payment predates
+    // the payment window, so it was not listed. Read it by id and compare
+    // normally instead of counting SeenNothing against a matching row.
+    if (seen.length === 0 && charge.payment_ref !== null) {
+      // A payment Stripe no longer knows (404) is SeenNothing, exactly as
+      // today; any other refusal/unavailability fails the run like a
+      // failed list does, rather than guessing a difference.
+      const fetched = payment(charge.payment_ref) catch effect (error) => {
+        if (error._tag === "StripeRefused" && error.status === 404) return undefined
+        throw error
+      }
+      if (fetched !== undefined && fetched.livemode === (mode === "live")) seen.push(fetched)
+    }
+    const own = seen.find((entry) => entry.id === charge.payment_ref) ?? seen[0]
+    const extraPaid = seen.filter((entry) => entry !== own && entry.status === "succeeded").length
     if (!matches(chargeStates[charge.state], own === undefined ? "SeenNothing" : try seenNow(own), charge.amount_minor, own?.amount ?? 0)) differences += 1
     differences += extraPaid
   }
