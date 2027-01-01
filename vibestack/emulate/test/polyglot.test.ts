@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees hunterio-bombora-demandbase SDK imports", () => {
+    const root = makeTempDir("vs-emu-hunterio-bombora-demandbase-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"hunterio\";", "import x1 from \"bombora\";", "import x2 from \"demandbase\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bombora", "demandbase", "hunterio"]);
+  });
+});
