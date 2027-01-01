@@ -104,7 +104,7 @@ export function ProjectWork({ work, wanted, items, onRetry }: ProjectWorkProps) 
   return (
     <section aria-label="Suggested work" className="flex flex-col gap-7">
       <h2 className={sectionTitle}>Suggested work</h2>
-      <Expandable reveal={reveal} entries={items} render={(item) => ({ key: `slop:${item.number}`, node: <SlopItem item={item} /> })} empty={null} />
+      <Expandable reveal={reveal} entries={items} render={(item) => ({ key: `slop:${item.repository}:${item.number}`, node: <SlopItem item={item} /> })} empty={null} />
       {work.status === "loading" ? (
         <Skeleton shape="list" count={5} label="Loading work" />
       ) : work.status === "failed" ? (
