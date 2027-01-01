@@ -111,6 +111,14 @@ function extensionFromPath(pathname: string): string | null {
   return filename.toLowerCase().match(/(\.[a-z0-9]+)$/)?.[1] ?? "";
 }
 
+function canonicalFileName(segment: string): string | null {
+  try {
+    return encodeURIComponent(decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
 interface UrlReference {
   readonly url: string;
   readonly presentation: Presentation;
@@ -210,7 +218,8 @@ function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): Trust
     }
     if (paths.release?.test(url.pathname) === true) {
       const segments = url.pathname.split("/");
-      const fileName = encodeURIComponent(decodeURIComponent(segments.at(-1) ?? ""));
+      const fileName = canonicalFileName(segments.at(-1) ?? "");
+      if (fileName === null) return null;
       const identity = `${url.origin}/${segments.slice(1, 5).join("/").toLowerCase()}/${segments[5]}/${fileName}`;
       return { ...normalized, identity, kind: "release-upload" };
     }

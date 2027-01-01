@@ -50,4 +50,12 @@ describe("trustedArtifacts artifact identity", () => {
     ].join("\n");
     expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(0);
   });
+
+  it("does not trust release uploads with a malformed percent-encoded file name", () => {
+    const text = [
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/%zz.png",
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/%E0%A4%A.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(0);
+  });
 });
