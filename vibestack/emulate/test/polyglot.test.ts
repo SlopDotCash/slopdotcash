@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees microsofttodo-googlekeep-applefreeform SDK imports", () => {
+    const root = makeTempDir("vs-emu-microsofttodo-googlekeep-applefreeform-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"microsofttodo\";", "import x1 from \"googlekeep\";", "import x2 from \"applefreeform\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["applefreeform", "googlekeep", "microsofttodo"]);
+  });
+});
