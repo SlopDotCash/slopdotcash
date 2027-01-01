@@ -1,12 +1,12 @@
 // spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"; spec/frontend/fundPool.md, "A deadline is midnight UTC on the 1st, told in the viewer's own time"; spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
 import { formatBaseUnits, fromAmount } from "@repo/settlement/kernels/amounts";
-import { type Period, periodContaining, shiftPeriod } from "@repo/settlement/kernels/calendar";
+import { periodContaining, shiftPeriod } from "@repo/settlement/kernels/calendar";
 import { asksBesides, awaitsLock, type FundFacts, keepsLastMonth, keepsThisMonth, missing, monthCovered, monthShort, saysFunded, showsDeadline, sponsorAsk, type SponsorAsk, targetCap } from "../../../../gen/frontend__fundPool.ts";
 import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
 import { sponsorDeadlineText, targetPeriod } from "./facts.ts";
 import type { LinkMonths } from "./sponsorLink.ts";
-import { monthText } from "./steps.ts";
+import { monthText, namesText } from "./steps.ts";
 
 export interface SponsorTold {
   readonly ask: SponsorAsk;
@@ -27,16 +27,6 @@ export interface SponsorInput {
   readonly nowMs: number;
   readonly timeZone: string;
   readonly linked: LinkMonths;
-}
-
-/** @throws {never} */
-function namesText(periods: ReadonlyArray<Period>): string {
-  const names = periods.map(monthText);
-  const [first, last] = [periods[0], periods.at(-1)];
-  if (first === undefined || last === undefined) return "";
-  if (periods.length === 1) return monthText(first);
-  if (shiftPeriod(first, periods.length - 1) === last) return `${monthText(first)} to ${monthText(last)}`;
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** @throws {RangeError} */
