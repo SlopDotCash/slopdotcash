@@ -38,4 +38,8 @@ describe("profile received total", () => {
     expect(moneyReceived({ tier: "production", direct: undefined, vault: payments })).toBeUndefined();
     expect(moneyReceived({ tier: "production", direct: [], vault: undefined })).toBeUndefined();
   });
+
+  it("counts a vault payment whose asset address is spelled with an uppercase 0X prefix (spec/settlement/publicRecords.md, \"The received total sums only 6-decimal reference stablecoins in micro-dollars over at most 20,000 records and keeps other assets apart\")", () => {
+    expect(moneyReceived({ tier: "production", direct: [], vault: [vault("slop", "2026-11", "50000000", { assetAddress: "0X833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", assetDecimals: 6 })] })).toBe(50_000_000n);
+  });
 });
