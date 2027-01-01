@@ -317,6 +317,17 @@ describe("the sponsor's link", () => {
     expect(held(999)).toMatchObject({ amount: "2,001 USDC for January to March", covered: undefined, deadline: "Deposit by December 31, 7:00 PM for January to count." });
   });
 
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
+  it("names a suggestion after the months its amount pays for", () => {
+    const gap = { ...january, months: caps(0, 1000, 0, 1000) };
+    expect(suggestionsOf(gap, 6, now)).toEqual([{ label: "January", amount: "1000" }, { label: "January and March", amount: "2000" }]);
+    expect(suggestionsOf({ ...january, vault: { ...vault, free: usd(1000) } }, 6, now)).toEqual([{ label: "February to March", amount: "2000" }]);
+    expect(suggestionsOf({ ...january, vault: { ...vault, free: usd(2000) } }, 6, now)).toEqual([{ label: "March", amount: "1000" }]);
+    expect(suggestionsOf({ ...gap, vault: { ...vault, free: usd(1000) } }, 6, now, [3])).toEqual([{ label: "March", amount: "1000" }]);
+    expect(suggestionsOf({ ...january, vault: { ...vault, free: usd(3000) } }, 6, now)).toEqual([]);
+    expect(suggestionsOf({ ...january, priorOwed: usd(300) }, 6, now, [3])).toEqual([{ label: "January to March", amount: "3300" }]);
+  });
+
   it("names only months that have an amount", () => {
     const gap = { ...january, months: caps(0, 1000, 0, 1000) };
     expect(asked({ ...gap, vault: { ...vault, free: usd(2000) } }, 3).covered).toBe("January and March are covered. You can still add to the pool.");
