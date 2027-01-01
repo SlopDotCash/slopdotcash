@@ -79,7 +79,7 @@ export function actorKindOf(kind: string): SourceActor {
 }
 
 function sourceKey(projectId: string, sourceId: string) {
-  return `${projectId}\u0000${sourceId}`
+  return `${projectId}^@${sourceId}`
 }
 
 export effect function awardFor(event: ScoreEvent, repositories: Repositories, workUnitId: string) {
@@ -232,26 +232,26 @@ function interner() {
 }
 
 function recordOf(project: string, decisionSource: string | undefined) {
-  return decisionSource?.startsWith("value:") === true ? `${project}\u0000${decisionSource.slice(6)}` : ""
+  return decisionSource?.startsWith("value:") === true ? `${project}^@${decisionSource.slice(6)}` : ""
 }
 
 function historicalJointHolds(snapshot: LeaderboardSnapshot, repositories: Repositories, octoberSources: ReadonlySet<string>) {
   const sourceNumber = interner()
   const unitNumber = interner()
-  const unitOf = (project: string, workUnitId: string | undefined) => workUnitId === undefined ? 0 : unitNumber(`${project}\u0000${workUnitId}`)
+  const unitOf = (project: string, workUnitId: string | undefined) => workUnitId === undefined ? 0 : unitNumber(`${project}^@${workUnitId}`)
   const input: JointHoldInput = { protectedSources: [...octoberSources].map(sourceNumber), reviewed: [], assessed: [], decided: [], fallbackHeld: [] }
   for (const row of snapshot.reviewedImplementationUnits ?? []) {
     const project = projectOf(repositories, row.repository)
     if (project === undefined) continue
     const source = sourceNumber(sourceKey(project, row.pullRequestId))
     for (const unit of row.units) {
-      input.reviewed.push({ source, recordDigest: `${project}\u0000${unit.recordDigest}`, workUnit: unitOf(project, unit.workUnitId), groupId: `${project}\u0000${unit.groupId}` })
+      input.reviewed.push({ source, recordDigest: `${project}^@${unit.recordDigest}`, workUnit: unitOf(project, unit.workUnitId), groupId: `${project}^@${unit.groupId}` })
     }
   }
   for (const row of snapshot.valueAssessmentCoverage ?? []) {
     const project = projectOf(repositories, row.repository)
     if (project === undefined || row.status !== "assessed" || row.recordDigest === null) continue
-    input.assessed.push({ source: sourceNumber(sourceKey(project, row.pullRequestId)), recordDigest: `${project}\u0000${row.recordDigest}` })
+    input.assessed.push({ source: sourceNumber(sourceKey(project, row.pullRequestId)), recordDigest: `${project}^@${row.recordDigest}` })
   }
   for (const event of snapshot.ledger) {
     const project = projectOf(repositories, event.repository)
@@ -318,7 +318,7 @@ effect function supersededBy(store: Store, chosen: Superseding | undefined) {
 effect function supersessions(store: Store, repositories: Repositories, snapshot: LeaderboardSnapshot, digest: string, before: ReadonlyArray<Row>, supplied: ReadonlySet<string>, ownRecordMerges: ReadonlySet<string>, owned: ReadonlySet<string>, preserveHeld: boolean) {
   const coverageByNumber = new Map<string, ValueCoverage>()
   for (const row of snapshot.valueAssessmentCoverage ?? []) {
-    const key = `${row.repository}\u0000${row.pullRequestNumber}`
+    const key = `${row.repository}^@${row.pullRequestNumber}`
     if (!coverageByNumber.has(key)) coverageByNumber.set(key, row)
   }
   const excluded = new Set<string>()
@@ -335,9 +335,9 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
   for (const event of snapshot.ledger) {
     const source = event.scoreDecisionSourceId
     if (event.actor.kind !== "User" || !workCounts(repositories, event.repository, event.occurredAt) || source === undefined || event.scoreDecisionAt === undefined) continue
-    parents.set(event.source.url.split("#")[0] ?? "", event)
+    parents.set(`${event.source.url.split("#")[0] ?? ""}\0${event.category}`, event)
     if (event.category === "merged-pull-request" && event.workUnitId !== undefined && source.startsWith("value:") && (event.scoreThirds ?? event.points) > 0) {
-      joints.set(`${event.repository}\u0000${source}`, event)
+      joints.set(`${event.repository}^@${source}`, event)
     }
   }
   const successorDecisions = new Map<string, Superseding | null>()
@@ -386,7 +386,7 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
     let absorbs = false
     if (snapshot.valueAssessmentCoverage !== undefined && match !== null) {
       const repository = findRepository(repositories.registry, `${match[1]}/${match[2]}`)?.id ?? ""
-      const coverage = coverageByNumber.get(`${repository}\u0000${Number(match[3])}`)
+      const coverage = coverageByNumber.get(`${repository}^@${Number(match[3])}`)
       const reviewDigest = award.category === "substantive-review" ? coverage?.reviewAssessmentDigest : undefined
       coverageState = reviewDigest !== undefined ? "CoverageReviewAssessed" : coverage === undefined ? "CoverageAbsent" : coverageStates[coverage.status] ?? "CoverageMissing"
       const valueCovered = coverage !== undefined && (zeroingCoverage.has(coverage.status) || reviewDigest !== undefined)
@@ -398,7 +398,7 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
         if (merged) hold(store, { subject: award.key, reason: flag, digest })
         continue
       }
-      if (merged && coverage?.status === "assessed" && record !== "") absorbed = try decidedBy(joints.get(`${repository}\u0000value:${record}`))
+      if (merged && coverage?.status === "assessed" && record !== "") absorbed = try decidedBy(joints.get(`${repository}^@value:${record}`))
       absorbs = merged && !own && ownRecordMerges.has(source)
       if (!valueCovered && !absorbs) continue
     }
@@ -406,7 +406,7 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
     const inside = award.occurredAt >= snapshot.window.from && award.occurredAt < snapshot.window.to
     if (award.category === "payout-received" || award.category === "slopbot-penalty" || award.amount === 0 || owned.has(award.key) ||
       supplied.has(award.key) || !(inside || adverse) || !projectCollected(repositories, snapshot, award.projectId, award.occurredAt.slice(0, 7))) continue
-    const chosen = award.category === "trace-doubling" ? undefined : absorbed ?? (try decidedBy(parents.get(award.sourceUrl.split("#")[0] ?? "")))
+    const chosen = award.category === "trace-doubling" ? undefined : absorbed ?? (try decidedBy(parents.get(`${award.sourceUrl.split("#")[0] ?? ""}\0${award.category}`)))
     found.push({
       row: previous,
       effectiveAt: chosen?.effectiveAt ?? store.generatedAt,
