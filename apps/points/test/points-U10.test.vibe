@@ -272,6 +272,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         { ...monthly, cycleId: "2026-13" },
         { ...monthly, contributors: [paid("paid", "05")] },
         { ...monthly, contributors: [paid("paid", "100"), paid("unclaimed", "0")] },
+        { ...monthly, contributors: [{ actor: { id: "unverified", login: "ada" }, state: "paid", paidMinor: "100" }] },
+        { ...monthly, contributors: [paid("paid", "100"), { actor: { id: "MDQ6VXNlcjIyMDE=", login: "ada" }, state: "paid", paidMinor: "100" }] },
         { ...monthly, contributors: [paid("settled", "100")] },
       ]) malformed.push(try indexRefusal(store, JSON.stringify({ ...index, cycles: [cycle] })))
 
@@ -294,6 +296,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
           "a cycle's settledAt is not a UTC timestamp",
           "a cycle's cycleId is invalid",
           "a contributor's paidMinor is not canonical minor units",
+          "a cycle repeats a contributor",
+          "a contributor's actor is invalid",
           "a cycle repeats a contributor",
           "the cycle index does not have the published shape",
         ],
