@@ -516,6 +516,8 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   const authority = modelRead(checked, by, idOf(primaryOf(current.manifest).githubId))
   const counts = { presentation: ownerChanges.presentation.length, executable: ownerChanges.executable.length, financial: ownerChanges.financial.length, restricted: ownerChanges.restricted.length }
   const step = try ownerStep({ current: current.manifest, prospective, added, consent, consentChanged, changes: counts, stored: stored !== undefined, actor: accessActor(actor), projectId, now, by, expectedRevision, authority, fieldsComplete: try fieldsComplete(prospective), clearance })
+  const named = entries(step.manifest).flatMap((entry) => [String(entry.id ?? ""), ...(Array.isArray(entry.aliases) ? entry.aliases.map(String) : [])])
+  if (named.length > maxGithubNames) throw refusal(putProjectsById.invalidManifest, `An application may name at most ${maxGithubNames} repositories and aliases`)
   try decodedManifest(step.manifest, trusted)
   try transitionFits(current.manifest, step.manifest, now, trusted)
   try registryFits(step.manifest, true)
