@@ -232,7 +232,9 @@ export function PointsReview({ section, actor }: { section: InboxRuntime; actor:
     if (busy) return;
     setBusy(true);
     setError(undefined);
+    const path = location.pathname;
     void run(section, work).then((done) => {
+      if (location.pathname !== path) return;
       setBusy(false);
       if (!done.ok) return setError(done.message);
       const outcome = done.value;
