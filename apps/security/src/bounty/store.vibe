@@ -84,8 +84,8 @@ effect function routeOf(identity: AssetIdentity | undefined, asset: string) {
   return route === undefined ? none : { asset, qualified: route.qualified, observedAt: millisOf(route.observedAt) } satisfies RouteObservation
 }
 
-function projected(self: PrivateCase, selfId: string, competitor: CaseRecord | undefined, held: boolean, funds: Funds, route: RouteObservation, clockMs: number) {
-  const otherFirst = competitor !== undefined && competitor.row.id < selfId
+function projected(self: PrivateCase, competitor: CaseRecord | undefined, held: boolean, funds: Funds, route: RouteObservation, clockMs: number) {
+  const otherFirst = competitor !== undefined
   const index = otherFirst ? 2 : 1
   const other = index === 1 ? 2 : 1
   const rival = competitor?.model ?? noBounty.first
@@ -122,7 +122,7 @@ export effect function commitment(request: AwardRequest) {
   const held = (try first(Found, sql`${heldElsewhere(projectId, caseId, rootCauseKey)} LIMIT 1`)) !== undefined
   const funds = full ? unfunded : try fundsOf(projectId, request.terms, asset)
   const route = full ? { asset: "", qualified: false, observedAt: 0 } satisfies RouteObservation : try routeOf(identity, asset)
-  const { bounty, index } = projected(self, caseId, competitor, held, funds, route, try Clock.currentTimeMillis)
+  const { bounty, index } = projected(self, competitor, held, funds, route, try Clock.currentTimeMillis)
   const clearance = clearanceFor(bounty, index, limbsOf(request.grossMinor))
   try unclearedRefusal(clearance, bounty, self)
   const pin = try pinOf(projectId)
