@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust recurly-fastspring-gumroad crates", () => {
+    const root = makeTempDir("vs-emu-rust-recurly-fastspring-gumroad-");
+    writeFiles(root, {
+      "src/main.rs": ["use recurly::Client;", "use fastspring::Client;", "use gumroad::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fastspring", "gumroad", "recurly"]);
+  });
+});
