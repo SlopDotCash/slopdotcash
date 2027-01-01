@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees plainhq-forethought-ultimateai SDK imports", () => {
+    const root = makeTempDir("vs-emu-plainhq-forethought-ultimateai-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"plainhq\";", "import x1 from \"forethought\";", "import x2 from \"ultimateai\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["forethought", "plainhq", "ultimateai"]);
+  });
+});
