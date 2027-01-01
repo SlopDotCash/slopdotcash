@@ -73,9 +73,10 @@ effect function readPages(api: AutoMergeApi, path: string, what: string, maxPage
   const items: unknown[] = []
   const joiner = path.includes("?") ? "&" : "?"
   for (let page = 1; ; page++) {
-    if (page > maxPages) throw new AutoMergeSkip({ reason: `${what} is too long to read in full` })
+    if (page > maxPages + 1) throw new AutoMergeSkip({ reason: `${what} is too long to read in full` })
     const data = try readJson(api, `${path}${joiner}per_page=100&page=${page}`, what)
     if (!Array.isArray(data)) throw new AutoMergeSkip({ reason: `${what} is unreadable` })
+    if (page > maxPages && data.length > 0) throw new AutoMergeSkip({ reason: `${what} is too long to read in full` })
     items.push(...data)
     if (data.length < 100) return items
   }
