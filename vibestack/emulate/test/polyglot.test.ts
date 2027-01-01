@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees dolt-surrealdb-edgedb SDK imports", () => {
+    const root = makeTempDir("vs-emu-dolt-surrealdb-edgedb-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"dolt\";", "import x1 from \"surrealdb\";", "import x2 from \"edgedb\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dolt", "edgedb", "surrealdb"]);
+  });
+});
