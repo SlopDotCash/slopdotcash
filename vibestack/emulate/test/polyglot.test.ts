@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names amplitude-mixpanel-fullstory hosts", () => {
+    const root = makeTempDir("vs-emu-amplitude-mixpanel-fullstory-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.amplitude.com\";", "export const u1 = \"https://api.mixpanel.com\";", "export const u2 = \"https://api.fullstory.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amplitude", "fullstory", "mixpanel"]);
+  });
+});
