@@ -28,8 +28,10 @@ template (`<file>` of 1 to 96 characters from `a-z0-9-`, also with a
 aliases `SKILL.md` (for `skill.md`) and `review/SKILL.md` (for
 `review-skill.md`), under a valid project id. A restricted project answers
 410 with `This project is <state>. Its skills, guides and archives are not
-available.`; an unregistered or retired project answers 404 `Project not
-found.`. Both are decided before anything else is read.
+available.`; an unregistered or retired project, and one that is
+[not on Slop](../backend/listing.md#story-show-only-projects-that-pay) this
+month, answers 404 `Project not found.`. Both are decided before anything else
+is read.
 
 ```quint
 import listing as L from "../backend/listing"
@@ -63,6 +65,7 @@ pure def lawAliasesNameTheSkill(artifactName: str): bool =
 
 ### terms.json is served for every listed project, paused included, and carries only public program terms
 
+A project that is not on Slop is not listed, so it has no `terms.json`.
 `terms.json` is `{ schemaVersion: "1", projectId, status, steward,
 authority, terms, securityBounty }` from the current manifest, with
 `securityBounty` null when absent. It needs neither published skill fields
@@ -142,7 +145,8 @@ state label of the agent-skills index below: `funded`,
 `funding-unverified`, `external-prize`, `security-bounty-only` or
 `points-only`) and `monthly_pool` (the current month's configured amount for
 display, only when its vaults fund the month, else `null`), so an agent
-reading discovery or `find_funded_work` sees which work is paid. Apart from the month listing, the intake cap and the backlog
+reading discovery or `find_funded_work` sees which work is paid, and what it
+pays in by the rule below. Apart from the month listing, the intake cap and the backlog
 rule, this gate is exactly the installer's (`frontend/projections.md`
 `installable`, used by [skill authority](./skillAuthority.md)).
 
@@ -196,9 +200,11 @@ A read that is absent, empty or null, or that throws, is `IntakeUnread` and
 pauses nothing; one that throws logs `project discovery intake counts
 unavailable`. A project with no stored count pauses nothing. The discovery
 answer is `no-store` like every other, so the next request reads the counts
-again. Both gates change discovery only: the project's skills, guides,
-archives and `terms.json` keep serving by direct link, and the installer's
-gate is unchanged.
+again. Both gates change discovery only: a project held by its intake cap or
+out of rotation is still on Slop, so its skills, guides, archives and
+`terms.json` keep serving by direct link. A project whose month is not funded
+is [not on Slop](../backend/listing.md#story-show-only-projects-that-pay) once
+that rule runs, and the project gate above answers not found for it.
 
 ```quint
 import poolListing as PL from "../frontend/poolListing"
@@ -235,6 +241,31 @@ pure def lawListingGatesServeByDirectLink(known: ArtifactFacts, route: ArtifactR
 pure def lawDiscoveryIsInstallerGateListedAndOpen(view: F::ProjectView, listing: MonthListing, intake: IntakeListing): bool =
   discoverable({ ...factsOfView(view), monthListing: listing, intake: intake })
     iff (F::installable(view) and listing == ListedThisMonth and intake != IntakePaused)
+```
+
+### Each discovery row says what the project pays in, and a reader may ask for stablecoin pools only
+
+A row also carries `pays_in`: `stablecoin` or `project-token` for a monthly
+pool, by the kind of its reward asset, else `external-prize`, else
+`security-award`; `asset_symbol`, `asset_network` and `asset_address` name that
+asset where the record holds it, else `null`. None of them states a token's
+value. A filter keeps the rows with exactly the asked value. Earlier fields
+keep their names and meanings.
+
+```quint
+type PaysIn = PaysStablecoin | PaysProjectToken | PaysExternalPrize | PaysSecurityAward | PaysNothing
+pure def paysInOf(poolState: IndexPoolState, stablecoin: bool): PaysIn =
+  if (poolState == FundedPool or poolState == FundingUnverifiedPool) (if (stablecoin) PaysStablecoin else PaysProjectToken)
+  else if (poolState == ExternalPrizePool) PaysExternalPrize
+  else if (poolState == SecurityBountyOnlyPool) PaysSecurityAward
+  else PaysNothing
+pure def paysInKept(asked: bool, wanted: PaysIn, rowPaysIn: PaysIn): bool = not(asked) or wanted == rowPaysIn
+pure def lawOnlyAPoolPaysInStablecoinOrToken(poolState: IndexPoolState, stablecoin: bool): bool =
+  (paysInOf(poolState, stablecoin) == PaysStablecoin or paysInOf(poolState, stablecoin) == PaysProjectToken)
+    iff (poolState == FundedPool or poolState == FundingUnverifiedPool)
+pure def lawStablecoinFilterKeepsOnlyStablecoins(rowPaysIn: PaysIn): bool =
+  paysInKept(true, PaysStablecoin, rowPaysIn) iff rowPaysIn == PaysStablecoin
+pure def lawNoFilterKeepsEveryRow(wanted: PaysIn, rowPaysIn: PaysIn): bool = paysInKept(false, wanted, rowPaysIn)
 ```
 
 ### The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state
