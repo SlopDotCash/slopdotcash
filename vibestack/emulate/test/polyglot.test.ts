@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust questdb-influxdb-datadog crates", () => {
+    const root = makeTempDir("vs-emu-rust-questdb-influxdb-datadog-");
+    writeFiles(root, {
+      "src/main.rs": ["use questdb::Client;", "use influxdb::Client;", "use datadog::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["datadog", "influxdb", "questdb"]);
+  });
+});
