@@ -5,7 +5,7 @@ export interface ListedEntry {
   readonly names: readonly string[];
 }
 
-const plain: Readonly<Record<string, string>> = { Ø: "O", Ł: "L", Đ: "D", Ð: "D", Þ: "TH", Æ: "AE", Œ: "OE", Ħ: "H", Ŧ: "T", İ: "I", ı: "I" };
+const plain: Readonly<Record<string, string>> = { Ø: "O", Ł: "L", Đ: "D", Ð: "D", Þ: "TH", Æ: "AE", Œ: "OE", Ħ: "H", Ŧ: "T", İ: "I", ı: "I", Ŋ: "NG", Ə: "A" };
 const companyEndings: ReadonlySet<string> = new Set([
   "LLC", "LTD", "LIMITED", "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY", "PLC", "LLP", "LP", "GMBH", "AG", "KG", "UG", "SA", "SARL", "SAS", "SRL", "SPA", "BV", "NV", "OU", "OY", "AB", "AS", "APS", "KFT", "DOO", "OOO", "JSC", "PJSC",
 ]);
