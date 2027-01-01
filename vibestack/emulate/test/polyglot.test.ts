@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust openphonequo-gongio-chorusai crates", () => {
+    const root = makeTempDir("vs-emu-rust-openphonequo-gongio-chorusai-");
+    writeFiles(root, {
+      "src/main.rs": ["use openphonequo::Client;", "use gongio::Client;", "use chorusai::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chorusai", "gongio", "openphonequo"]);
+  });
+});
