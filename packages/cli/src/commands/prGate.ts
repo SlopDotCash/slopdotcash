@@ -172,7 +172,7 @@ function describe(gate: PrGate): string[] {
   for (const kind of KINDS) {
     const found = gate.added.filter((item) => item.kind === kind);
     if (!found.length) continue;
-    lines.push(`${TITLE[kind]} (${String(found.length)}): ${REMEDY[kind]}`);
+    lines.push(`${TITLE[kind]} (${String(found.reduce((count, item) => count + Math.max(0, item.head - item.base), 0))}): ${REMEDY[kind]}`);
     for (const item of found) lines.push(...item.at.map((at) => `  ${at}`));
   }
   const { base, head } = gate.totals;
@@ -251,7 +251,7 @@ export const prGateCommand = defineCommand({
       const lines = describe(gate);
       if (!gate.added.length) return { ok: true, data: gate, lines };
       if (!ctx.json) ctx.io.writeErr(`${lines.join("\n")}\n`);
-      return { ok: false, exitCode: 1, message: `${String(gate.added.length)} problems this change adds over ${base.slice(0, 7)}`, data: gate };
+      return { ok: false, exitCode: 1, message: `${String(gate.added.reduce((count, item) => count + Math.max(0, item.head - item.base), 0))} problems this change adds over ${base.slice(0, 7)}`, data: gate };
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
