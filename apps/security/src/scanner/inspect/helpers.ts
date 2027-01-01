@@ -602,6 +602,38 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         } else if (name === "bun" && leading && (leading.value.includes("/") || /\.[cm]?[jt]sx?$/u.test(leading.value))) include(leading, false);
         continue;
       }
+      if (!command.dynamic && /^(?:g?make|just|ninja|cmake)$/u.test(name)) {
+        const args = words.slice(offset);
+        const explicit: Word[] = [];
+        let gap = false;
+        for (let i = 0; i < args.length; i += 1) {
+          const word = args[i];
+          if (word === undefined) break;
+          if (word.dynamic) continue;
+          const flag = name === "cmake" ? "-P" : "-f";
+          const long = name === "just" ? "--justfile" : name === "cmake" ? null : "--file";
+          const attached = new RegExp(`^(?:${flag}|${long === null ? "(?!)" : `${long}=`})(.+)$`, "u").exec(word.value);
+          if (word.value === flag || (long !== null && word.value === long)) {
+            const file = args[i + 1];
+            if (!file || file.dynamic) gap = true;
+            else explicit.push(file);
+            i += 1;
+          } else if (attached && attached[1] !== undefined && !word.value.startsWith("--")) explicit.push({ value: attached[1], dynamic: false });
+          else if (attached && attached[1] !== undefined) explicit.push({ value: attached[1], dynamic: false });
+          else if (/^(?:-C|-j|-l|-O|-w|--directory|--jobs|--load-average|--output-sync|--justfile|--file)$/u.test(word.value)) i += 1;
+        }
+        if (explicit.length === 0 && args.some((word) => /^(?:--version|-v|-V|--help|-h)$/u.test(word.value))) continue;
+        if (explicit.length > 0) for (const file of explicit) include(file, false);
+        else if (name === "cmake") missing(source.path);
+        else {
+          const candidates = name === "just" ? ["justfile", ".justfile"] : name === "ninja" ? ["build.ninja"] : ["GNUmakefile", "makefile", "Makefile"];
+          const found = candidates.find((candidate) => directory !== null && byPath.has(posix.join(directory, candidate)));
+          if (found !== undefined) include({ value: found, dynamic: false }, false);
+          else missing(source.path, { value: candidates[candidates.length - 1] ?? name, dynamic: false });
+        }
+        if (gap) missing(source.path);
+        continue;
+      }
       if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
         const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
         if (shellCommand) {
