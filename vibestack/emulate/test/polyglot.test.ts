@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees redshift-motherduck-firebolt SDK imports", () => {
+    const root = makeTempDir("vs-emu-redshift-motherduck-firebolt-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"redshift\";", "import x1 from \"motherduck\";", "import x2 from \"firebolt\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firebolt", "motherduck", "redshift"]);
+  });
+});
