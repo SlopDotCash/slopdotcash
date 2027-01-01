@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fluentd-vector-netdata SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fluentd-vector-netdata-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fluentd.Client", "import com.vector.Client", "import com.netdata.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fluentd", "netdata", "vector"]);
+  });
+});
