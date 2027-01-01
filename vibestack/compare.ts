@@ -59,9 +59,10 @@ function loadSpecSource(specRef: string, cwd: string): { text: string; dir?: str
   const colon = specRef.indexOf(":");
   if (colon > 0 && !path.isAbsolute(specRef)) {
     const text = execFileSync("git", ["show", specRef], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    const relDir = path.dirname(specRef.slice(colon + 1));
-    const localDir = path.resolve(cwd, relDir);
-    return { text, dir: fs.existsSync(localDir) ? localDir : undefined, label: specRef };
+    // Imports of a git-ref spec must come from that revision, not from the
+    // current working tree; leave dir unset so local imports fail loudly
+    // instead of silently evaluating the old spec against new dependencies.
+    return { text, label: specRef };
   }
   throw new Error(`spec not found: ${specRef}`);
 }
