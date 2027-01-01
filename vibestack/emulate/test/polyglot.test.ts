@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names scylladb-dynamodb-firestore hosts", () => {
+    const root = makeTempDir("vs-emu-scylladb-dynamodb-firestore-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.scylladb.com\";", "export const u1 = \"https://api.dynamodb.com\";", "export const u2 = \"https://api.firestore.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dynamodb", "firestore", "scylladb"]);
+  });
+});
