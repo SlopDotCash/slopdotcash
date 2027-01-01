@@ -1,4 +1,4 @@
-// spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
 import { DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
 import { type Actor, Refused, admission, handleRaw, json, jsonBody } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
@@ -7,6 +7,8 @@ import { descriptionFits, mayAdd, titleFits } from "../../../gen/backend__wanted
 import { currentPath } from "../../authority/live.vibe"
 import { getWantedItems as readRows, postWantedItems as writeRows } from "../../client/refusals.vibe"
 import { type WantedItem, listWantedItems, wantedItemLink, writeWantedItem } from "../../client/wantedItems.vibe"
+import { shownRead } from "../../../gen/backend__listing.effect.vibe"
+import { asRegistryManifest, isOnSlop } from "../../listing/placement.vibe"
 import { publicReadOf, sourceOf, standing } from "../../listing/view.vibe"
 import { currentAuthority } from "../owner/routes.vibe"
 import { storedProject } from "../owner/records.vibe"
@@ -143,7 +145,7 @@ effect function listed(projectId: string) {
   if (!projectIdPattern.test(projectId)) return notFound
   const project = try projectRead(projectId)
   if (project === undefined) return notFound
-  const read = publicReadOf(project, try sourceOf(project, try standing()))
+  const read = shownRead(publicReadOf(project, try sourceOf(project, try standing())), try isOnSlop(asRegistryManifest(project)), "PublicReader")
   if (read === "NotFound" || read === "Gone") return notFound
   const origin = try originOf()
   const items = (try openItems(projectId)).map((row) => itemOf(row, origin))

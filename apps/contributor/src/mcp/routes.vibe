@@ -1,4 +1,4 @@
-// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
+// spec/contributor/mcpServer.md, "find_funded_work takes one optional paysIn argument and refuses any other"; spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
 import { DeploymentTier, deploymentOrigins, localDevelopmentOrigin } from "@repo/platform/config"
 import { Bearers, Caller, answered, json, requestBytes } from "@repo/platform/http"
 import { MemberPointsRead, type ProjectPoints } from "@repo/ports/points"
@@ -6,7 +6,7 @@ import { ContributorEarnings } from "@repo/ports/settlement"
 import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpHttpMethod, type McpMediaType, type McpTool, type PointsMonthStatus, closedMonthFor, closedMonthStatus, currentMonthStatus, mcpCachePolicy, mcpTransport, mcpTransportStatus, projectPointsTotal, resolveCallerAuth, toolAdmitsWalletSession, toolDecision, toolReadOnly, toolRequiresAuth } from "../../gen/contributor__mcpServer.effect.vibe"
 import { agentKeyCaller, isAgentKey } from "../agentKey/routes.vibe"
 import { discoveryData, projectSkillRead } from "../publication/routes.vibe"
-import { CheckPointsArgs, EmptyToolArgs, GetProjectSkillArgs, InitializeParams, type JsonRpcId, JsonRpcRequest, ToolsCallParams, authenticationRequired, formatEarningsReport, isProjectSlug, jsonRpcErrors, mcpBodyLimitBytes, mcpInstructions, mcpPath, mcpServerInfo, mcpTools, negotiateProtocolVersion, parseToolName } from "./protocol.ts"
+import { CheckPointsArgs, EmptyToolArgs, FindFundedWorkArgs, GetProjectSkillArgs, InitializeParams, type JsonRpcId, JsonRpcRequest, ToolsCallParams, authenticationRequired, formatEarningsReport, isProjectSlug, jsonRpcErrors, mcpBodyLimitBytes, mcpInstructions, mcpPath, mcpServerInfo, mcpTools, negotiateProtocolVersion, parseToolName } from "./protocol.ts"
 
 const bearerPattern = /^bearer (\S+)$/iu
 const bearerChallenge = 'Bearer realm="slop.cash"'
@@ -86,15 +86,17 @@ effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest, t
 }
 
 effect function runFindFundedWork(id: JsonRpcId | null, args: unknown, origin: string, policy: McpCachePolicy) {
-  const valid = Schema.decodeUnknownEffect(EmptyToolArgs)(args, { onExcessProperty: "error" }) catch () => undefined
-  if (valid === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "find_funded_work takes no arguments", 200, policy)
-  const listed = discoveryData(origin) catch effect () => {
+  const valid = Schema.decodeUnknownEffect(FindFundedWorkArgs)(args, { onExcessProperty: "error" }) catch () => undefined
+  if (valid === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "find_funded_work takes only an optional paysIn: stablecoin, project-token, external-prize or security-award", 200, policy)
+  const discovered = discoveryData(origin) catch effect () => {
     try Effect.logError("mcp_find_funded_work_unavailable")
     return undefined
   }
-  if (listed === undefined) {
+  if (discovered === undefined) {
     return rpcResult(id, { isError: true, content: [{ type: "text", text: "Funded project discovery is temporarily unavailable. Try again." }] }, policy)
   }
+  const wanted = valid.paysIn
+  const listed = wanted === undefined ? discovered : { ...discovered, projects: discovered.projects.filter((row) => row.pays_in === wanted) }
   return rpcResult(id, {
     content: [{ type: "text", text: JSON.stringify(listed, null, 2) }],
     structuredContent: listed,

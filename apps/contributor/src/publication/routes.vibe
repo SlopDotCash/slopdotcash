@@ -1,4 +1,5 @@
-// spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/skillAuthority.md, "A contributor also needs a fresh installable observation of the exact project"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"
+// spec/contributor/publication.md, "Each discovery row says what the project pays in, and a reader may ask for stablecoin pools only"; spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/skillAuthority.md, "A contributor also needs a fresh installable observation of the exact project"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"
+import { placementOf } from "@repo/backend/placement"
 import { RowMismatch } from "@repo/platform/d1"
 import { type RegistryManifest, RegistryManifests } from "@repo/ports/backend"
 import { mcpSkillServed } from "../../gen/contributor__mcpServer.effect.vibe"
@@ -11,7 +12,7 @@ import { buildProjectPublication } from "../render/publication.ts"
 import { renderProjectSkill } from "../render/render.ts"
 import { sha256Hex, verifyTemplateFiles } from "../render/templateIndex.ts"
 import { type RestrictionState, clearanceOf, gateOf, manifestOf, optimistic, publicReadOf, restrictionStateOf } from "./gate.vibe"
-import { type ProjectPoolSummary, fundingRead, intakeListingFor, intakeRead, monthListingFor, projectPoolSummary } from "./listing.vibe"
+import { type ProjectPoolSummary, fundingRead, intakeListingFor, intakeRead, monthListingFor, paysInFields, projectPoolSummary } from "./listing.vibe"
 import { contributorTemplateBytes, globalAgentSkillsIndex, passThrough, templateBytes, templateIndex } from "./templates.vibe"
 
 schema ListedRepository { readonly id: string; readonly aliases?: ReadonlyArray<string> }
@@ -320,6 +321,7 @@ effect function agentSkillsIndexReply(origin: string) {
   const projects = try (try RegistryManifests).current()
   const counts = try intakeRead()
   const funding = try fundingRead(projects)
+  const placement = try placementOf(projects)
   const now = try Clock.currentTimeMillis
   const candidates: IndexedCandidate[] = []
   for concurrent(8) (const [position, project] of projects.entries()) {
@@ -327,7 +329,7 @@ effect function agentSkillsIndexReply(origin: string) {
     const pool = projectPoolSummary(funding, project, manifest, now)
     const hopeful = optimistic(project, manifest, "Listed", monthListingFor(funding, project, manifest, now), intakeListingFor(counts, project, manifest, now))
     if (inAgentSkillsIndex(hopeful, pool.state)) {
-      const facts = { ...hopeful, read: try publicReadOf(project, manifest) }
+      const facts = { ...hopeful, read: try publicReadOf(project, manifest, placement.onSlop.has(project.projectId)) }
       if (inAgentSkillsIndex(facts, pool.state)) candidates.push({ position, project, manifest, facts, pool })
     }
   }
@@ -397,13 +399,14 @@ export effect function discoveryData(origin: string) {
   const projects = try (try RegistryManifests).current()
   const counts = try intakeRead()
   const funding = try fundingRead(projects)
+  const placement = try placementOf(projects)
   const now = try Clock.currentTimeMillis
   const readable: ReadableProject[] = []
   for concurrent(8) (const [position, project] of projects.entries()) {
     const manifest = try manifestOf(project)
     const hopeful = optimistic(project, manifest, "Listed", monthListingFor(funding, project, manifest, now), intakeListingFor(counts, project, manifest, now))
     if (discoverable(hopeful)) {
-      const facts = { ...hopeful, read: try publicReadOf(project, manifest) }
+      const facts = { ...hopeful, read: try publicReadOf(project, manifest, placement.onSlop.has(project.projectId)) }
       if (discoverable(facts)) readable.push({ position, project, manifest, facts })
     }
   }
@@ -429,6 +432,7 @@ export effect function discoveryData(origin: string) {
           wanted: `${publicSiteOrigin}/api/v1/projects/${row.projectId}/wanted`,
           pool_state: pool.stateLabel,
           monthly_pool: pool.vaultFunded ? pool.monthlyCapDisplay : null,
+          ...paysInFields(pool, manifest),
         })),
       })
     }

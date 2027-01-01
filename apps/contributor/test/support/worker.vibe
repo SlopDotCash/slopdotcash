@@ -14,7 +14,7 @@ import { Restrictions } from "@repo/ports/backend"
 import { RunEvidence } from "@repo/ports/contributor"
 import { EnforcementRows } from "@repo/ports/security"
 import { contributor, githubReadToken, siteAssets, traceObjects, traceServices } from "../../src/live.vibe"
-import { planRoutes, plannedClosure, plannedEarnings, plannedFunding, plannedIntake, plannedPoints, plannedSecurity } from "./plans.vibe"
+import { planRoutes, plannedClosure, plannedEarnings, plannedFunding, plannedIntake, plannedPlacement, plannedPoints, plannedSecurity } from "./plans.vibe"
 
 interface Env {
   readonly SLOP_DB: D1Database
@@ -99,6 +99,7 @@ export default pages({
     plannedSecurity,
     plannedIntake,
     plannedFunding,
+    plannedPlacement,
     plannedEarnings,
     plannedPoints,
     Layer.provide(IntakeHealthLive, d1(env.SLOP_DB)),

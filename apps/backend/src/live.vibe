@@ -44,3 +44,4 @@ export const backend = area({
   routes: Layer.mergeAll(AccountRoutes, RegistryReadRoutes, OwnerProjectRoutes, EnforcementRoutes, WalletRoutes, BindingRoutes, ReferralRoutes, RepoRequestRoutes, WantedItemRoutes, BlueskyRoutes, TangledLinkRoutes, SponsorProgrammeRoutes, RecruitingRoutes, CheckerOptInRoutes, SlopbotEarlyAccessRoutes, PrivateReportRoutes, PayoutHoldRoutes, BlogRoutes),
   provides: Layer.mergeAll(CallerLive, MembersLive, ProjectAudienceLive, RegistryLive, RegistryManifestsLive, RestrictionsLive, WalletsLive, AuthorityLive, EmailConsentLive, EmailEnrollmentLive, ReferralAttributionsLive, Layer.provideMerge(IntakePauseLive, IntakeCountsLive), SubmissionFeeSettingLive, SubmissionFeeRatesLive, ProjectParticipationLive),
 })
+export { sweepOnSlopNotices } from "./projects/onSlopNotices.vibe"

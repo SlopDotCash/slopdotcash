@@ -69,8 +69,9 @@ registry rule that reads no funding (Slop development `b1b08de50`,
 paused at its [intake cap](./intakeCap.md) or out of rotation under the
 [backlog rule](./backlogRule.md). Those rules are stated there and
 not here; they apply on top of these predicates and never move a project
-between tiers, and `GET /api/v1/projects` stays unfiltered. An honor-system
-promise changes no listing.
+between tiers. An honor-system promise changes no listing. Whether a project
+is on Slop at all does follow its money, and the
+[next story](#story-show-only-projects-that-pay) states it.
 
 A registry record still carries `reward.fundingState`,
 `reward.committedMinor`, `reward.paymentMode`, `funding.mode` and
@@ -104,4 +105,149 @@ pure val securityValues = Set(E::initial, { ...E::initial, restriction: E::FlagQ
 pure val closureValues = Set({ project: 1, source: 0 }, { project: 1, source: 2 }, { project: 1, source: 1 }, { project: 2, source: 0 })
 pure val byValues = Set(1, 5)
 pure val tierValues = Set(P::Community, P::Featured, P::Retired)
+```
+
+## Story: Show only projects that pay
+
+> As a contributor or a coding agent, I want every project on Slop to hold
+> money for this month's work, so that I never work on one that has none.
+
+### A project is on Slop only while this month's pool is in its vault, its paid security program is open, or it has an outside prize
+
+A registered project, neither retired nor restricted, is on Slop while
+`listedThisMonth` of the [monthly listing](../frontend/poolListing.md) holds:
+its vaults hold the current UTC month's pool in any asset, a stablecoin or any
+token, or its paid security program is open, or its reward is an outside prize
+(operator decision, 1 January 2027). There is no minimum and no judgement of a
+token's value. A funding read that is loading, stale or failed removes nobody,
+and neither does a month whose first vault read is not in yet while the vault
+still holds what the month needs. The rule starts on 12 January 2027 at
+00:00 UTC, at least seven days after owners were told; before that every
+registered project shows as it did. A project comes back by itself on the next
+read that shows its month funded, and a new project starts off Slop until then.
+
+```quint
+import poolListing as L from "../frontend/poolListing"
+import projections as F from "../frontend/projections"
+import money as M from "../settlement/money"
+pure val onSlopStartsAtHours = 499920
+pure def onSlopRuleRuns(now: int): bool = now >= onSlopStartsAtHours
+pure def monthNotReadYet(pool: F::PoolFacts): bool =
+  pool.read == F::PoolCurrent and pool.monthlyPool and M::positiveAmount(pool.amount) and not(pool.monthStartRead)
+    and M::compareAmounts(pool.freeNow, F::owedNow(pool)) >= 0
+pure def paysThisMonth(facts: L::ListingFacts): bool = L::listedThisMonth(facts) or monthNotReadYet(facts.pool)
+pure def onSlop(facts: L::ListingFacts, now: int): bool = not(onSlopRuleRuns(now)) or paysThisMonth(facts)
+pure def lawEveryoneIsOnSlopBeforeTheStart(facts: L::ListingFacts, now: int): bool =
+  not(onSlopRuleRuns(now)) implies onSlop(facts, now)
+pure def lawFundedInAnyAssetIsOnSlop(facts: L::ListingFacts, now: int): bool =
+  (facts.pool.monthlyPool and F::poolDisplay(facts.pool) == F::PoolFunded) implies onSlop(facts, now)
+pure def lawOpenProgramOrOutsidePrizeIsOnSlop(facts: L::ListingFacts, now: int): bool =
+  (facts.securityOpen or not(facts.pool.monthlyPool)) implies onSlop(facts, now)
+pure def lawUnusableReadRemovesNobody(facts: L::ListingFacts, now: int): bool =
+  (not(L::fundingUsable(facts.pool)) and M::positiveAmount(facts.pool.amount)) implies onSlop(facts, now)
+pure def lawUnfundedMonthIsOffSlop(facts: L::ListingFacts, now: int): bool =
+  (onSlopRuleRuns(now) and facts.pool.monthlyPool and not(facts.securityOpen) and L::fundingUsable(facts.pool)
+    and facts.pool.monthStartRead and F::poolDisplay(facts.pool) != F::PoolFunded) implies not(onSlop(facts, now))
+pure def lawListedProjectIsOnSlop(facts: L::ListingFacts, now: int): bool = L::listedThisMonth(facts) implies onSlop(facts, now)
+pure val factsValues = Set(
+  { securityOpen: false, pool: F::fundedPool },
+  { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0) } },
+  { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), monthStartRead: false } },
+  { securityOpen: false, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0), monthStartRead: false } },
+  { securityOpen: true, pool: { ...F::fundedPool, freeAtStart: List(0), freeNow: List(0) } },
+  { securityOpen: false, pool: { ...F::fundedPool, read: F::PoolFailed, freeAtStart: List(0) } },
+  { securityOpen: false, pool: { ...F::fundedPool, read: F::PoolFailed, amount: List(0) } },
+  { securityOpen: false, pool: { ...F::fundedPool, monthlyPool: false, amount: List(0) } })
+pure val nowValues = Set(0, onSlopStartsAtHours - 1, onSlopStartsAtHours, onSlopStartsAtHours + 24)
+```
+
+### A project that is not on Slop is on no public list and its public reads answer not found
+
+`GET /api/v1/projects` and `GET /api/v1/project-revisions` list only projects
+on Slop, and `GET /api/v1/projects/:id`, its wanted items and its
+[skill artifacts](../contributor/publication.md) answer not found for any
+other. Once the rule runs, a list that leaves anyone out also says
+`partial: true`, so a reader that needs every registered project can tell. A
+restricted project keeps its entry under `restrictions` and its 410. A
+revision's own [receipt](./revisionReceipts.md) still resolves by its number,
+because installed skills and the admission scan check a digest against it.
+
+A request that carries an operator key (`POINTS_PROTECTION_TOKEN` or
+`OPERATOR_FEED_TOKEN`, as `Authorization: Bearer`) reads the same addresses in
+full: every registered project, as before the rule, never cached. Points
+collection, releases and the payment keeper read it that way. Without a key,
+or with a wrong one, they get the public answer and stop on `partial: true`,
+so a missing key never drops a project from scoring or payment.
+
+`GET /api/v1/project-records` lists what the site needs to show finished work
+on a project that is not on Slop: its id, slug, name, repositories and the
+reward terms of past months. It names no current or later amount, and the site
+treats each entry as retired: history resolves and nothing lists it.
+
+```quint
+type Reader = PublicReader | OperatorReader
+pure def shownRead(read: PublicRead, here: bool, reader: Reader): PublicRead =
+  if (reader == PublicReader and read == Listed and not(here)) NotFound else read
+pure def inProjectList(read: PublicRead, here: bool, now: int, reader: Reader): bool =
+  reader == OperatorReader or not(onSlopRuleRuns(now)) or (read == Listed and here)
+pure def inProjectRecords(read: PublicRead, here: bool, now: int): bool = not(inProjectList(read, here, now, PublicReader))
+pure def listIsPartial(leftOut: int): bool = leftOut > 0
+pure def lawOperatorReadsEveryProject(read: PublicRead, here: bool, now: int): bool =
+  inProjectList(read, here, now, OperatorReader) and shownRead(read, here, OperatorReader) == read
+pure def lawOffSlopIsNotFound(read: PublicRead): bool = shownRead(read, false, PublicReader) != Listed
+pure def lawRestrictedStaysGone(here: bool, reader: Reader): bool = shownRead(Gone, here, reader) == Gone
+pure def lawListedOrRecordedNeverBoth(read: PublicRead, here: bool, now: int): bool =
+  inProjectList(read, here, now, PublicReader) != inProjectRecords(read, here, now)
+pure def lawListKeepsEveryoneBeforeTheStart(read: PublicRead, here: bool, now: int): bool =
+  not(onSlopRuleRuns(now)) implies inProjectList(read, here, now, PublicReader)
+pure val readValues = Set(Listed, Gone, NotFound)
+pure val readerValues = Set(PublicReader, OperatorReader)
+```
+
+### The owner and a sponsor can still open a project that is not on Slop to fund it
+
+`GET /api/v1/project-setup/:id/record` answers the full record to an account
+that listed the project, its steward, an administrator, or anyone the manage
+page's own live authority check admits, so an owner who has not installed
+Slopbot yet still reaches the setup that asks for it.
+`GET /api/v1/projects/:id/funding` answers anyone who holds the project's fund
+link with what a deposit needs (name, this pool's amounts, asset and vault)
+once the project has a vault; no list links to it, and it is never cached or
+indexed. Both take the project's id or slug. A retired or restricted project
+answers neither as fundable.
+
+```quint
+pure def fundingRecordServed(read: PublicRead, hasVault: bool): bool = read == Listed and hasVault
+pure def lawClosedProjectTakesNoDeposit(read: PublicRead, hasVault: bool): bool =
+  read != Listed implies not(fundingRecordServed(read, hasVault))
+```
+
+### The owner hears once before the rule starts and once when the project comes off Slop
+
+From the release on, the owner of a project that would not be on Slop gets one
+Inbox notice with the date and a link to the fund page. Once the rule runs, a
+project that was registered before the start, or whose vault held an earlier
+month, gets one more when it is not on Slop. A project that was never on Slop
+hears nothing. The notices use the `project_revision` kind and recipients of
+the [backlog rule](./backlogRule.md), under the key prefix `on-slop:`, send no
+new kind of email, and no key is sent twice. A funding read that cannot be
+used sends nothing.
+
+```quint
+type OnSlopNotice = ComingOffNotice | CameOffNotice | NoOnSlopNotice
+pure def onSlopNotice(facts: L::ListingFacts, now: int, wasOn: bool): OnSlopNotice =
+  if (paysThisMonth(facts) or not(L::fundingUsable(facts.pool))) NoOnSlopNotice
+  else if (not(onSlopRuleRuns(now))) ComingOffNotice
+  else if (wasOn) CameOffNotice else NoOnSlopNotice
+pure def onSlopNoticeKind(notice: OnSlopNotice): str =
+  if (notice == ComingOffNotice) "preview" else if (notice == CameOffNotice) "off" else ""
+pure def noticeUnsent(kind: str, sentKinds: Set[str]): bool = kind != "" and not(sentKinds.contains(kind))
+pure def lawNoticeNeverForAProjectThatPays(facts: L::ListingFacts, now: int, wasOn: bool): bool =
+  paysThisMonth(facts) implies onSlopNotice(facts, now, wasOn) == NoOnSlopNotice
+pure def lawPreviewOnlyBeforeTheStart(facts: L::ListingFacts, now: int, wasOn: bool): bool =
+  onSlopNotice(facts, now, wasOn) == ComingOffNotice implies not(onSlopRuleRuns(now))
+pure def lawEachNoticeIsSentOnce(kind: str, sentKinds: Set[str]): bool =
+  sentKinds.contains(kind) implies not(noticeUnsent(kind, sentKinds))
+pure val kindValues = Set("", "preview", "off")
+pure val sentKindsValues = Set(Set(), Set("preview"), Set("preview", "off"))
 ```
