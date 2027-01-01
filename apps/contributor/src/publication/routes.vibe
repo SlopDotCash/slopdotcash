@@ -311,8 +311,10 @@ function compareCapDescending(left: string | null, right: string | null): number
   if (!leftValid && !rightValid) return 0
   if (!leftValid) return 1
   if (!rightValid) return -1
-  if (left.length !== right.length) return left.length > right.length ? -1 : 1
-  return left === right ? 0 : left > right ? -1 : 1
+  const leftDigits = left.replace(/^0+(?=\d)/u, "")
+  const rightDigits = right.replace(/^0+(?=\d)/u, "")
+  if (leftDigits.length !== rightDigits.length) return leftDigits.length > rightDigits.length ? -1 : 1
+  return leftDigits === rightDigits ? 0 : leftDigits > rightDigits ? -1 : 1
 }
 
 effect function agentSkillsIndexReply(origin: string) {
