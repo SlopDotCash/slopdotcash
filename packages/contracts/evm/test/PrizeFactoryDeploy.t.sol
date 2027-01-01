@@ -144,6 +144,21 @@ contract PrizeFactoryDeployTest {
         script.deploy(REGISTRAR, authority(), signer(), OLD_FEE_RECIPIENT, 0);
     }
 
+    function test_RefusesTheStablecoinAsAnyRole() public {
+        vm.chainId(8453);
+        vm.etch(BASE_USDC, hex"00");
+        vm.etch(REGISTRAR, hex"00");
+        DeployPrizeFactory script = new DeployPrizeFactory();
+        vm.expectRevert(refusal("a role cannot be the token"));
+        script.deploy(BASE_USDC, authority(), signer(), FEES, 0);
+        vm.expectRevert(refusal("a role cannot be the token"));
+        script.deploy(REGISTRAR, BASE_USDC, signer(), FEES, 0);
+        vm.expectRevert(refusal("a role cannot be the token"));
+        script.deploy(REGISTRAR, authority(), BASE_USDC, FEES, 0);
+        vm.expectRevert(refusal("a role cannot be the token"));
+        script.deploy(REGISTRAR, authority(), signer(), BASE_USDC, 0);
+    }
+
     function test_RefusesAStablecoinWithNoCode() public {
         vm.chainId(8453);
         DeployPrizeFactory script = new DeployPrizeFactory();

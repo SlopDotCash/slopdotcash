@@ -79,6 +79,10 @@ contract DeployPrizeFactory {
                 && identityAuthority != splitSigner && identityAuthority != feeRecipient && splitSigner != feeRecipient,
             "keys must differ"
         );
+        require(
+            registrar != token && identityAuthority != token && splitSigner != token && feeRecipient != token,
+            "a role cannot be the token"
+        );
         require(registrar.code.length > 0, "registrar must be a contract");
         require(feeRecipient != OLD_FEE_RECIPIENT, "old fee recipient");
         require(bindingDelay <= MAX_BINDING_DELAY, "binding delay above 14 days");
