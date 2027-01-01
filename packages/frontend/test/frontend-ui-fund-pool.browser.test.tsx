@@ -1280,3 +1280,59 @@ describe("A sponsor deposits from a link", () => {
     await fits();
   });
 });
+
+// spec/backend/listing.md, "Story: Show only projects that pay"
+describe("A project that is not on Slop", () => {
+  const notHere = named("heading", "This project isn't on Slop.", { level: 1 });
+  const ruleRuns = () => site.deploy({ ...roles, SLOP_ON_SLOP_RULE: "on" });
+  const signedInAs = async (login: string, next: string) => {
+    await site.deploy(roles);
+    await signIn(login, "/how-it-works");
+    await ruleRuns();
+    expect((await site.open(next)).status).toBe(200);
+  };
+  const allowMissing = (id: string) => site.allow(refusedLoads, `^40[1349] GET /api/v1/(projects|project-setup|project-records|project-session)(/${id}.*)?$`);
+
+  // spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/backend/listing.md, "The owner and a sponsor can still open a project that is not on Slop to fund it"
+  it("the public sees no project, a sponsor still deposits and its owner still manages it", async () => {
+    const { id } = await sponsored("Secluded", startingNextMonth);
+    await ruleRuns();
+    await allowMissing(id);
+    expect((await site.open(`/projects/${id}`)).status).toBe(200);
+    await shown(notHere).toMatchObject({ visible: true });
+    await shown(named("link", "Fund it")).toMatchObject({ href: fundPath(id) });
+    for (const absent of [text("Secluded"), text("USDC"), named("group", "Agent prompt")]) await shown(absent).toMatchObject({ count: 0 });
+    await fits();
+
+    await openLink(id, "1");
+    await shown(named("heading", "Fund Secluded's pool", { level: 1 })).toMatchObject({ visible: true });
+    await sendDeposit();
+
+    expect((await site.open(`/projects/${id}/manage`)).status).toBe(200);
+    await shown(named("link", "Sign in with GitHub", { within: main })).toMatchObject({ visible: true });
+    await shown(text("Secluded")).toMatchObject({ count: 0 });
+    await signedInAs(owner.login, `/projects/${id}/manage`);
+    await shown(named("heading", "Settings", { level: 1 })).toMatchObject({ visible: true });
+    await shown(text("a project is on Slop only while this month's pool is in its vault")).toMatchObject({ visible: true });
+    await openFund(id);
+    await shown(text("a project is on Slop only while this month's pool is in its vault")).toMatchObject({ visible: true });
+  });
+
+  // spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"
+  it("without a vault only its owner opens the funding page", async () => {
+    const id = await createProject("Vaultless");
+    await activated(id);
+    await signOut(owner.login);
+    await ruleRuns();
+    await allowMissing(id);
+    expect((await site.open(fundPath(id))).status).toBe(200);
+    await shown(notHere).toMatchObject({ visible: true });
+    await shown(text("Vaultless")).toMatchObject({ count: 0 });
+    await signedInAs(helper.login, `/projects/${id}/manage`);
+    await shown(notHere).toMatchObject({ visible: true });
+    await site.deploy(roles);
+    await signOut(helper.login);
+    await signedInAs(owner.login, fundPath(id));
+    await shown(named("heading", "Fund Vaultless's pool", { level: 1 })).toMatchObject({ visible: true });
+  });
+});

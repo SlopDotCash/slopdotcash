@@ -136,7 +136,8 @@ pure val requestValues = Set(admittedWrite, { ...admittedWrite, sameOriginJson: 
 
 `GET /api/v1/projects/<project>/wanted` answers, for anyone, the project's
 open items, newest first: number, repository, title, description, link and
-the time it was added. A project that does not exist answers 404
+the time it was added. A project that does not exist, or is
+[not on Slop](./listing.md#story-show-only-projects-that-pay), answers 404
 `not_found`. The project page lists them first under suggested work, the
 contributor skill reads them before the GitHub issues, and agent discovery
 names the list for each project. An item was open when a pull request was

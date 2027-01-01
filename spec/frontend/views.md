@@ -78,8 +78,8 @@ whose resolved amount for this month (its cycle override when one is set, else
 its registry base monthly amount) is positive, and
 only while this month's share or the setting is above zero. While the month is
 not Funded they leave the share out: the project page by `shareLineShown`
-([projections](./projections.md)), the home card because an unfunded card has
-no share line ([monthly listing](./poolListing.md)), and /sponsors because it
+([projections](./projections.md)), the home card because Home
+lists no unfunded pool ([monthly listing](./poolListing.md)), and /sponsors because it
 lists no unfunded pool (operator decision, 1 January 2027; development
 `src/lib/maintainer-share.mjs` `publishedMaintainerShare`,
 `maintainerShareNotice` and `maintainerShareCardLine` at `62b81f02f`). This
