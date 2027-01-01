@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names adalo-thunkable-airtable hosts", () => {
+    const root = makeTempDir("vs-emu-adalo-thunkable-airtable-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.adalo.com\";", "export const u1 = \"https://api.thunkable.com\";", "export const u2 = \"https://api.airtable.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adalo", "airtable", "thunkable"]);
+  });
+});
