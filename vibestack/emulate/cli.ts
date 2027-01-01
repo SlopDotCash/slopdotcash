@@ -343,7 +343,13 @@ async function runVerifySubcommand(
     } else {
       const contractHash = computeContractHash(resolvedRoot, files);
       const newEndpoints = runs.map((r) => `${r.method} ${r.requestPath.split("?")[0]}`);
-      const endpoints = [...new Set([...(existing?.verifiedEndpoints ?? []), ...newEndpoints])].sort();
+      // Endpoints verified against an older contract must not carry over:
+      // only keep the previous list when it was verified under this hash.
+      const carriedEndpoints =
+        existing?.status === "verified" && existing.contractHash === contractHash
+          ? (existing.verifiedEndpoints ?? [])
+          : [];
+      const endpoints = [...new Set([...carriedEndpoints, ...newEndpoints])].sort();
       const defaultCapturesDir = path
         .relative(resolvedRoot, isDir ? captureAbs : path.dirname(captureAbs))
         .split(path.sep)
