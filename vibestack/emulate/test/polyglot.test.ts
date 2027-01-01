@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees mouseflow-sessionstack-userpilot SDK imports", () => {
+    const root = makeTempDir("vs-emu-mouseflow-sessionstack-userpilot-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"mouseflow\";", "import x1 from \"sessionstack\";", "import x2 from \"userpilot\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mouseflow", "sessionstack", "userpilot"]);
+  });
+});
