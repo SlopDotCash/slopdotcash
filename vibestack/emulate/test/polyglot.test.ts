@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin flink-hadoop-starrocks SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-flink-hadoop-starrocks-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.flink.Client", "import com.hadoop.Client", "import com.starrocks.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flink", "hadoop", "starrocks"]);
+  });
+});
