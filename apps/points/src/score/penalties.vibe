@@ -44,7 +44,7 @@ export effect function deductions(events: ReadonlyArray<Credited>, penalties: Re
   }
   const buckets = new Map<string, Penalties>()
   const bucketOf = new Map<string, Bucket>()
-  const ordered = [...penalties].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id))
+  const ordered = [...penalties].sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt) || left.id.localeCompare(right.id))
   for (const penalty of ordered) {
     const { key, bucket } = try keyed(penalty.actor, penalty.repository, penalty.occurredAt, penalty.id)
     const recordedAt = try instantAtIso(penalty.occurredAt, penalty.id)
