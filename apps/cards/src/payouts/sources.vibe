@@ -28,7 +28,7 @@ export interface ReturnedLine {
 export service PayoutSources {
   hold(githubIds: ReadonlyArray<number>): Check!!
   names(): (NameList | undefined)!!
-  readonly addToTotal: ((line: PaidLine | ReturnedLine) => Statement) | undefined
+  readonly addToTotal: ((line: PaidLine | ReturnedLine, onlyWhen?: Statement) => Statement) | undefined
 }
 
 const checks: Readonly<Record<HoldAnswer, Check>> = { HoldClear: "CheckClear", HoldHeld: "CheckHeld", HoldUnread: "CheckUnread" }

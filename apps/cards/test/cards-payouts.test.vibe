@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { CardVars } from "../src/config.vibe"
 import { type ListedEntry, comparableName, possibleMatches, possiblySame } from "../src/payouts/names.ts"
-import { sql } from "@repo/platform/d1"
+import { type Statement, sql } from "@repo/platform/d1"
 import { type NameList, type PaidLine, PayoutSources, type ReturnedLine } from "../src/payouts/sources.vibe"
 import type { Check } from "../gen/cards__payouts.effect.vibe"
 import { millisOf } from "./support/payouts.ts"
@@ -15,11 +15,11 @@ const reads = { hold: (people: ReadonlyArray<number>) => Effect.sync(() => list.
 const totalTable = "CREATE TABLE test_totals (payment TEXT NOT NULL, returned INTEGER NOT NULL, person INTEGER, repository INTEGER, micro INTEGER, at TEXT NOT NULL, PRIMARY KEY (payment, returned))"
 const total: { meanwhile: (() => void) | undefined } = { meanwhile: undefined }
 
-function addToTotal(line: PaidLine | ReturnedLine) {
+function addToTotal(line: PaidLine | ReturnedLine, onlyWhen?: Statement) {
   total.meanwhile?.()
   return "returnedAt" in line
-    ? sql`INSERT INTO test_totals SELECT payment, 1, person, repository, -micro, ${line.returnedAt} FROM test_totals WHERE payment = ${line.payment} AND returned = 0 ON CONFLICT DO NOTHING`
-    : sql`INSERT INTO test_totals VALUES (${line.payment}, 0, ${line.personId}, ${line.repositoryId}, ${line.amountMicro}, ${line.paidAt}) ON CONFLICT DO NOTHING`
+    ? sql`INSERT INTO test_totals SELECT payment, 1, person, repository, -micro, ${line.returnedAt} FROM test_totals WHERE payment = ${line.payment} AND returned = 0 AND ${onlyWhen ?? sql`1`} ON CONFLICT DO NOTHING`
+    : sql`INSERT INTO test_totals SELECT ${line.payment}, 0, ${line.personId}, ${line.repositoryId}, ${line.amountMicro}, ${line.paidAt} WHERE ${onlyWhen ?? sql`1`} ON CONFLICT DO NOTHING`
 }
 
 const sources = Layer.succeed(PayoutSources, { ...reads, addToTotal })

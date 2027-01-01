@@ -62,7 +62,8 @@ effect function totalOf(payout: Payout, before: PayoutState, next: PayoutState, 
   const { addToTotal } = try PayoutSources
   if (addToTotal === undefined) return undefined
   const paid = { rail: "stripe", payment: payout.payout_id } as const
-  return [addToTotal(line === "TakeBack" ? { ...paid, returnedAt: at } : { ...paid, personId: payout.payee_id, repositoryId: payout.repository_id, amountMicro: payout.amount_minor * microPerCent, paidAt: postedAt })]
+  const landed = sql`EXISTS (SELECT 1 FROM card_payouts WHERE payout_id = ${payout.payout_id} AND state = ${stored[next]})`
+  return [addToTotal(line === "TakeBack" ? { ...paid, returnedAt: at } : { ...paid, personId: payout.payee_id, repositoryId: payout.repository_id, amountMicro: payout.amount_minor * microPerCent, paidAt: postedAt }, landed)]
 }
 
 effect function settle(payout: Payout, answer: PayoutIntent) {
@@ -87,7 +88,7 @@ effect function settle(payout: Payout, answer: PayoutIntent) {
   const update = sql`UPDATE card_payouts SET state = ${stored[next]}, posted_at = COALESCE(posted_at, ${postedAt}), next_at = ${looks === 0 ? null : try isoAt((now + looks) * 1000)}, ended_at = ${countsNow(next) ? null : at}
     WHERE payout_id = ${payout.payout_id}`
   if (total.length === 0) try database.run(sql`${update} AND state = ${stored[before]}`)
-  else try database.batch([update, ...total])
+  else try database.batch([sql`${update} AND state = ${stored[before]}`, ...total])
   return seen === "SeenToConfirm" || seen === "SeenFailure"
 }
 
