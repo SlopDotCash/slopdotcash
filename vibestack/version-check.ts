@@ -241,7 +241,7 @@ export function detectProjectVibestack(root: string): ProjectVibestackInfo {
 }
 
 export function defaultVersionCachePath(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  const base = env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  const base = env.XDG_CACHE_HOME && path.isAbsolute(env.XDG_CACHE_HOME) ? env.XDG_CACHE_HOME : path.join(os.homedir(), ".cache");
   return path.join(base, "vibestack", "latest-release.json");
 }
 
