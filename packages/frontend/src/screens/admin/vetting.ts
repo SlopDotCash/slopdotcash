@@ -67,7 +67,7 @@ const decodeResult = Schema.decodeUnknownResult(AssessmentResult);
 
 /** @throws {never} */
 export function clearanceStateLabel(state: string): string {
-  return stateLabels[state] ?? state;
+  return Object.hasOwn(stateLabels, state) ? stateLabels[state] : state;
 }
 
 /** @throws {never} */
