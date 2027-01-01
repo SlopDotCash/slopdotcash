@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust securiti-bigid-transcend crates", () => {
+    const root = makeTempDir("vs-emu-rust-securiti-bigid-transcend-");
+    writeFiles(root, {
+      "src/main.rs": ["use securiti::Client;", "use bigid::Client;", "use transcend::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigid", "securiti", "transcend"]);
+  });
+});
