@@ -15,7 +15,9 @@ const header = (): number[] => {
   bytes.splice(18, 2, 0x03, 0xe8); // unitsPerEm 1000
   return bytes;
 };
-// "maxp" is a 6-byte v0.5 table (numGlyphs uint16 at offset 4);
+// "maxp" is a 6-byte v0.5 table: it declares numGlyphs as a uint16 at
+// offset 4, so a maxp shorter than 6 bytes declares no glyph count
+// (WOFF: origLength, not the compressed length, bounds numGlyphs).
 // "maxp:4" is the same tag truncated before numGlyphs.
 const body = (tag: string): number[] =>
   tag === "head" || tag === "bhed" ? header() : tag === "maxp" ? [0, 0, 0x50, 0, 0, 1] : tag === "maxp:4" ? [0, 0, 0x50, 0] : [0, 0, 0, 0];
