@@ -118,7 +118,7 @@ export function linkProjectAgents(project: string, warn: (message: string) => vo
 
   if (fs.lstatSync(canonical, { throwIfNoEntry: false })?.isDirectory()) {
     const skills = fs.readdirSync(canonical, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")
+      .filter((entry) => (entry.isDirectory() || entry.isSymbolicLink()) && !entry.name.startsWith(".")
         && fs.statSync(path.join(canonical, entry.name, "SKILL.md"), { throwIfNoEntry: false })?.isFile())
       .map((entry) => entry.name).sort();
     const settingsPath = path.join(project, ".agents/claude-settings.json");
@@ -136,6 +136,8 @@ export function linkProjectAgents(project: string, warn: (message: string) => vo
       } else ensureLink(canonical, destination, "dir");
       if (agent === ".claude" && fs.existsSync(settingsPath)) ensureLink(settingsPath, path.join(parent, "settings.json"), "file");
     }
+  } else if (fs.lstatSync(canonical, { throwIfNoEntry: false })) {
+    warn(`Preserved ${canonical}. Expected a project directory.`);
   }
 
   const agentsFile = path.join(project, "AGENTS.md");
