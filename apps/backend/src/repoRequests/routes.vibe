@@ -65,12 +65,12 @@ effect function flagRepo(actor: Actor, path: string) {
   const heldByName = activeByName(state, path) !== undefined
   const unread: FlagFacts = { merged, team, heldByName, read: "RepoUnreachable", listed: false, own: false }
   const beforeRead = flagChoice(state, "", unread, by)
-  if (beforeRead !== "GitHubDown") throw refusal(beforeRead, unread.read)
+  if (beforeRead !== "GitHubDown" && beforeRead !== "AtFlagLimit") throw refusal(beforeRead, unread.read)
   const { read, repo } = try readRepository(path)
   if (repo === undefined) throw refusal(flagChoice(state, "", { ...unread, read }, by), read)
   const listedAs = try listedProject(repo.id, repo.fullName)
   const own = repo.ownerId === by || repo.ownerLogin.toLowerCase() === actor.login.toLowerCase()
-  const facts: FlagFacts = { merged, team, heldByName, read, listed: listedAs !== undefined, own }
+  const facts: FlagFacts = { merged, team, heldByName: heldByName || activeFlags(state).some((each) => each.repoId === repo.id), read, listed: listedAs !== undefined, own }
   const origin = new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
   const listed = `${repo.fullName} is already on Slop. See ${origin}/projects/${listedAs ?? ""}.`
   const next = send({ type: "flag", repoId: repo.id, fullName: repo.fullName, facts }, by) catch effect (error) => match (error) {
