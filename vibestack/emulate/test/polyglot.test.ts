@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust seamlessai-driftmarketo-hubspotcrm crates", () => {
+    const root = makeTempDir("vs-emu-rust-seamlessai-driftmarketo-hubspotcrm-");
+    writeFiles(root, {
+      "src/main.rs": ["use seamlessai::Client;", "use driftmarketo::Client;", "use hubspotcrm::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["driftmarketo", "hubspotcrm", "seamlessai"]);
+  });
+});
