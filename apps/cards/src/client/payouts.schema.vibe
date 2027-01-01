@@ -1,6 +1,9 @@
 // spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
 const Id = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }))
-const Day = Schema.String.check(Schema.isPattern(/^20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u))
+const Day = Schema.String.check(
+  Schema.isPattern(/^20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u),
+  Schema.makeFilter((value: string) => new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value),
+)
 const Short = Schema.String.check(Schema.isBetweenLength(1, 100))
 
 export const PayoutQuery = Schema.Struct({ repositoryId: Id, githubId: Id })
