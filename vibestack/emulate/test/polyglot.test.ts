@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin iterable-onesignal-pusher SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-iterable-onesignal-pusher-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.iterable.Client", "import com.onesignal.Client", "import com.pusher.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["iterable", "onesignal", "pusher"]);
+  });
+});
