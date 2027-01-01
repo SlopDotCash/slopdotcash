@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift venio-goldfynch-simplelegal SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-venio-goldfynch-simplelegal-");
+    writeFiles(root, {
+      "src/App.swift": ["import Venio", "import Goldfynch", "import Simplelegal"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["goldfynch", "simplelegal", "venio"]);
+  });
+});
