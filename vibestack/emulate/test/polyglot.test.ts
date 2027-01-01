@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names terminus-rollworks-pathfactory hosts", () => {
+    const root = makeTempDir("vs-emu-terminus-rollworks-pathfactory-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.terminus.com\";", "export const u1 = \"https://api.rollworks.com\";", "export const u2 = \"https://api.pathfactory.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pathfactory", "rollworks", "terminus"]);
+  });
+});
