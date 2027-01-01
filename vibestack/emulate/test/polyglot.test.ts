@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust pinecone-weaviate-qdrant crates", () => {
+    const root = makeTempDir("vs-emu-rust-pinecone-weaviate-qdrant-");
+    writeFiles(root, {
+      "src/main.rs": ["use pinecone::Client;", "use weaviate::Client;", "use qdrant::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pinecone", "qdrant", "weaviate"]);
+  });
+});
