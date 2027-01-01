@@ -83,7 +83,11 @@ export effect function evaluatedContributions(root: string) {
   const feed = "retained evaluator awards"
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
-  if (!(try fs.exists(path.join(root, evaluatedContributionsPath)))) return undefined
+  const present = fs.lstat(path.join(root, evaluatedContributionsPath)) catch effect (error) => {
+    if (error.reason._tag === "NotFound") return undefined
+    throw new FeedRefused({ feed, reason: "retained evaluator awards must be a bounded regular file" })
+  }
+  if (present === undefined) return undefined
   const file = try retainedFile(root, evaluatedContributionsPath, feed, "retained evaluator award header is invalid", maximumEvaluatorAwardFiles * maximumEvaluatorAwardFileBytes, "retained evaluator awards must be a bounded regular file")
   if (file.bytes.length === 0) try refuse(feed, "retained evaluator awards must be a bounded regular file")
   if (!exactKeys(file.value, ["schemaVersion", "sourceRevision", "awards"])) try refuse(feed, "retained evaluator award header is invalid")

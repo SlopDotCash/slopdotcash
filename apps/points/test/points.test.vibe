@@ -1062,9 +1062,16 @@ import { seededGithub, slopbotFake } from fakes
       try fs.remove(`${directory}/${evaluatedContributionsPath}`)
       try fs.writeFileString(`${directory}/${evaluatedContributionsPath}`, `{\"schemaVersion\":\"1\",\"sourceRevision\":\"${"a".repeat(40)}\",\"awards\":[],\"pad\":\"${"x".repeat(17 * 1024 * 1024)}\"}`)
       const oversized = try outcome(evaluatedContributions(directory))
-      try same({ notRegular, oversized }, {
+      try fs.remove(`${directory}/${evaluatedContributionsPath}`)
+      try fs.symlink(`${directory}/missing`, `${directory}/${evaluatedContributionsPath}`)
+      const dangling = try outcome(evaluatedContributions(directory))
+      try fs.remove(`${directory}/${evaluatedContributionsPath}`)
+      const absent = try evaluatedContributions(directory)
+      try same({ notRegular, oversized, dangling, absent }, {
         notRegular: "FeedRefused: retained evaluator awards must be a bounded regular file",
         oversized: "FeedRefused: retained evaluator awards must be a bounded regular file",
+        dangling: "FeedRefused: retained evaluator awards must be a bounded regular file",
+        absent: undefined,
       })
       })
     }
