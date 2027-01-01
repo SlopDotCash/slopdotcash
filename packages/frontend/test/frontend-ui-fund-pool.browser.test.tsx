@@ -28,6 +28,10 @@ const cycleOf = (monthsAhead: number) => {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthsAhead, 1));
 };
 const cycleText = (monthsAhead: number) => cycleOf(monthsAhead).toISOString().slice(0, 7);
+const holdingCounts = () => Date.now() >= heldMonthStartsAtHours * 3_600_000;
+
+const moneyIn = () => named("heading", holdingCounts() ? `${monthName(0)} is funded.` : `The money is in. ${monthName(0)} counts from January 12.`);
+
 const monthName = (monthsAhead: number) => new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(cycleOf(monthsAhead));
 const parsed = (value: unknown): unknown => (typeof value === "string" ? JSON.parse(value) : value);
 
@@ -319,7 +323,7 @@ describe("Fund a pool one step at a time", () => {
     await shown(named("heading", `Ready for ${monthName(1)}`)).toMatchObject({ visible: true });
     await shown(text(`When ${monthName(1)} starts, the pool shows as funded and work merged that month shares it.`, true)).toMatchObject({ visible: true });
     await shown(text(`Withdrawing before ${monthName(1)} begins would undo this.`, true)).toMatchObject({ visible: true });
-    await shown(text("is funded")).toMatchObject({ count: 0 });
+    await shown(text(`${monthName(0)} is funded`)).toMatchObject({ count: 0 });
     await fits();
   });
 
@@ -387,10 +391,11 @@ describe("Fund a pool one step at a time", () => {
     await site.click(named("button", "Connect Anvil Wallet"));
     await site.click(named("button", "Check transaction"));
     await shown(named("button", "Check transaction")).toMatchObject({ count: 0 });
-    await shown(named("heading", `The money is in. ${monthName(0)} is being checked.`)).toMatchObject({ visible: true });
+    await shown(moneyIn()).toMatchObject({ visible: true });
     await shown(text("Your deposit is in.")).toMatchObject({ count: 0 });
 
     await site.walletAccount(6);
+    await reads("0");
     expect((await site.open(`/projects/${encodeURIComponent(id)}/manage`)).status).toBe(200);
     const card: Target = { label: "Fund or withdraw ·", exact: false };
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
@@ -399,6 +404,7 @@ describe("Fund a pool one step at a time", () => {
     await site.click(named("button", "Review withdrawal", { within: card }));
     await site.click(named("button", "Confirm withdrawal in wallet", { within: card }));
     await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+    await reads("5000000");
     await openFund(id);
     await site.finalize();
     await site.click(named("button", "Connect Anvil Wallet"));
@@ -515,15 +521,15 @@ describe("Fund a pool one step at a time", () => {
   });
 
   // spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
-  it("money that is in but not counted yet is being checked", async () => {
+  it("money that is in says when it counts, and funds the month at once from then on", async () => {
     const id = await createProject("Checked");
     await site.vault({ projectId: id });
     await pooled(id);
     await site.sql("UPDATE vault_snapshots SET total_deposited = '5000000', free_balance = '5000000' WHERE project_id = ?", id);
     await openFund(id);
-    await shown(named("heading", `The money is in. ${monthName(0)} is being checked.`)).toMatchObject({ visible: true });
+    await shown(moneyIn()).toMatchObject({ visible: true });
     await shown(text(`Ready for ${monthName(0)}`)).toMatchObject({ count: 0 });
-    await shown(text("is funded")).toMatchObject({ count: 0 });
+    await shown(text(`${monthName(0)} is funded`)).toMatchObject({ count: holdingCounts() ? 1 : 0 });
   });
 
   // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
@@ -551,7 +557,7 @@ describe("Fund a pool one step at a time", () => {
     await site.finalize();
     await site.click(named("button", "Connect Anvil Wallet"));
     await site.click(named("button", "Check transaction"));
-    const counted = () => shown(named("heading", `The money is in. ${monthName(0)} is being checked.`)).toMatchObject({ visible: true });
+    const counted = () => shown(moneyIn()).toMatchObject({ visible: true });
     await shown(named("button", "Check transaction")).toMatchObject({ count: 0 });
     if (counts) {
       await counted();
@@ -944,7 +950,7 @@ describe("A sponsor deposits from a link", () => {
     await site.finalize();
     await site.click(named("button", "Check transaction"));
     await shown(thanks).toMatchObject({ visible: true });
-    await shown(text("is funded")).toMatchObject({ count: 0 });
+    await shown(text(`${monthName(0)} is funded`)).toMatchObject({ count: 0 });
     const sentHash = (await site.read(named("group", "Transaction"))).text;
     expect(sentHash).toMatch(/^0x[0-9a-f]{64}$/u);
     for (const reload of [false, true]) {
@@ -1012,7 +1018,7 @@ describe("A sponsor deposits from a link", () => {
     await site.sql("UPDATE vault_snapshots SET total_deposited = '5000000', free_balance = '5000000' WHERE project_id = ?", id);
     await openLink(id, "1");
     await shown(text(`${monthName(1)} is covered. You can still add to the pool.`, true)).toMatchObject({ visible: true });
-    await shown(text("is funded")).toMatchObject({ count: 0 });
+    await shown(text(`${monthName(0)} is funded`)).toMatchObject({ count: 0 });
     await shown(text("Deposit by ")).toMatchObject({ count: 0 });
     await fits();
     await site.click(named("button", "Connect Anvil Wallet"));
@@ -1021,20 +1027,19 @@ describe("A sponsor deposits from a link", () => {
 
   // spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
   it("a vault with locks says what the owner still has to do until holding the money is enough", async () => {
-    const lockNeeded = Date.now() < heldMonthStartsAtHours * 3_600_000;
     const { id } = await sponsored("Locking", startingNextMonth);
     const path = "/api/v1/pool-funding";
     const body = JSON.stringify((await site.fetch("GET", path)).body);
     expect(body).toContain('"openPledgedGross":null');
     await site.serve(path, 200, JSON.parse(body.replaceAll('"openPledgedGross":null', '"openPledgedGross":"0"')));
     await openLink(id, "1");
-    await shown(lockLine).toMatchObject({ count: lockNeeded ? 1 : 0 });
+    await shown(lockLine).toMatchObject({ count: holdingCounts() ? 0 : 1 });
     await shown(text("then come back at that time to lock")).toMatchObject({ count: 0 });
     await sendDeposit();
     await site.finalize();
     await site.click(named("button", "Check transaction"));
     await shown(thanks).toMatchObject({ visible: true });
-    await shown(lockLine).toMatchObject({ count: lockNeeded ? 1 : 0 });
+    await shown(lockLine).toMatchObject({ count: holdingCounts() ? 0 : 1 });
   });
 
   // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
