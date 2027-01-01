@@ -32,6 +32,19 @@ const unavailable = "Published payout history unavailable"
 const invalidPage = "Invalid published payout history"
 const refusals = { history: "Invalid payout history", duplicate: "Duplicate payout record", count: "Payout history count differs", incomplete: "Incomplete payout history" }
 const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
+const evmAssetPattern = /^0x[0-9a-fA-F]{40}$/u
+const solanaAssetPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
+const networkChains: ReadonlyMap<string, string> = new Map([
+  ["base-sepolia", "base"],
+  ["base-mainnet", "base"],
+  ["solana-devnet", "solana"],
+  ["solana-testnet", "solana"],
+  ["solana-mainnet", "solana"],
+  ["robinhood-testnet", "robinhood"],
+  ["robinhood-mainnet", "robinhood"],
+  ["ethereum-sepolia", "ethereum"],
+  ["ethereum", "ethereum"],
+])
 const baseUnitsPattern = /^(?:0|[1-9][0-9]{0,38})$/u
 const maxBaseUnits = "340282366920938463463374607431768211455"
 
@@ -57,10 +70,15 @@ function baseUnits(text: string) {
     (text.length < maxBaseUnits.length || (text.length === maxBaseUnits.length && text <= maxBaseUnits))
 }
 
+function chainAssetValid(payment: PublicVaultPayment) {
+  return networkChains.get(payment.network) === payment.chain &&
+    (payment.chain === "solana" ? solanaAssetPattern.test(payment.assetAddress) : evmAssetPattern.test(payment.assetAddress))
+}
+
 export function paymentValid(payment: PublicVaultPayment) {
   return Number.isSafeInteger(payment.assetDecimals) && payment.assetDecimals >= 0 && payment.assetDecimals <= 36 &&
     baseUnits(payment.netBase) && (payment.contributionMonth === null || monthPattern.test(payment.contributionMonth)) &&
-    payment.transactionId !== "" && escrowTestnets.has(payment.network) && Number.isFinite(Date.parse(payment.indexedAt))
+    payment.transactionId !== "" && escrowTestnets.has(payment.network) && chainAssetValid(payment) && Number.isFinite(Date.parse(payment.indexedAt))
 }
 
 function count(value: number | null) {

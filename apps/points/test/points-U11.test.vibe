@@ -363,7 +363,7 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer, NodeServices.l
     const paidAt = "2026-12-06T08:00:00.000Z"
     const control = {
       id: "first", projectId: "delta", network: "solana-mainnet", chain: "solana",
-      contributionMonth: "2026-11", assetAddress: "fixture-asset", assetDecimals: 6,
+      contributionMonth: "2026-11", assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", assetDecimals: 6,
       netBase: "980000", transactionId: "first-finalized", indexedAt: paidAt,
     }
     const later = { ...control, id: "second", transactionId: "second-finalized", indexedAt: "2026-12-06T09:00:00.000Z" }
