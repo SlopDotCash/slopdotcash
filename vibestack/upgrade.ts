@@ -751,7 +751,7 @@ function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: 
  * `content` with `pkg: value` under `section`, added at the section's end, or in a new section at the file's end, when the
  * section names no `pkg`; none when the section is there but not as a block of indented lines, as `overrides: {}` is.
  */
-function addYamlPin(content: string, section: "overrides", pkg: string, value: string): string | undefined {
+function addYamlPin(content: string, section: "catalog" | "overrides", pkg: string, value: string): string | undefined {
   if (replaceYamlPin(content, section, pkg, undefined).found) return content;
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
@@ -811,6 +811,18 @@ function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, ad
         }
         return bumped;
       }
+      const rootPkg = path.join(root, "package.json");
+      if (fs.existsSync(rootPkg)) {
+        const rootJson = JSON.parse(fs.readFileSync(rootPkg, "utf8")) as Record<string, Record<string, string> | undefined>;
+        if (["devDependencies", "dependencies"].some((field) => rootJson[field]?.vibestack === "catalog:")) {
+          const added = addYamlPin(raw, "catalog", "vibestack", targetSpec);
+          if (added !== undefined) {
+            if (!dryRun) writeWhole(wsFile, added);
+            bumped.push(`pnpm-workspace.yaml catalog.vibestack -> ${targetSpec}`);
+            return bumped;
+          }
+        }
+      }
     } else {
       const removed = replaceYamlPin(raw, "catalog", "vibestack", undefined);
       if (removed.changed) {
@@ -825,14 +837,10 @@ function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, ad
     let updatedRoot = false;
     for (const field of ["devDependencies", "dependencies"] as const) {
       if (json[field] && "vibestack" in json[field]) {
-        if (!allowCatalog || json[field].vibestack !== "catalog:") {
-          if (json[field].vibestack !== targetSpec) {
-            json[field].vibestack = targetSpec;
-            if (!dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
-            bumped.push(`package.json ${field}.vibestack -> ${targetSpec}`);
-          }
-          updatedRoot = true;
-          break;
+        if (json[field].vibestack !== targetSpec) {
+          json[field].vibestack = targetSpec;
+          if (!dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+          bumped.push(`package.json ${field}.vibestack -> ${targetSpec}`);
         }
         updatedRoot = true;
         break;
