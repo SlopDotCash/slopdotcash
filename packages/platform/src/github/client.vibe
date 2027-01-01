@@ -335,6 +335,8 @@ function continues(first: URL, current: URL, next: URL) {
   const rewritten = repositoryIdPath.exec(next.pathname)
   const samePath = next.pathname === first.pathname || (listed !== null && rewritten !== null && (rewritten[1] ?? "") === (listed[1] ?? ""))
   if (next.origin !== first.origin || !samePath) return false
+  const listedParams = (url: URL) => [...url.searchParams.entries()].filter(([name]) => name !== "page" && name !== "after" && name !== "before" && name !== "cursor").map(([name, value]) => `${name}=${value}`).sort()
+  if (JSON.stringify(listedParams(next)) !== JSON.stringify(listedParams(first))) return false
   const page = current.searchParams.get("page")
   const following = next.searchParams.get("page")
   if (page === null && following === null) return true
