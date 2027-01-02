@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees audiogram-alitu-podcastle SDK imports", () => {
+    const root = makeTempDir("vs-emu-audiogram-alitu-podcastle-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"audiogram\";", "import x1 from \"alitu\";", "import x2 from \"podcastle\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alitu", "audiogram", "podcastle"]);
+  });
+});
