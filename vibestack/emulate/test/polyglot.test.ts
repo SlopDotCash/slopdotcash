@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift netlify-railway-flyio SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-netlify-railway-flyio-");
+    writeFiles(root, {
+      "src/App.swift": ["import Netlify", "import Railway", "import Flyio"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flyio", "netlify", "railway"]);
+  });
+});
