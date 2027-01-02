@@ -43878,7 +43878,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "5b91bb441578cb936817a2f35dd24728a1faa02c03d41d2da5a546be8981d06f",
+      "sha256": "15f26c0f237c197839d1ff664757d2946468bbd150d570689f61df161f5266d7",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -43954,7 +43954,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 270,
+          "line": 272,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -43975,7 +43975,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A named payee opens setup without write access, and sees only their own step",
-          "line": 345,
+          "line": 347,
           "definitions": [
             "SetupView",
             "setupView",
@@ -43985,7 +43985,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup offers Sloperator once the gate is on, and says what a close costs",
-          "line": 365,
+          "line": 367,
           "definitions": [
             "offersSloperator",
             "lawNoOfferBeforeTheGate"
@@ -43993,7 +43993,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup opens on what the maintainer came for, and ends with what they can fund",
-          "line": 380,
+          "line": 382,
           "definitions": [
             "SetupPart",
             "setupOrder",
@@ -44007,7 +44007,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup asks for Slopbot only where it is missing",
-          "line": 408,
+          "line": 410,
           "definitions": [
             "SlopbotRead",
             "SlopbotLine",
@@ -44017,7 +44017,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 427,
+          "line": 429,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -44093,15 +44093,15 @@
         },
         {
           "target": "../cards/payouts.md",
-          "line": 221
+          "line": 223
         },
         {
           "target": "../cards/shares.md",
-          "line": 273
+          "line": 275
         },
         {
           "target": "../security/privateReports.md",
-          "line": 383
+          "line": 385
         }
       ]
     },

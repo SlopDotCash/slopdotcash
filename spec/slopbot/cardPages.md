@@ -206,8 +206,10 @@ told there is nothing there.
 
 The same secret reads `GET /api/v1/operator/card-totals`: which repositories
 have the gate, and how many pull requests were asked, cards saved and charges
-made, counted by day, repository, mode and state. It names no contributor, no
-card and no pull request, and it changes nothing. `GET
+made, counted by day, repository, mode and state, and which GitHub accounts
+installed Slopbot, on which day, and whether they have since removed or
+suspended it. It names no contributor, no card and no pull request, and it
+changes nothing. `GET
 /api/v1/operator/fee-totals` answers the same secret with the pull requests
 that listed projects asked to pay the submission fee, the deposits kept, and
 what kept Slopbot fees left for their projects, counted by day and repository.
