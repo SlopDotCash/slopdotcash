@@ -78,7 +78,7 @@ function entryOf(line: BurnLedgerLine): LedgerEntry | undefined {
   const chain = chainOf(line.network);
   const input = parseBaseUnits(line.amountIn);
   const output = parseBaseUnits(line.amountOut);
-  if (chain === undefined || input === undefined || output === undefined) return undefined;
+  if (chain === undefined || input === undefined || output === undefined || !Number.isFinite(Date.parse(line.finalizedAt))) return undefined;
   const id = presentId(line.landedTxId) ?? presentId(line.txId);
   return {
     id: line.id,
