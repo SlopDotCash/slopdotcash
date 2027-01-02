@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin manticore-lancedb-onelogin SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-manticore-lancedb-onelogin-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.manticore.Client", "import com.lancedb.Client", "import com.onelogin.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lancedb", "manticore", "onelogin"]);
+  });
+});
