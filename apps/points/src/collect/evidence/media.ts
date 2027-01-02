@@ -606,6 +606,7 @@ export function isoVideoMedia(bytes: Uint8Array, complete: boolean): Media {
     //@ decreases bytes.length - offset
     const box = isoBox(bytes, offset, bytes.length, complete);
     if (!box.ok) return none();
+    if (box.tag === ftyp) return none();
     if (box.tag === moov) {
       if (box.truncated || movie.ok) return none();
       movie = box;
