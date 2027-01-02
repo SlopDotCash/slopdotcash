@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees mistral-fireworks-hedra SDK imports", () => {
+    const root = makeTempDir("vs-emu-mistral-fireworks-hedra-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"mistral\";", "import x1 from \"fireworks\";", "import x2 from \"hedra\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fireworks", "hedra", "mistral"]);
+  });
+});
