@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees sanity-drupal-joomla SDK imports", () => {
+    const root = makeTempDir("vs-emu-sanity-drupal-joomla-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"sanity\";", "import x1 from \"drupal\";", "import x2 from \"joomla\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drupal", "joomla", "sanity"]);
+  });
+});
