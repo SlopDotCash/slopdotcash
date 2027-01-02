@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees payload-keystone-refine SDK imports", () => {
+    const root = makeTempDir("vs-emu-payload-keystone-refine-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"payload\";", "import x1 from \"keystone\";", "import x2 from \"refine\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["keystone", "payload", "refine"]);
+  });
+});
