@@ -274,10 +274,172 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localFile = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout" || value === ":memory:") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optVals = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localFile(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+      if (word.startsWith("--")) continue;
+    }
+    if (!short || !word.startsWith("-") || word.startsWith("--")) continue;
+    for (let pos = 1; pos < word.length; pos++) {
+      if (!short.includes(word[pos]!) || !/^[a-zA-Z]*$/.test(word.slice(1, pos))) continue;
+      const tail = word.slice(pos + 1);
+      const attached = tail === "" || /^[=/.~0-9]/.test(tail) || (pos <= 3 && tail.includes("/")) || (pos === 1 && tail.includes("."));
+      if (!attached) continue;
+      if (tail) take(tail.replace(/^=/, "")); else take(rest[++at]);
+      break;
+    }
+  }
+  return found;
+};
+
+const exactVals = (rest: string[], names: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!names.includes(name)) continue;
+    const target = localFile(eq === -1 ? rest[++at] : word.slice(eq + 1));
+    if (target) found.push(target);
+  }
+  return found;
+};
+
+const prefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const posArgs = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const lastPos = (rest: string[], valueFlags: string[], least: number): string[] => {
+  const args = posArgs(rest, valueFlags);
+  const target = args.length >= least ? localFile(args.at(-1)) : undefined;
+  return target ? [target] : [];
+};
+
+const ciPrefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.toLowerCase().startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const quietRun = (rest: string[]) => rest.some((word) => word === "--help" || word === "--version" || word === "-V" || word === "--dry-run" || word === "-n" && rest.includes("--dry-run"));
+
+function codegenWrites(verb: string, rest: string[]): string[] {
+  if (quietRun(rest)) return [];
+  if (verb === "protoc") {
+    const found: string[] = [];
+    for (const word of rest) {
+      const match = /^--(?!plugin=)[a-z0-9_]+_out=(.+)$/.exec(word);
+      const target = match ? localFile(match[1]) : undefined;
+      if (target) found.push(target);
+    }
+    return found;
+  }
+  if (verb === "buf") return /^(?:build|export)$/.test(rest[0] ?? "") ? optVals(rest, ["--output"], "o") : [];
+  if (verb === "thrift") return exactVals(rest, ["-o", "-out", "--out"]);
+  if (verb === "avro-tools") return rest[0] === "compile" ? lastPos(rest.slice(1), [], 3) : [];
+  if (verb === "capnp") {
+    if (rest[0] !== "compile") return [];
+    const found: string[] = [];
+    for (const word of rest) {
+      const match = /^-o[a-z0-9+]+:(.+)$/.exec(word);
+      const target = match ? localFile(match[1]) : undefined;
+      if (target) found.push(target);
+    }
+    return found;
+  }
+  if (verb === "flatc") return optVals(rest, [], "o");
+  if (verb === "apollo") return rest[0] === "client:codegen" ? (() => { const args = posArgs(rest.slice(1), ["--target", "--includes", "--localSchemaFile", "--endpoint"]); const target = args.length ? localFile(args[0]) : undefined; return target ? [target] : []; })() : [];
+  if (verb === "mockgen") return exactVals(rest, ["-destination", "--destination"]);
+  if (verb === "mockery") return optVals(rest, ["--output"], "");
+  if (verb === "counterfeiter") return optVals(rest, [], "o");
+  if (verb === "moq") return exactVals(rest, ["-out", "--out"]);
+  if (verb === "pegomock") return rest[0] === "generate" ? optVals(rest, ["--output"], "") : [];
+  if (verb === "stringer") return exactVals(rest, ["-output", "--output"]);
+  if (verb === "enumer") return exactVals(rest, ["-output", "--output"]);
+  if (verb === "msgp") return optVals(rest, [], "o");
+  if (verb === "jet") return exactVals(rest, ["-path", "--path"]);
+  if (verb === "xo") return optVals(rest, [], "o");
+  if (verb === "sqlboiler") return optVals(rest, ["--output"], "");
+  if (verb === "sequelize-auto") return optVals(rest, ["--output"], "o");
+  if (verb === "sea-orm-cli") return rest[0] === "generate" && rest[1] === "entity" ? optVals(rest, ["--output-dir"], "o") : [];
+  if (verb === "dotnet") {
+    if (rest[0] === "ef" && rest[1] === "dbcontext" && rest[2] === "scaffold") return optVals(rest, ["--output-dir"], "o");
+    if (rest[0] === "ef" && /^(?:migrations|dbcontext)$/.test(rest[1] ?? "") && rest[2] === "script") return optVals(rest, ["--output"], "o");
+    return [];
+  }
+  if (/^(?:antlr4|antlr|bison|byacc|flex|re2c|ragel|pegjs|peggy|nearleyc|jison)$/.test(verb)) return [...optVals(rest, ["--outfile", "--output"], "o"), ...prefixVals(rest, ["--defines="])];
+  if (verb === "tree-sitter") return rest[0] === "build" ? optVals(rest, ["--output"], "o") : [];
+  if (verb === "pbjs" || verb === "pbts") return optVals(rest, ["--out"], "o");
+  if (verb === "json2ts") return optVals(rest, ["--output"], "o");
+  if (verb === "quicktype") return optVals(rest, ["--out"], "o");
+  if (verb === "datamodel-codegen") return optVals(rest, ["--output"], "");
+  if (verb === "jsonschema2pojo") return optVals(rest, ["--target"], "t");
+  if (verb === "controller-gen") {
+    const found: string[] = [];
+    for (const word of rest) {
+      const match = /^output:[^=]*=(.+)$/.exec(word);
+      const target = match ? localFile(match[1]) : undefined;
+      if (target) found.push(target);
+    }
+    return found;
+  }
+  if (verb === "cookiecutter") return optVals(rest, ["--output-dir"], "o");
+  if (verb === "copier") return rest[0] === "copy" ? lastPos(rest.slice(1), ["--data", "-d", "--vcs-ref", "-r", "--answers-file", "-a"], 2) : [];
+  if (verb === "mason") return rest[0] === "make" ? optVals(rest, ["--output-dir"], "o") : [];
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? codegenWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
