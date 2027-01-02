@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mailersend-dotdigital-ometria SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mailersend-dotdigital-ometria-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mailersend.Client", "import com.dotdigital.Client", "import com.ometria.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dotdigital", "mailersend", "ometria"]);
+  });
+});
