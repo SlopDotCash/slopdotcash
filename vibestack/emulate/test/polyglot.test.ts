@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift mailersend-dotdigital-ometria SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-mailersend-dotdigital-ometria-");
+    writeFiles(root, {
+      "src/App.swift": ["import Mailersend", "import Dotdigital", "import Ometria"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dotdigital", "mailersend", "ometria"]);
+  });
+});
