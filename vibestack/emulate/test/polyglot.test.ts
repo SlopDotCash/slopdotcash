@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust sproutvideo-dacast-kaltura crates", () => {
+    const root = makeTempDir("vs-emu-rust-sproutvideo-dacast-kaltura-");
+    writeFiles(root, {
+      "src/main.rs": ["use sproutvideo::Client;", "use dacast::Client;", "use kaltura::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dacast", "kaltura", "sproutvideo"]);
+  });
+});
