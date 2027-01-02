@@ -605,6 +605,9 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   algoliasearch: "algolia",
   "@upstash/redis": "upstash",
   "firebase-admin": "firebase",
+  shippo: "shippo",
+  easypost: "easypost",
+  shipengine: "shipengine",
 };
 
 const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
