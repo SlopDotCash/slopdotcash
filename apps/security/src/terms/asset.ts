@@ -23,6 +23,8 @@ export function limbsOf(base: string): number[] {
 
 /** @throws {never} */
 export function awardSplit(grossMinor: string, split: AwardSplit): SplitOutcome {
+  if (split !== "FeeOnTop" && split !== "FullAward" && split !== "StandardSplit")
+    return { kind: "indivisible", message: "unknown award split" };
   if (!baseUnits.test(grossMinor)) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
   const gross = BigInt(grossMinor);
   const canonicalGross = gross.toString();
