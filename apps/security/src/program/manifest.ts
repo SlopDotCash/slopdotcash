@@ -264,7 +264,7 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
     text(deployment.address, `${field}.address`, 128, 8, /^[A-Za-z0-9]+$/u);
     if (deployment.codeIdentity !== null) text(deployment.codeIdentity, `${field}.codeIdentity`, 200, 8);
   });
-  list(scope.includedAssets, "scope.includedAssets", 1, 50, (entry, field) => text(entry, field, 200, 2));
+  list(scope.includedAssets, "scope.includedAssets", 1, 50, (entry, field) => text(typeof entry === "string" ? entry.trim() : entry, field, 200, 2));
   list(scope.excludedDependencies, "scope.excludedDependencies", 0, 50, (entry, field) => text(entry, field, 200, 2));
   if (scope.excludedFindings !== undefined) {
     const { maxLines, maxLength, minLength } = SECURITY_EXCLUSION_LIMITS;
