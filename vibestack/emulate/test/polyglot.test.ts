@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin clicksend-trello-height SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-clicksend-trello-height-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.clicksend.Client", "import com.trello.Client", "import com.height.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clicksend", "height", "trello"]);
+  });
+});
