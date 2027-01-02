@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees megaphone-omny-spreaker SDK imports", () => {
+    const root = makeTempDir("vs-emu-megaphone-omny-spreaker-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"megaphone\";", "import x1 from \"omny\";", "import x2 from \"spreaker\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["megaphone", "omny", "spreaker"]);
+  });
+});
