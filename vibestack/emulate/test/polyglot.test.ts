@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names speechmatics-huggingface-playht hosts", () => {
+    const root = makeTempDir("vs-emu-speechmatics-huggingface-playht-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.speechmatics.com\";", "export const u1 = \"https://api.huggingface.com\";", "export const u2 = \"https://api.playht.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["huggingface", "playht", "speechmatics"]);
+  });
+});
