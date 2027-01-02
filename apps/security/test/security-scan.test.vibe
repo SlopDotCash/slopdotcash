@@ -23,7 +23,7 @@ effect function opened() {
   return try acquireRelease(orDie(Effect.try(() => workspace())), (made: Workspace) => sync(() => made.close()))
 }
 
-effect function pass(world: ScanWorld, space: Workspace) {
+effect function pass(world: ScanWorld, space: Workspace, fetch: typeof globalThis.fetch = world.fetch) {
   const services = Layer.mergeAll(
     Layer.succeed(ScanService, { origin, key: Redacted.make(world.key) }),
     Layer.succeed(ScanSettings, { primary: profiles.primary, specialist: profiles.specialist, policyVersion, workDirectory: space.output, review: { retryDelayMs: 0 } }),
@@ -31,7 +31,7 @@ effect function pass(world: ScanWorld, space: Workspace) {
     Layer.provide(providers({ surplus: { apiKey: Redacted.make("surplus-test-key") }, timeoutMs: 60_000, maxReplyBytes }), Layer.mergeAll(FetchHttpClient.layer, webCrypto)),
     FetchHttpClient.layer,
   )
-  provide FetchHttpClient.Fetch = world.fetch {
+  provide FetchHttpClient.Fetch = fetch {
     provide services {
       return try runScanPass()
     }
@@ -170,6 +170,34 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit, webCrypto), { excludeTestSer
         journal: ["reserve", "complete"],
         specialistCalls: 0,
       },
+    )
+  }))
+
+
+  it.effect('A failed journal-presence check leaves only that assessment pending and later pending scans still run (spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending")', () => scoped(effect {
+    const space = try opened()
+    const fixture = try orDie(Effect.try(() => smallFixture(space.root)))
+    const world = try orDie(Effect.try(() => scanWorld({ repositoryPath: fixture.repository.path, commit: fixture.commit })))
+    world.provider.reply((call) => call.route === "surplus-anthropic", { text: cleanReview() })
+    world.provider.reply((call) => call.route === "surplus-openai", { text: cleanReview() })
+    const blockedId = `vet_${"b".repeat(32)}`
+    const fetch: typeof globalThis.fetch = async (request, init) => {
+      const incoming = request instanceof Request ? request : new Request(request, init)
+      const path = new URL(incoming.url).pathname
+      if (path === "/api/v1/vetting/journal") {
+        const body = JSON.parse(await incoming.clone().text()) as { operation: string; assessmentId: string }
+        if (body.operation === "has" && body.assessmentId === blockedId) return new Response("journal unavailable", { status: 500 })
+      }
+      const answer = await world.fetch(incoming)
+      if (path !== "/api/v1/vetting/requests") return answer
+      const queue = await answer.clone().json() as { schemaVersion: string; assessments: ReadonlyArray<Record<string, unknown>> }
+      const [queued] = queue.assessments
+      return Response.json({ ...queue, assessments: queued === undefined ? queue.assessments : [{ ...queued, assessmentId: blockedId }, ...queue.assessments] })
+    }
+    const report = try pass(world, space, fetch)
+    try same(
+      { first: report.assessments[0], states: report.assessments.map((each) => [each.assessmentId, each.state]), results: publishedPaths(world) },
+      { first: { assessmentId: blockedId, state: "retry", step: "assessment", reason: "JournalRefused" }, states: [[blockedId, "retry"], [assessmentId, "published"]], results: 1 },
     )
   }))
 

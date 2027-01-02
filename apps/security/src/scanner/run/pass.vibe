@@ -290,7 +290,12 @@ export effect function runScanPass() {
   const pending = try readPendingAssessments()
   const assessments: AssessmentOutcome[] = []
   for (const assignment of pending) {
-    if (try journaled(assignment.assessmentId)) {
+    const journalState = try exit(journaled(assignment.assessmentId))
+    if (Exit.isFailure(journalState)) {
+      assessments.push(retry(assignment.assessmentId, "assessment", failureLabel(Cause.squash(journalState.cause))))
+      continue
+    }
+    if (journalState.value) {
       assessments.push({ assessmentId: assignment.assessmentId, state: "journaled" })
       continue
     }
