@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift soniox-lumen5-colossyan SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-soniox-lumen5-colossyan-");
+    writeFiles(root, {
+      "src/App.swift": ["import Soniox", "import Lumen5", "import Colossyan"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["colossyan", "lumen5", "soniox"]);
+  });
+});
