@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees photoroom-sisense-domo SDK imports", () => {
+    const root = makeTempDir("vs-emu-photoroom-sisense-domo-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"photoroom\";", "import x1 from \"sisense\";", "import x2 from \"domo\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["domo", "photoroom", "sisense"]);
+  });
+});
