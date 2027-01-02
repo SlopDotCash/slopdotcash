@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift tavus-murf-resemble SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-tavus-murf-resemble-");
+    writeFiles(root, {
+      "src/App.swift": ["import Tavus", "import Murf", "import Resemble"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["murf", "resemble", "tavus"]);
+  });
+});
