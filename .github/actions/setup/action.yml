@@ -2,7 +2,7 @@ name: setup
 description: Node 26, pnpm from packageManager and its cache; on Linux for prepare and skill-validating verification jobs, Python 3.13 with PyYAML 6.0.3 exported as SLOP_PYTHON; with verification, Dafny from its pinned release, Quint's evaluator, Chromium, Foundry with solc and z3, Rust and Python 3, the pinned merge Git built where the Git journeys look for it, and the spec cache; with solana, the pinned Agave CLI and program builder, their platform tools and the reviewed validator image; Turborepo's local cache for pull requests and local-only branch pushes; for publication, a locked install without lifecycle scripts or any cache.
 inputs:
   job:
-    description: Names the caches this job saves. The contracts job installs only the native contract tools and pinned package runner.
+    description: Names the caches this job saves. The contracts job installs only the native contract tools and pinned package runner; the lint job skips Dafny, Foundry, solc, z3, the merge Git and Chromium.
     default: verify
   verification:
     description: Set up the tools pnpm verify needs beyond Node and pnpm.
@@ -41,14 +41,14 @@ runs:
     - id: setup-pnpm
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
     - id: restore-dafny
-      if: inputs.verification == 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-')
+      if: inputs.verification == 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-') && inputs.job != 'lint'
       continue-on-error: true
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/dafny-4.11.0-x64-ubuntu-22.04.zip
         key: dafny-release-${{ runner.os }}-${{ runner.arch }}-a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179
     - name: Install Dafny
-      if: inputs.verification == 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-')
+      if: inputs.verification == 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-') && inputs.job != 'lint'
       shell: bash
       run: |
         version=4.11.0
@@ -68,13 +68,13 @@ runs:
         path: ${{ runner.temp }}/dafny-4.11.0-x64-ubuntu-22.04.zip
         key: dafny-release-${{ runner.os }}-${{ runner.arch }}-a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179
     - name: Install Foundry
-      if: inputs.verification == 'true' && !startsWith(inputs.job, 'simulate-')
+      if: inputs.verification == 'true' && !startsWith(inputs.job, 'simulate-') && inputs.job != 'lint'
       uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09
       with:
         version: v1.7.1
         cache: false
     - name: Install solc and z3
-      if: inputs.verification == 'true' && !startsWith(inputs.job, 'simulate-')
+      if: inputs.verification == 'true' && !startsWith(inputs.job, 'simulate-') && inputs.job != 'lint'
       shell: bash
       run: |
         set -euo pipefail
@@ -98,7 +98,7 @@ runs:
         python3 --version
     - name: Read the pinned merge Git release
       id: merge-git
-      if: inputs.verification == 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-')
+      if: inputs.verification == 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-') && inputs.job != 'lint'
       shell: bash
       run: |
         set -euo pipefail
@@ -452,7 +452,7 @@ runs:
       shell: bash
     - id: lookup-pnpm-store
       if: >-
-        inputs.job == 'verify' && inputs.verification == 'true' && inputs.cache-verification == 'true' &&
+        (inputs.job == 'verify' || inputs.job == 'lint') && inputs.verification == 'true' && inputs.cache-verification == 'true' &&
         github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
         steps.pnpm-store.outputs.key != '' && steps.restore-pnpm-store.outputs.cache-hit != 'true'
       continue-on-error: true
@@ -506,7 +506,7 @@ runs:
         path: ~/.quint/rust-evaluator-${{ steps.quint-evaluator.outputs.version }}
         key: ${{ steps.quint-cache.outputs.cache-primary-key }}
     - name: Install Chromium
-      if: inputs.verification == 'true' && inputs.job != 'contracts' && inputs.job != 'selftest-b' && inputs.job != 'selftest-rest' && !startsWith(inputs.job, 'simulate-')
+      if: inputs.verification == 'true' && inputs.job != 'contracts' && inputs.job != 'selftest-b' && inputs.job != 'selftest-rest' && !startsWith(inputs.job, 'simulate-') && inputs.job != 'lint'
       run: |
         node --input-type=module - "${{ inputs.job == 'selftest-a' }}" "${{ inputs.job == 'verify' }}" "${{ inputs.cache-verification == 'true' }}" <<'JS'
         import { installChromium, prepareChromiumShell } from "./vibestack/chromium.ts";

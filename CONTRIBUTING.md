@@ -525,9 +525,10 @@ configured scopes are in `knip.config.js`, `.madgerc`, `.jscpd.json` and
 
 | When | Runs |
 |---|---|
-| Pull requests to `develop`, `staging` and `main`, and merge-queue runs | The minimum, in parallel jobs: each workspace package's tests, skipped when their fingerprint already passed, and types with ESLint, Stylelint and the formal inventory, after `pnpm cli pr-gate`, which compares the merge with its base (the target branch tip, or the merge queue's base) and fails on uncited or generated-only tests, citations that name no story or rule, drivers that import gen/ and stories or rules left unformalized that the change adds, without running Quint or Dafny; `ci passed` needs only these |
-| Pushes to `develop`, `staging` and `main`: one run per branch at a time, and of the pushes that arrive meanwhile only the newest waits to run next | Everything: the package tests; each package's browser tests (the frontend's four slowest files each in a job of its own, and one job for the rest); types, ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory; the offline `workerd` deploy tests; and every check, as `pnpm all check --only`, in a job that builds beside the tests, waits for them, and stops if one failed rather than run its tests again. A merge that breaks one of these shows in the first push run that includes it |
-| Native contract checks | Forge formatting and size checks on pull requests and pushes; the reproducible Solana artifact build on pushes and nightly, and the Windows installer journey on pushes; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
+| Pull requests to `develop`, `staging` and `main`, and merge-queue runs | One job: `pnpm cli pr-gate`, which compares the merge with its base (the target branch tip, or the merge queue's base) and fails on uncited or generated-only tests, citations that name no story or rule, drivers that import gen/ and stories or rules left unformalized that the change adds, then every package's build and types with ESLint, Stylelint and the formal inventory (`@repo/contracts` is left to the contracts workflow), without tests, Quint, Dafny or browsers; `ci passed` needs only it. A pull request that changes `cycles/` also runs the trusted unsafe-destination gate |
+| Pushes to `develop` | The pull request job, which also saves the spec cache, the generation memo, the pnpm store and Turborepo's cache that pull requests restore |
+| Pushes to `staging` and manual runs: one run per branch at a time, and of the pushes that arrive meanwhile only the newest waits to run next | Everything: the package tests; each package's browser tests (the frontend's four slowest files each in a job of its own, and one job for the rest); types, ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory; the offline `workerd` deploy tests; and every check, as `pnpm all check --only`, in a job that builds beside the tests, waits for them, and stops if one failed rather than run its tests again. A merge that breaks one of these shows in the next staging push, nightly run or manual run that includes it |
+| Native contract checks | Forge formatting and size checks on pull requests and pushes; the reproducible Solana artifact build and runtime checks on pushes and weekly, and the Windows installer journey on pushes to `staging` and `main`; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
 | Nightly on the default branch | `pnpm all check --continue -- --nightly` runs every check fresh under the fixed nightly profile |
 
 Each row's budget is in [Seeds and budgets](#seeds-and-budgets). A package's tests or browser tests run only when
@@ -547,15 +548,15 @@ and restores pnpm's store, Quint's evaluator, and what the job adds to: a `selft
 tool runs, any other the spec cache of the root, each workspace package and each example; the `tests`, `browser`, `lint` and `test-deploy` jobs read the `verify` job's, whose `~/.quint` evaluator keeps their install-time generation from taking minutes. The key is of the job, the
 lockfile and the commit. A job tries both key layouts for its own name and current lockfile, then tries the current
 layout for another lockfile. Selftest jobs on pull requests first try an archive for that pull request and lockfile.
-The `verify` job saves the spec cache only when it ends, often many merges behind the branch a job checks out, so every
-push to `develop` also runs `gen memo`: it generates once over the newest spec cache and saves, as `spec-gen-*`, only the
+The `develop` push's `lint` job saves the spec cache when it ends, often many merges behind the branch a job checks out, so
+it also generates once over the newest spec cache and saves, as `spec-gen-*`, only the
 entries that generation added or read from the previous overlay. Every other job restores that overlay into
 `.git/vibestack-spec-cache`, which generation reads on a miss, so a job pays only for its own spec changes.
 A successful replay of the entire fixture task can reuse that archive when setup leaves the cached evaluator intact.
 Each entry is named by the tools and inputs that produced it, so a job reads only the entries that still apply.
 Nightly jobs restore the pinned Quint evaluator and run with fresh verification
 results.
-The default branch's `verify` job publishes the pnpm store after the frozen
+The default branch's `lint` job publishes the pnpm store after the frozen
 install. Verification jobs can restore it by the same lockfile key; publication
 jobs restore no cache. This store holds public packages only because fork pull
 requests can read it.

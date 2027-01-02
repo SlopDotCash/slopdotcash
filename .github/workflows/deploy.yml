@@ -2,7 +2,7 @@ name: slop.cash
 
 on:
   push:
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
     inputs:
       bootstrap_staging_profiles:
@@ -66,8 +66,8 @@ on:
         default: false
 
 concurrency:
-  group: slop-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/develop' && 'develop-push') || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: slop-${{ github.ref == 'refs/heads/develop' && 'develop' || github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

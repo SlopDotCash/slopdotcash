@@ -1,7 +1,7 @@
 name: Scheduled scanner controller
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
   workflow_run:
     workflows: [slop.cash]
