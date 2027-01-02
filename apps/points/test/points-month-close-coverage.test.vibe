@@ -132,6 +132,21 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     }
     assert.deepStrictEqual((try ledger())?.held, [])
 
+    const holdOf = (pullRequestId: string) => [{ pullRequestId, repository, occurredAt: "2026-11-25T00:00:00.000Z" }]
+    provide d1(db) {
+      try importJournal({ ...closing, generatedAt: "2026-12-01T00:11:46.000Z" }, { wait: () => Effect.void, holds: [...holdOf("102"), ...holdOf("103")] })
+    }
+    assert.deepStrictEqual((try ledger())?.held, ["103"])
+    provide d1(db) {
+      try importJournal({ ...closing, generatedAt: "2026-12-01T00:11:47.000Z" }, { wait: () => Effect.void, holds: holdOf("102") })
+    }
+    const standing = try ledger()
+    assert.deepStrictEqual([standing?.weights, standing?.held], [[{ githubId: "1102", login: "grace", points: 30 }], []])
+    provide d1(db) {
+      try importJournal({ ...closing, generatedAt: "2026-12-01T00:11:48.000Z" }, { wait: () => Effect.void, holds: holdOf("101") })
+    }
+    assert.deepStrictEqual((try ledger())?.held, ["101"])
+
     const repairBaseline = { ...closing, generatedAt: "2026-12-01T00:11:50.000Z" }
     const otherMonth = { pullRequestId: "PR_alias", repository, occurredAt: "2026-12-02T00:00:00.000Z" }
     const categoryOfRecognition = "payout-received"

@@ -122,6 +122,13 @@ export effect function completeWindowBatch(scopes: ReadonlyArray<{ readonly repo
   return undefined
 }
 
+const operatorReleasedHolds: ReadonlySet<string> = new Set(["PR_kwDOTqq9Pc8AAAABa6Ftyg"])
+
+function creditedMerges(revisions: ReadonlyArray<PointRevision>): ReadonlySet<string> {
+  const replaced = new Set(revisions.flatMap((revision) => revision.previous === null ? [] : [revision.previous]))
+  return new Set(revisions.filter((revision) => revision.award.category === "merged-pull-request" && revision.award.amount > 0 && !replaced.has(revision.id)).map((revision) => revision.award.sourceId))
+}
+
 export effect function closedLedger(month: ProjectMonth) {
   const period = periodOfCycle(month.period)
   const today = instantOf(try isoNow())
@@ -144,11 +151,12 @@ export effect function closedLedger(month: ProjectMonth) {
   const { batch, newest } = complete
   const bound = batchRevisionBound(batch.revision_count)
   const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE r.rowid <= ${bound} AND json_extract(r.payload, '$.award.projectId') = ${month.projectId} AND json_extract(r.payload, '$.award.occurredAt') >= ${opens} AND json_extract(r.payload, '$.award.occurredAt') < ${until} AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id AND s.rowid <= ${bound}) ORDER BY r.source_key`)
-  const revisions = []
+  const revisions: PointRevision[] = []
   for (const row of stored) revisions.push(try revisionOf(row.payload))
   if ((try newest())?.digest !== batch.digest) return undefined
+  const credited = creditedMerges(revisions)
   const held = new Set<string>()
-  for (const repository of manifest.repositories) for (const id of try heldIn(batch.digest, repository, opens, until)) held.add(id)
+  for (const repository of manifest.repositories) for (const id of try heldIn(batch.digest, repository, opens, until)) if (!credited.has(id) && !operatorReleasedHolds.has(id)) held.add(id)
   const exclusions = try exclusionsOf(month.projectId, registered.manifest)
   const { ledger, logins } = try projectionOf(month.projectId, revisions, today)
   const weighted = try monthWeights(month.projectId, period, periodOf(today), exclusions, ledger)
