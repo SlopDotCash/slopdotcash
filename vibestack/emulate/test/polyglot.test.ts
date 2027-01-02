@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names postscript-cometstream-sinch hosts", () => {
+    const root = makeTempDir("vs-emu-postscript-cometstream-sinch-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.postscript.com\";", "export const u1 = \"https://api.cometstream.com\";", "export const u2 = \"https://api.sinch.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cometstream", "postscript", "sinch"]);
+  });
+});
