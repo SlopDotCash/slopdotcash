@@ -136,15 +136,18 @@ function referenceUsages(text: string): ReadonlyArray<{ readonly label: string; 
     const normalized = normalizeReferenceLabel(label);
     if (normalized !== "") usages.push({ label: normalized, presentation });
   };
-  for (const match of text.matchAll(/(!?)\[[^\]]*\]\[([^\]]+)\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
-  for (const match of text.matchAll(/(!?)\[([^\]]+)\]\[\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
-  for (const match of text.matchAll(/(!?)\[([^\]]+)\](?![[(:])/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  for (const match of text.matchAll(/(!?)\[[^[\]]*\]\[([^[\]]+)\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  for (const match of text.matchAll(/(!?)\[([^[\]]+)\]\[\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  for (const match of text.matchAll(/(!?)\[([^[\]]+)\](?![[(:])/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
   return usages;
 }
 
 export function markdownReferenceUrls(text: string): ReadonlyArray<{ readonly url: string; readonly presentation: Presentation }> {
   const definitions = referenceDefinitions(text);
   const urls: Array<{ readonly url: string; readonly presentation: Presentation }> = [];
+  for (const match of text.matchAll(/(!?)\[[^[\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
+    urls.push({ url: match[2] ?? "", presentation: match[1] === "!" ? "image" : "link" });
+  }
   for (const usage of referenceUsages(text)) {
     const url = definitions.get(usage.label);
     if (url !== undefined) urls.push({ url, presentation: usage.presentation });
@@ -184,9 +187,6 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
       references[existingIndex] = { url: normalized, presentation };
     }
   };
-  for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
-    add(match[2] ?? "", match[1] === "!" ? "image" : "link");
-  }
   for (const reference of markdownReferenceUrls(text)) add(reference.url, reference.presentation);
   for (const match of text.matchAll(/<(img|video|source)\b[^>]*\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi)) {
     add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video");

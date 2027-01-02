@@ -77,6 +77,20 @@ describe("trustedArtifacts presentation upgrade", () => {
     ]);
   });
 
+  it.each([`![shot](${imageUrl})`, "![OCR screenshot][shot]", "![shot][]", "![shot]"])(
+    'verifies a linked OCR screenshot %s as one image (spec/contributor/artifactTransport.md, "Story: Fetch evidence without leaking the credential or accepting partial documents")',
+    (image) => {
+      const planned = planArtifacts({
+        body: `<!-- evidence-row:domain-artifacts -->OCR review: [${image}](${imageUrl})\n\n[shot]: ${imageUrl}`,
+        rows: [{ id: "domain-artifacts", label: "Domain artifacts" }],
+        uploadsOnly: true,
+        repositories: [],
+      });
+
+      expect(planned.artifacts).toMatchObject([{ url: imageUrl, presentation: "image", expectedKind: "image" }]);
+    },
+  );
+
   it("resolves a reference to the body definition when the row redefines the label (spec/contributor/artifactTransport.md, \"Story: Fetch evidence without leaking the credential or accepting partial documents\")", () => {
     const body = [
       `[shot]: ${imageUrl}`,
