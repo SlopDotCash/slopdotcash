@@ -274,10 +274,165 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localFile = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout" || value === ":memory:") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optVals = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localFile(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+      if (word.startsWith("--")) continue;
+    }
+    if (!short || !word.startsWith("-") || word.startsWith("--")) continue;
+    for (let pos = 1; pos < word.length; pos++) {
+      if (!short.includes(word[pos]!) || !/^[a-zA-Z]*$/.test(word.slice(1, pos))) continue;
+      const tail = word.slice(pos + 1);
+      const attached = tail === "" || /^[=/.~0-9]/.test(tail) || (pos <= 3 && tail.includes("/")) || (pos === 1 && tail.includes("."));
+      if (!attached) continue;
+      if (tail) take(tail.replace(/^=/, "")); else take(rest[++at]);
+      break;
+    }
+  }
+  return found;
+};
+
+const exactVals = (rest: string[], names: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!names.includes(name)) continue;
+    const target = localFile(eq === -1 ? rest[++at] : word.slice(eq + 1));
+    if (target) found.push(target);
+  }
+  return found;
+};
+
+const prefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const posArgs = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const lastPos = (rest: string[], valueFlags: string[], least: number): string[] => {
+  const args = posArgs(rest, valueFlags);
+  const target = args.length >= least ? localFile(args.at(-1)) : undefined;
+  return target ? [target] : [];
+};
+
+const ciPrefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.toLowerCase().startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const quietRun = (rest: string[]) => rest.some((word) => word === "--help" || word === "--version" || word === "-V" || word === "--dry-run" || word === "-n" && rest.includes("--dry-run"));
+
+function databaseWrites(verb: string, rest: string[]): string[] {
+  if (quietRun(rest)) return [];
+  if (/^(?:pg_dump|pg_dumpall)$/.test(verb)) return optVals(rest, ["--file"], "f");
+  if (verb === "pg_restore") return optVals(rest, ["--file"], "f");
+  if (/^(?:mysqldump|mariadb-dump)$/.test(verb)) return prefixVals(rest, ["--result-file="]);
+  if (verb === "sqlite3" || verb === "duckdb") {
+    if (rest.some((word) => word === "-readonly" || word === "--readonly" || word === "-read-only")) return [];
+    const args = posArgs(rest, ["-init", "-cmd", "-c", "--command", "-separator", "-nullvalue"]);
+    const target = args.length >= 2 || rest.some((word) => word === "-c" || word === "--command" || word === "-cmd") ? localFile(args[0]) : undefined;
+    return target && /\.(?:db|sqlite3?|duckdb)$/i.test(target) ? [target] : [];
+  }
+  if (verb === "mongodump") return [...optVals(rest, ["--out"], ""), ...prefixVals(rest, ["--archive="])];
+  if (verb === "mongoexport") return optVals(rest, ["--out"], "");
+  if (verb === "redis-cli" || verb === "valkey-cli") return optVals(rest, ["--rdb"], "");
+  if (verb === "influx") return rest[0] === "backup" ? lastPos(rest.slice(1), ["--host", "--bucket", "--org"], 1) : [];
+  if (verb === "influxd") return rest[0] === "backup" ? lastPos(rest.slice(1), ["-host", "-portable"], 1) : [];
+  if (verb === "influx_inspect") return rest[0] === "export" ? optVals(rest, ["--out"], "") : [];
+  if (verb === "psql") return optVals(rest, ["--output"], "o");
+  if (verb === "mysql" || verb === "mariadb") return prefixVals(rest, ["--tee="]);
+  if (verb === "sqlcmd") return optVals(rest, [], "o");
+  if (verb === "bcp") {
+    const args = posArgs(rest, ["-S", "-U", "-P", "-d", "-f", "-t", "-r", "-e", "-o"]);
+    const at = Math.max(args.indexOf("out"), args.indexOf("queryout"));
+    const target = at !== -1 ? localFile(args[at + 1]) : undefined;
+    return target ? [target] : [];
+  }
+  if (verb === "sqlpackage") return ciPrefixVals(rest, ["/targetfile:"]);
+  if (verb === "liquibase") return [...prefixVals(rest, ["--changelog-file=", "--output-file="])];
+  if (verb === "typeorm" || verb === "typeorm-ts-node-commonjs") return rest[0] === "migration:create" ? lastPos(rest.slice(1), ["-d", "--dataSource"], 1) : [];
+  if (verb === "atlas") {
+    if (rest[0] === "migrate" && /^(?:diff|new)$/.test(rest[1] ?? "")) {
+      const found: string[] = [];
+      for (let at = 0; at < rest.length; at++) {
+        const raw = rest[at] === "--dir" ? rest[++at] : rest[at]!.startsWith("--dir=") ? rest[at]!.slice(6) : undefined;
+        const target = raw ? localFile(raw.replace(/^file:\/\//, "")) : undefined;
+        if (target) found.push(target);
+      }
+      return found;
+    }
+    return [];
+  }
+  if (verb === "goose") return rest.includes("create") ? exactVals(rest, ["-dir", "--dir"]) : [];
+  if (verb === "migrate") return rest[0] === "create" ? exactVals(rest, ["-dir", "--dir"]) : [];
+  if (verb === "dbmate") {
+    if (rest.includes("new")) return optVals(rest, ["--migrations-dir"], "d");
+    if (rest.includes("dump")) return optVals(rest, ["--schema-file"], "s");
+    return [];
+  }
+  if (verb === "surreal") return rest[0] === "export" ? lastPos(rest.slice(1), ["--conn", "--user", "--pass", "--ns", "--db"], 1) : [];
+  if (/^(?:arangodump|arangoexport)$/.test(verb)) return optVals(rest, ["--output-directory"], "");
+  if (verb === "neo4j-admin") return [...prefixVals(rest, ["--to-path=", "--to="])];
+  if (verb === "etcdctl") return rest[0] === "snapshot" && rest[1] === "save" ? lastPos(rest.slice(2), ["--endpoints", "--cacert", "--cert", "--key"], 1) : [];
+  if (verb === "consul") return rest[0] === "snapshot" && rest[1] === "save" ? lastPos(rest.slice(2), ["-http-addr", "-token", "-datacenter"], 1) : [];
+  if (verb === "vault") return rest[0] === "operator" && rest[1] === "raft" && rest[2] === "snapshot" && rest[3] === "save" ? lastPos(rest.slice(4), ["-address", "-token", "-namespace"], 1) : [];
+  if (verb === "rabbitmqctl") return rest[0] === "export_definitions" ? lastPos(rest.slice(1), ["-n", "--node"], 1) : [];
+  if (verb === "nats") return rest[0] === "stream" && rest[1] === "backup" ? lastPos(rest.slice(2), ["--server", "--user", "--password"], 2) : [];
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? databaseWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
