@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift zcal-stacker-lowdefy SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-zcal-stacker-lowdefy-");
+    writeFiles(root, {
+      "src/App.swift": ["import Zcal", "import Stacker", "import Lowdefy"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lowdefy", "stacker", "zcal"]);
+  });
+});
