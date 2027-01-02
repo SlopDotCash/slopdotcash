@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust netlify-railway-flyio crates", () => {
+    const root = makeTempDir("vs-emu-rust-netlify-railway-flyio-");
+    writeFiles(root, {
+      "src/main.rs": ["use netlify::Client;", "use railway::Client;", "use flyio::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flyio", "netlify", "railway"]);
+  });
+});
