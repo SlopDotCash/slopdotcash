@@ -34,13 +34,19 @@ function covers(first: readonly string[], second: readonly string[]): boolean {
   const [short, long] = first.length <= second.length ? [first, second] : [second, first];
   if (short.length === 0) return false;
   if (short.length === 1 && long.length > 1) return false;
-  const used = new Set<number>();
-  return short.every((word) => {
-    const at = long.findIndex((other, index) => !used.has(index) && (word === other || oneLetterApart(word, other)));
-    if (at < 0) return false;
-    used.add(at);
-    return true;
-  });
+  const owner: number[] = long.map(() => -1);
+  const assign = (at: number, seen: Set<number>): boolean => {
+    for (const [index, other] of long.entries()) {
+      if (seen.has(index) || (short[at] !== other && !oneLetterApart(short[at] ?? "", other))) continue;
+      seen.add(index);
+      if (owner[index] === -1 || assign(owner[index] ?? -1, seen)) {
+        owner[index] = at;
+        return true;
+      }
+    }
+    return false;
+  };
+  return short.every((_, at) => assign(at, new Set<number>()));
 }
 
 /** @throws {never} */
