@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust gelato-miro-figma crates", () => {
+    const root = makeTempDir("vs-emu-rust-gelato-miro-figma-");
+    writeFiles(root, {
+      "src/main.rs": ["use gelato::Client;", "use miro::Client;", "use figma::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["figma", "gelato", "miro"]);
+  });
+});
