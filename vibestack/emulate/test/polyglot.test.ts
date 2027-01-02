@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift render-ecwid-sellfy SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-render-ecwid-sellfy-");
+    writeFiles(root, {
+      "src/App.swift": ["import Render", "import Ecwid", "import Sellfy"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ecwid", "render", "sellfy"]);
+  });
+});
