@@ -16393,7 +16393,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "519c480881d87c14d0d07aa0645882989b7d4924b3a2ff5cec0f1a717f23f69e",
+      "sha256": "d3f9fa95f960f972346ea8c62004556a072012a0aa4861c7a50c5bf4aa9e4103",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -18552,7 +18552,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "f8a92609ff9942d9a29d575e748da4d4106b2ca3d07e0b6ca571bdc4a3449c18",
+      "sha256": "b743b0c2b0cb486bcc6895a4f7fea2063a29a004d0ed0922bb649edddcbadee9",
       "module": "frontend__projections",
       "stories": [
         {
@@ -18577,15 +18577,15 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 667
+          "line": 681
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 730
+          "line": 744
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 883
+          "line": 897
         }
       ],
       "rules": [
@@ -18807,7 +18807,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / A project's month shows shares while funded and merged pull requests otherwise",
-          "line": 560,
+          "line": 561,
           "definitions": [
             "MonthMeasure",
             "monthMeasure",
@@ -18822,19 +18822,22 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / A month that is not Funded says it is unfunded, and an owner's own text adds no amount",
-          "line": 604,
+          "line": 605,
           "definitions": [
             "unfundedNoticeText",
             "pledgedBountyText",
             "fundingNotice",
             "bountyFundingText",
             "lawUnfundedMonthIsSaid",
+            "shareLineShown",
+            "lawUnfundedMonthHidesTheShare",
+            "lawFundedMonthKeepsTheShare",
             "lawFundedMonthNeedsNoNotice"
           ]
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 634,
+          "line": 648,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -18847,7 +18850,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 669,
+          "line": 683,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -18859,7 +18862,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 695,
+          "line": 709,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -18876,7 +18879,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 736,
+          "line": 750,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -18894,7 +18897,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / A public deposit asks the wallet only while the project stands as it was reviewed",
-          "line": 773,
+          "line": 787,
           "definitions": [
             "ProjectRead",
             "DepositStanding",
@@ -18909,7 +18912,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 810,
+          "line": 824,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -18926,7 +18929,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 847,
+          "line": 861,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -18938,7 +18941,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 889,
+          "line": 903,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -18961,7 +18964,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 948,
+          "line": 962,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -19050,43 +19053,47 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 536
+          "line": 537
+        },
+        {
+          "target": "./views.md",
+          "line": 613
         },
         {
           "target": "./vaultLocks.md",
-          "line": 643
+          "line": 657
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 671
+          "line": 685
         },
         {
           "target": "./requests.md",
-          "line": 674
+          "line": 688
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 698
+          "line": 712
         },
         {
           "target": "./ownerVault.md#a-deposit-asks-the-wallet-only-while-the-vault-holds-no-more-than-its-review-showed",
-          "line": 782
+          "line": 796
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 849
+          "line": 863
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 857
+          "line": 871
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 901
+          "line": 915
         },
         {
           "target": "../ui/status.md",
-          "line": 958
+          "line": 972
         }
       ]
     },
@@ -20362,7 +20369,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "38b355a3987b80fc29fe20a43b9a4450b744efcb89dd6429ff213b0c6c40d8f2",
+      "sha256": "fa96c88101dd714e22c74983961ff5bac171a45a50e9050cf6f37de57734a884",
       "module": "frontend__views",
       "stories": [
         {
@@ -20371,11 +20378,11 @@
         },
         {
           "heading": "Story: Read a contributor's profile",
-          "line": 299
+          "line": 304
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 374
+          "line": 379
         }
       ],
       "rules": [
@@ -20401,7 +20408,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / A published maintainer share shows this month's share, and next month's while a change waits",
-          "line": 72,
+          "line": 73,
           "definitions": [
             "ShareShown",
             "shareShown",
@@ -20421,7 +20428,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before",
-          "line": 120,
+          "line": 125,
           "definitions": [
             "WantedIssue",
             "WantedRead",
@@ -20445,7 +20452,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap",
-          "line": 172,
+          "line": 177,
           "definitions": [
             "ReminderLifecycle",
             "ReminderInput",
@@ -20458,7 +20465,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it",
-          "line": 204,
+          "line": 209,
           "definitions": [
             "PaymentStage",
             "PaymentSettlement",
@@ -20474,7 +20481,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / Cycle archive filters keep only selections that a published cycle supports",
-          "line": 257,
+          "line": 262,
           "definitions": [
             "CycleRecord",
             "ArchiveFilter",
@@ -20491,7 +20498,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 310,
+          "line": 315,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -20518,7 +20525,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 379,
+          "line": 384,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -20529,7 +20536,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 399,
+          "line": 404,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -20540,7 +20547,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum",
-          "line": 428,
+          "line": 433,
           "definitions": [
             "PullOutcome",
             "minOutcomeSample",
@@ -20578,23 +20585,31 @@
         },
         {
           "target": "./projections.md",
-          "line": 36
+          "line": 37
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 75
+          "line": 76
         },
         {
-          "target": "../backend/projects.md",
+          "target": "./projections.md",
+          "line": 81
+        },
+        {
+          "target": "./poolListing.md",
           "line": 82
         },
         {
+          "target": "../backend/projects.md",
+          "line": 87
+        },
+        {
           "target": "../backend/mergeActivity.md",
-          "line": 123
+          "line": 128
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 411
+          "line": 416
         }
       ]
     },

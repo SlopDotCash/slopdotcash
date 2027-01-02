@@ -2,7 +2,7 @@
 import { ExternalLink, Status } from "@repo/ui";
 import { formatPeriod } from "@repo/settlement/kernels/calendar";
 import type { ReactNode } from "react";
-import { fundingNotice } from "../../../gen/frontend__projections.ts";
+import { fundingNotice, shareLineShown } from "../../../gen/frontend__projections.ts";
 import type { PoolFunding } from "../../kernels/poolFunding.ts";
 import { projectRewardSummaries, type RewardSummary as Summary } from "../../kernels/rewardSummary.ts";
 import { bountyFundingLabel, compactPrizeLabel } from "../home/listing.ts";
@@ -46,7 +46,7 @@ function lineOf(summary: Summary, project: ShownProject): ReactNode {
     case "external-prize":
       return summary.amount ? `${compactPrizeLabel(summary.amount)} external prize` : "External prize";
     case "points-only":
-      return "Points only";
+      return null;
     default: {
       const _exhaustive: never = summary;
       return _exhaustive;
@@ -67,12 +67,12 @@ export function RewardSummary({ project, funding, shareNotice }: RewardSummaryPr
       {funding.display === "PoolWithdrawn" ? (
         <p className="font-medium text-warn">{`Funds were withdrawn from the vault during ${formatMonth(formatPeriod(funding.period))}; it no longer covers this month's amount.`}</p>
       ) : null}
-      {projectRewardSummaries(shown).map((summary) => (
+      {projectRewardSummaries(shown).filter((summary) => summary.kind !== "points-only").map((summary) => (
         <p key={summary.kind} className={lineClass}>
           {lineOf(summary, shown)}
         </p>
       ))}
-      {shareNotice ? <p className={lineClass}>{shareNotice}</p> : null}
+      {shareNotice && shareLineShown(funding.facts) ? <p className={lineClass}>{shareNotice}</p> : null}
     </div>
   );
 }

@@ -528,7 +528,8 @@ Operator decisions, 15 November 2026, restored 20 December 2026 (PRD section
 6): every public page shows a monthly pool's amount only while the month is
 Funded (`poolDisplay`), beside the tag "Vaulted" where the page carries tags
 (`displayedAmount`, `fundingTag`). Any other month shows no amount, whatever
-the owner configured or promised: the project page says "Points only", and
+the owner configured or promised: the project page says the month is
+unfunded, and
 Home's All projects view labels the card unfunded ([monthly
 listing](./poolListing.md)). This replaces the honor-system promise and the
 "Configured" label of 17 November 2026. A project published with
@@ -604,7 +605,14 @@ pure val monthTotalValues = Set(0, 30, 100, 100000)
 ### A month that is not Funded says it is unfunded, and an owner's own text adds no amount
 
 Operator decision, 20 December 2026: while a monthly pool's month is not
-Funded, its project page says so above its reward line (`fundingNotice`). A
+Funded, its project page says so above its reward line (`fundingNotice`).
+Operator decision, 1 January 2027: the notice says the work is not paid
+unless the owner funds it, and no public page or form offers "Points only" as
+a reward, because contributors read it as something of value. A month with no
+reward to show has the notice alone. The project page also leaves out the
+[maintainer share](./views.md) line unless the month is Funded or its funding
+read is stale or failed (`shareLineShown`): a percentage of an amount nobody
+put in reads as money. A
 positive month whose funding read is stale or failed says "Vault funding
 unverified" instead, and a read that is still loading says nothing yet. A
 project that is only a security program, or whose reward is an external
@@ -618,7 +626,7 @@ beside its amount wherever the amount shows, on Home's cards too
 (`bountyFundingText`).
 
 ```quint
-pure val unfundedNoticeText = "Unfunded: this project has no funded pool this month. Work here counts for Points only."
+pure val unfundedNoticeText = "Unfunded: this project has no funded pool this month. Work here is not paid unless the owner funds it."
 pure val pledgedBountyText = "Pledged, not funded"
 pure def fundingNotice(pool: PoolFacts, bountyOnly: bool): str =
   if (not(pool.monthlyPool) or bountyOnly or pool.read == PoolLoading or poolDisplay(pool) == PoolFunded) ""
@@ -627,6 +635,12 @@ pure def bountyFundingText(pledged: bool): str = if (pledged) pledgedBountyText 
 pure def lawUnfundedMonthIsSaid(pool: PoolFacts): bool =
   (pool.monthlyPool and pool.read == PoolCurrent and poolDisplay(pool) != PoolFunded)
     implies fundingNotice(pool, false) == unfundedNoticeText
+pure def shareLineShown(pool: PoolFacts): bool =
+  poolDisplay(pool) == PoolFunded or (fundingUnverified(pool) and pool.read != PoolLoading)
+pure def lawUnfundedMonthHidesTheShare(pool: PoolFacts, bountyOnly: bool): bool =
+  fundingNotice(pool, bountyOnly) == unfundedNoticeText implies not(shareLineShown(pool))
+pure def lawFundedMonthKeepsTheShare(pool: PoolFacts): bool =
+  poolDisplay(pool) == PoolFunded implies shareLineShown(pool)
 pure def lawFundedMonthNeedsNoNotice(pool: PoolFacts, bountyOnly: bool): bool =
   poolDisplay(pool) == PoolFunded implies fundingNotice(pool, bountyOnly) == ""
 ```
