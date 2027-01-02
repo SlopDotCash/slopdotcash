@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift descope-kinde-privy SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-descope-kinde-privy-");
+    writeFiles(root, {
+      "src/App.swift": ["import Descope", "import Kinde", "import Privy"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["descope", "kinde", "privy"]);
+  });
+});
