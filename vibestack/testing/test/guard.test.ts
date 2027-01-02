@@ -51,3 +51,36 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites ucsc", () => {
+  it("counts the file a UCSC Genome Browser utility writes, and only that file", () => {
+    expect(shellWrites("bedToBigBed in.bed chrom.sizes gen/out.bb", "/repo")).toEqual(["/repo/gen/out.bb"]);
+    expect(shellWrites("bigBedToBed in.bb gen/out.bed", "/repo")).toEqual(["/repo/gen/out.bed"]);
+    expect(shellWrites("bedGraphToBigWig in.bedGraph chrom.sizes gen/out.bw", "/repo")).toEqual(["/repo/gen/out.bw"]);
+    expect(shellWrites("bigWigToBedGraph in.bw gen/out.bedGraph", "/repo")).toEqual(["/repo/gen/out.bedGraph"]);
+    expect(shellWrites("wigToBigWig in.wig chrom.sizes gen/out.bw", "/repo")).toEqual(["/repo/gen/out.bw"]);
+    expect(shellWrites("faToTwoBit in.fa gen/out.2bit", "/repo")).toEqual(["/repo/gen/out.2bit"]);
+    expect(shellWrites("twoBitToFa in.2bit gen/out.fa", "/repo")).toEqual(["/repo/gen/out.fa"]);
+    expect(shellWrites("liftOver in.bed chain.over gen/out.bed gen/unmapped.bed", "/repo")).toEqual(["/repo/gen/out.bed", "/repo/gen/unmapped.bed"]);
+    expect(shellWrites("blat database.fa query.fa gen/out.psl", "/repo")).toEqual(["/repo/gen/out.psl"]);
+    expect(shellWrites("bedSort in.bed gen/out.bed", "/repo")).toEqual(["/repo/gen/out.bed"]);
+    expect(shellWrites("bedClip in.bed chrom.sizes gen/out.bed", "/repo")).toEqual(["/repo/gen/out.bed"]);
+    expect(shellWrites("genePredToBed in.genePred gen/out.bed", "/repo")).toEqual(["/repo/gen/out.bed"]);
+    expect(shellWrites("gtfToGenePred in.gtf gen/out.genePred", "/repo")).toEqual(["/repo/gen/out.genePred"]);
+    expect(shellWrites("genePredToGtf file in.genePred gen/out.gtf", "/repo")).toEqual(["/repo/gen/out.gtf"]);
+    expect(shellWrites("chainSort in.chain gen/out.chain", "/repo")).toEqual(["/repo/gen/out.chain"]);
+    expect(shellWrites("netToBed in.net gen/out.bed", "/repo")).toEqual(["/repo/gen/out.bed"]);
+    expect(shellWrites("faSplit sequence in.fa 10 gen/chunk", "/repo")).toEqual(["/repo/gen/chunk"]);
+    expect(shellWrites("twoBitInfo in.2bit gen/info.txt", "/repo")).toEqual(["/repo/gen/info.txt"]);
+    expect(shellWrites("cd gen && bedSort ../in.bed out.bed", "/repo")).toEqual(["/repo/gen/out.bed"]);
+    expect(shellWrites("bedToBigBed in.bed chrom.sizes", "/repo")).toEqual([]);
+    expect(shellWrites("bigBedInfo in.bb", "/repo")).toEqual([]);
+    expect(shellWrites("bedToBigBed input input -", "/repo")).toEqual([]);
+    expect(shellWrites("bedToBigBed input input /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("bedToBigBed input input https://example.com/out", "/repo")).toEqual([]);
+    expect(shellWrites("bedToBigBed input input $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("bedToBigBed --help", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
