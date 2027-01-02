@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust hygraph-kontent-buttercms crates", () => {
+    const root = makeTempDir("vs-emu-rust-hygraph-kontent-buttercms-");
+    writeFiles(root, {
+      "src/main.rs": ["use hygraph::Client;", "use kontent::Client;", "use buttercms::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["buttercms", "hygraph", "kontent"]);
+  });
+});
