@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust maxmind-dbip-ipdata crates", () => {
+    const root = makeTempDir("vs-emu-rust-maxmind-dbip-ipdata-");
+    writeFiles(root, {
+      "src/main.rs": ["use maxmind::Client;", "use dbip::Client;", "use ipdata::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dbip", "ipdata", "maxmind"]);
+  });
+});
