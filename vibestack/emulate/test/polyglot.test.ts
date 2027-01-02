@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees uploadcare-filestack-transloadit SDK imports", () => {
+    const root = makeTempDir("vs-emu-uploadcare-filestack-transloadit-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"uploadcare\";", "import x1 from \"filestack\";", "import x2 from \"transloadit\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["filestack", "transloadit", "uploadcare"]);
+  });
+});
