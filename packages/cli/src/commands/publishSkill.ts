@@ -579,13 +579,37 @@ async function readRegistryResponseText(response: Response): Promise<{ readonly 
       byob.releaseLock();
     }
   } else {
+    // Non-byte stream (BYOB unavailable): read with the default reader under
+    // the same cap instead of discarding a small well-formed receipt.
     const reader = response.body.getReader();
+    let emptyReads = 0;
     try {
-      await reader.cancel().catch(() => undefined);
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.length === 0) {
+          emptyReads += 1;
+          if (emptyReads > 1024) {
+            truncated = true;
+            await reader.cancel().catch(() => undefined);
+            break;
+          }
+          continue;
+        }
+        emptyReads = 0;
+        if (size + value.length > MAX_REGISTRY_RESPONSE_BYTES) {
+          const keep = value.subarray(0, MAX_REGISTRY_RESPONSE_BYTES - size);
+          truncated = true;
+          if (keep.length > 0) chunks.push(Uint8Array.from(keep));
+          await reader.cancel().catch(() => undefined);
+          break;
+        }
+        size += value.length;
+        chunks.push(Uint8Array.from(value));
+      }
     } finally {
       reader.releaseLock();
     }
-    return { text: "", truncated: true };
   }
   return { text: new TextDecoder().decode(Buffer.concat(chunks)), truncated };
 }

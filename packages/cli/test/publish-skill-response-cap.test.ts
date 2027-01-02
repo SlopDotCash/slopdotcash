@@ -273,7 +273,7 @@ describe("publish-skill registry response cap", () => {
     }
   });
 
-  test("a body without a BYOB reader is refused unread, not buffered whole", async () => {
+  test("a non-byte body past the cap is truncated under the default reader, not buffered whole", async () => {
     const scratch = committedSkillScratch();
     try {
       process.env.SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN = "test-token";
@@ -316,7 +316,49 @@ describe("publish-skill registry response cap", () => {
       };
       expect(parsed.data.receipts[0]?.published).toBe(true);
       expect(parsed.data.receipts[0]?.httpStatus).toBe(201);
-      expect(parsed.data.receipts[0]?.response).toBe("");
+      expect(typeof parsed.data.receipts[0]?.response).toBe("string");
+      expect((parsed.data.receipts[0]?.response as string).length).toBe(500);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("a small non-byte registry answer still parses as JSON via the default reader", async () => {
+    const scratch = committedSkillScratch();
+    try {
+      process.env.SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN = "test-token";
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify({ ok: true, id: "skill-2" })));
+          controller.close();
+        },
+      });
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(stream, { status: 200 }))));
+      const recorder = createRecorder();
+      expect(
+        await runCli({
+          argv: [
+            "publish-skill",
+            "publish",
+            "--skill",
+            "slop-contributor",
+            "--registry",
+            "https://registry.example.test/v1/skills",
+            "--token-env",
+            "SLOP_TEST_PUBLISH_RESPONSE_CAP_TOKEN",
+            "--json",
+          ],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: recorder.io,
+        }),
+      ).toBe(0);
+      const parsed = JSON.parse(recorder.out()) as {
+        data: { receipts: readonly { published: boolean; httpStatus: number; response: unknown }[] };
+      };
+      expect(parsed.data.receipts[0]?.published).toBe(true);
+      expect(parsed.data.receipts[0]?.response).toEqual({ ok: true, id: "skill-2" });
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
