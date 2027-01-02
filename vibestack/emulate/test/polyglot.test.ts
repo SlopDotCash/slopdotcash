@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin tomtom-locationiq-smartystreets SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-tomtom-locationiq-smartystreets-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.tomtom.Client", "import com.locationiq.Client", "import com.smartystreets.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["locationiq", "smartystreets", "tomtom"]);
+  });
+});
