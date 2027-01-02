@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift sparkloop-trackjs-sphinx SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-sparkloop-trackjs-sphinx-");
+    writeFiles(root, {
+      "src/App.swift": ["import Sparkloop", "import Trackjs", "import Sphinx"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["sparkloop", "sphinx", "trackjs"]);
+  });
+});
