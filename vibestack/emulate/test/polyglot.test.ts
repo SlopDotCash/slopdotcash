@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names kirby-processwire-silverstripe hosts", () => {
+    const root = makeTempDir("vs-emu-kirby-processwire-silverstripe-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.kirby.com\";", "export const u1 = \"https://api.processwire.com\";", "export const u2 = \"https://api.silverstripe.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kirby", "processwire", "silverstripe"]);
+  });
+});
