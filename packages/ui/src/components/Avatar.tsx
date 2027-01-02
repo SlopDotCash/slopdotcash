@@ -21,10 +21,12 @@ export type AvatarProps = Omit<ComponentProps<typeof AvatarPrimitive.Root>, "chi
 
 /** A person's picture, or their initial when there is none. */
 export function Avatar({ name, src, size, decorative = true, className, ...props }: AvatarProps) {
+  const shownName = name.trim() ? name : "Account";
+  const shownSrc = src?.trim() ? src : undefined;
   return (
-    <AvatarPrimitive.Root {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": name })} className={cn(avatarVariants({ size }), className)} {...props}>
-      {src ? <AvatarPrimitive.Image src={src} alt="" className="size-full object-cover" /> : null}
-      <AvatarPrimitive.Fallback>{initialOf(name).toUpperCase()}</AvatarPrimitive.Fallback>
+    <AvatarPrimitive.Root {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": shownName })} className={cn(avatarVariants({ size }), className)} {...props}>
+      {shownSrc ? <AvatarPrimitive.Image src={shownSrc} alt="" className="size-full object-cover" /> : null}
+      <AvatarPrimitive.Fallback>{initialOf(shownName).toUpperCase()}</AvatarPrimitive.Fallback>
     </AvatarPrimitive.Root>
   );
 }
