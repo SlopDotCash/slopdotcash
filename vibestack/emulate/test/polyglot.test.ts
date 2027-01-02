@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mailersend-dotdigital-ometria crates", () => {
+    const root = makeTempDir("vs-emu-rust-mailersend-dotdigital-ometria-");
+    writeFiles(root, {
+      "src/main.rs": ["use mailersend::Client;", "use dotdigital::Client;", "use ometria::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dotdigital", "mailersend", "ometria"]);
+  });
+});
