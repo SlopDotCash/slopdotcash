@@ -126,6 +126,24 @@ function uniqueReviews(reviews: ReadonlyArray<WireReview>) {
 
 export const publishedOpportunityLimit = 500
 
+export const publishedOpenPullRequestLimit = 5_000
+
+function repositoryOf(url: string) {
+  return url.split("/", 5).join("/").toLowerCase()
+}
+
+export function listedOpenPullRequests<T extends { readonly id: string; readonly url: string; readonly updatedAt: string }>(pulls: ReadonlyArray<T>, limit = publishedOpenPullRequestLimit): ReadonlyArray<T> {
+  const places = new Map<string, number>()
+  const listed = new Set<string>()
+  for (const pull of [...pulls].sort((left, right) => millisOf(right.updatedAt) - millisOf(left.updatedAt) || compareCodeUnits(left.id, right.id))) {
+    const repository = repositoryOf(pull.url)
+    const place = places.get(repository) ?? 0
+    places.set(repository, place + 1)
+    if (place < limit) listed.add(pull.id)
+  }
+  return pulls.filter((pull) => listed.has(pull.id))
+}
+
 function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity) {
   return millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id)
 }
@@ -600,9 +618,10 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const coverage = try valueCoverage(inputs, scored)
   const assemblyHolds = heldOnce([...assemblyHoldsOf(collection.value.attributionHolds, inputs.sources), ...collection.leftOut ?? []])
   const reviewed = reviewedImplementationUnits(coverage, collection.source.repositories, try reviewedUnitsBySource(inputs.joint, collection.registry))
-  const queue = try workQueue(collection, inputs.attribution.context)
-  const pullRequestOutcomes = try pullRequestOutcomesOf(collection, inputs.attribution.context)
-  const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), collection.openPullRequests, collection.evidence.artifacts, assemblyHeldIds(collection), try prizeProjects())
+  const openPullRequests = listedOpenPullRequests(collection.openPullRequests)
+  const queue = try workQueue(collection, inputs.attribution.context, openPullRequests)
+  const pullRequestOutcomes = try pullRequestOutcomesOf({ ...collection, openPullRequests }, inputs.attribution.context)
+  const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), openPullRequests, collection.evidence.artifacts, assemblyHeldIds(collection), try prizeProjects())
   const retained: RetainedAttributions = { events: new Set((inputs.facts.retainedReviews ?? []).map((event) => event.id)), attributions: collection.acceptedReviewHistory.value.attributions }
   const order = scoringOrder(inputs.facts)
   const current = try attributed(scored.ledger, scored.leaders, inputs.attribution, order, retained)
@@ -628,7 +647,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
     stale: false,
     window: { days: scoreWindowDays, from: collection.bounds.from, to: collection.bounds.to },
     methodology: leaderboardMethodology,
-    source: { ...collection.source, counts: { ...collection.source.counts, closedUnmergedPullRequests: inputs.closedCount }, evidenceVerification: evidenceVerification(collection.evidence) },
+    source: { ...collection.source, counts: { ...collection.source.counts, openPullRequests: openPullRequests.length, closedUnmergedPullRequests: inputs.closedCount }, evidenceVerification: evidenceVerification(collection.evidence) },
     leaders: current.leaders,
     valuePolicyEffectiveAt: collection.valuePolicyEffectiveAt,
     valueAssessmentCoverage: coverage,

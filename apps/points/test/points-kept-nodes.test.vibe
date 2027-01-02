@@ -2,11 +2,12 @@
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
-import { hydrateIssues } from "../src/collect/merged/hydrate.vibe"
+import { dirtyList } from "../src/collect/delta/dirty.vibe"
+import { hydrateIssues, hydrateReviewedPullRequests } from "../src/collect/merged/hydrate.vibe"
 import { type KeptNodeOptions, keptGraphql, keptNodeStats, keptReferenceStatesQuery, keptUpdatesQuery } from "../src/collect/merged/kept.vibe"
 import { keptNodeOptions } from "../src/collect/merged/keptLog.vibe"
-import { issueDetailsQuery, moreIssueReferencesQuery, pullRequestDetailsQuery } from "../src/collect/merged/wire.vibe"
-import { Graphql, executeNodeBatch } from "../src/ingestion/graphql.vibe"
+import { issueDetailsQuery, mergedPullRequestReviewsQuery, moreIssueReferencesQuery, pullRequestDetailsQuery, reviewInlineCommentsQuery } from "../src/collect/merged/wire.vibe"
+import { Graphql, SourceNodeUnavailable, executeNodeBatch } from "../src/ingestion/graphql.vibe"
 import { jsonReply } from "./support/catchup3-e2/replies.ts"
 
 interface Fake {
@@ -230,6 +231,60 @@ it.live('A kept issue answer whose referenced pull request changed state is read
         afterClose: { references: [], reused: 0, live: 1 },
         afterReopen: { references: ["pr-78"], reused: 0, live: 1 },
         unchanged: { references: [], reused: 1, live: 0 },
+      }))
+    })
+  }
+})
+
+it.live('A merged pull request whose kept answer lists a review GitHub removed is read again live and kept (spec/points/keptNodeAnswers.md, "Story: Read only the pull requests and issues that changed")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectoryScoped()
+      const at = "2026-12-28T00:00:00Z"
+      const empty = { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+      const actor = (login: string) => ({ __typename: "User", id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}` })
+      const review = (login: string) => ({ id: `PRR_${login}`, body: "Checked the change.", state: "APPROVED", submittedAt: at, url: `https://github.com/ada/widgets/pull/7#pullrequestreview-${login}`, commit: { oid: "a".repeat(40) }, author: actor(login) })
+      let reviewers = ["grace", "removed"]
+      let detailReads = 0
+      const unsupported = () => die("Unexpected GitHub read")
+      const inner = Layer.succeed(Graphql, {
+        compareCommitPage: unsupported, commitsFrom: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+        tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
+        execute: (query, variables) => effect {
+          const ids = variables?.ids as ReadonlyArray<string>
+          if (query === keptUpdatesQuery) return { nodes: ids.map((id) => ({ __typename: "PullRequest", id, updatedAt: at })) }
+          if (query === mergedPullRequestReviewsQuery) {
+            detailReads += 1
+            return { nodes: ids.map((id) => ({
+              __typename: "PullRequest", id, state: "MERGED", number: 7, title: "Merged work", url: "https://github.com/ada/widgets/pull/7", body: "",
+              createdAt: at, updatedAt: at, lastEditedAt: null, editor: null, mergedAt: at, closedAt: at, headRefOid: "a".repeat(40), author: actor("ada"),
+              comments: empty, reviews: { totalCount: reviewers.length, nodes: reviewers.map(review), pageInfo: { hasNextPage: false, endCursor: null } },
+            })) }
+          }
+          if (query === reviewInlineCommentsQuery) {
+            const gone = ids.filter((id) => !reviewers.some((login) => id === `PRR_${login}`))
+            if (gone.length > 0) throw new SourceNodeUnavailable({ message: "GitHub could not resolve a node", sources: gone.map((nodeId) => ({ nodeId, reason: "NOT_FOUND" as const })) })
+            return { nodes: ids.map((id) => ({ __typename: "PullRequestReview", id, comments: empty })) }
+          }
+          return try die("Unexpected query")
+        },
+      })
+      effect function collected() {
+        const rereads = { dirty: dirtyList(), failed: new Set<string>(), malformed: new Set<string>() }
+        provide Layer.provide(keptGraphql({ directory, verifying: false, events: [], logComplete: true, logFrom: 0, collected: ["ada/widgets"], stats: keptNodeStats() }), inner) {
+          const pulls = try hydrateReviewedPullRequests([{ id: "PR_7", kind: "PullRequest" as const, outcome: null, commitPage: null }], false, "merged", rereads)
+          return { reviewers: pulls.map((pull) => pull.reviews.map((entry) => entry.author?.login)), leftOut: [...rereads.failed], detailReads }
+        }
+      }
+      const first = try collected()
+      reviewers = ["grace"]
+      const afterRemoval = try collected()
+      const reused = try collected()
+      try Effect.try(() => assert.deepStrictEqual({ first, afterRemoval, reused }, {
+        first: { reviewers: [["grace", "removed"]], leftOut: [], detailReads: 1 },
+        afterRemoval: { reviewers: [["grace"]], leftOut: [], detailReads: 2 },
+        reused: { reviewers: [["grace"]], leftOut: [], detailReads: 2 },
       }))
     })
   }
