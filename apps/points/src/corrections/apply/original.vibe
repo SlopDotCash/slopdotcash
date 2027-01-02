@@ -6,7 +6,7 @@ import { type CorrectionActor, type CorrectionClaim, type CorrectionCommit, type
 import { verifiedHuman } from "./october.vibe"
 
 const sha = /^[a-f0-9]{40}$/u
-const sourceReference = /(?:https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/|(?<![\w/?.:=&-])([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#)([1-9]\d*)\b/gu
+const sourceReference = /(?:[Hh][Tt][Tt][Pp][Ss]:\/\/[Gg][Ii][Tt][Hh][Uu][Bb]\.[Cc][Oo][Mm]\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/|(?<![\w/?.:=&-])([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#)([1-9]\d*)\b/gu
 const reviewedUnbound = "reviewed original commits do not bind their authenticated PR revision"
 
 export interface FollowupScope {
