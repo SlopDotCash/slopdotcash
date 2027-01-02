@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin auth0-okta-propelauth SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-auth0-okta-propelauth-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.auth0.Client", "import com.okta.Client", "import com.propelauth.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auth0", "okta", "propelauth"]);
+  });
+});
