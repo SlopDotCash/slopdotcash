@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift gelato-miro-figma SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-gelato-miro-figma-");
+    writeFiles(root, {
+      "src/App.swift": ["import Gelato", "import Miro", "import Figma"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["figma", "gelato", "miro"]);
+  });
+});
