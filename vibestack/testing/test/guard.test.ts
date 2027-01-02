@@ -51,3 +51,29 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites llm-eval", () => {
+  it("counts the file a LLM evaluation, benchmark or red-team tool writes, and only that file", () => {
+    expect(shellWrites("lm-eval --model hf --model_args pretrained=model --tasks arc_easy --output_path gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("lm_eval --model vllm --tasks gsm8k --output_path=gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("inspect eval task.py --model openai/gpt-4o --log-dir gen/logs", "/repo")).toEqual(["/repo/gen/logs"]);
+    expect(shellWrites("promptfoo eval -o gen/report.html", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("promptfoo eval --output gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("garak --model_type openai --model_name gpt-4o --probes dan --report_prefix gen/report", "/repo")).toEqual(["/repo/gen/report"]);
+    expect(shellWrites("oaieval gpt-4o eval-name --record_path gen/record.jsonl", "/repo")).toEqual(["/repo/gen/record.jsonl"]);
+    expect(shellWrites("lighteval accelerate model tasks --output-dir gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("helm-run --suite suite.conf --output-path gen/benchmark", "/repo")).toEqual(["/repo/gen/benchmark"]);
+    expect(shellWrites("alpaca_eval evaluate --model_outputs outputs.json --output_path gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("cd gen && promptfoo eval -o report.html", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("sudo lm-eval --model hf --tasks arc_easy --output_path gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("promptfoo eval", "/repo")).toEqual([]);
+    expect(shellWrites("inspect list tasks", "/repo")).toEqual([]);
+    expect(shellWrites("lm-eval --output_path -", "/repo")).toEqual([]);
+    expect(shellWrites("lm-eval --output_path /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("lm-eval --output_path https://example.com/out", "/repo")).toEqual([]);
+    expect(shellWrites("lm-eval --output_path $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("lm-eval --help", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
