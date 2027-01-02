@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust auth0-okta-propelauth crates", () => {
+    const root = makeTempDir("vs-emu-rust-auth0-okta-propelauth-");
+    writeFiles(root, {
+      "src/main.rs": ["use auth0::Client;", "use okta::Client;", "use propelauth::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auth0", "okta", "propelauth"]);
+  });
+});
