@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin wagmi-ethers-viem SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-wagmi-ethers-viem-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.wagmi.Client", "import com.ethers.Client", "import com.viem.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ethers", "viem", "wagmi"]);
+  });
+});
