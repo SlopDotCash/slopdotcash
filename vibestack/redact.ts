@@ -86,7 +86,63 @@ interface SecretPattern {
   readonly regex: RegExp;
 }
 
+/**
+ * Encrypted/sealed secret envelopes: ciphertext containers whose whole purpose
+ * is holding secret material (vault files, encrypted keystores, sealed
+ * cookies, JWE). Like a password hash, the ciphertext plus its KDF/IV/MAC
+ * parameters enables offline attack, so the envelope is secret material even
+ * though it is not plaintext. Public counterparts (PGP public/signed blocks,
+ * age recipients, minisign public keys and signatures, certificates) and
+ * prose naming the formats deliberately do not match.
+ */
+const ENCRYPTED_ENVELOPE_PATTERNS: readonly SecretPattern[] = [
+  {
+    name: "ansible-vault",
+    regex: /\$ANSIBLE_VAULT;[\d.]+;[A-Z0-9]+(?:;[^\s;]+)?(?:[ \t]+[0-9a-fA-F]{32,}|\r?\n[ \t]*[0-9a-fA-F]{32,})(?:\r?\n[ \t]*[0-9a-fA-F]+)*/g,
+  },
+  {
+    name: "sops-encrypted-value",
+    regex: /ENC\[[A-Z][A-Z0-9_]*(?=[^\]]*,data:[A-Za-z0-9+/=_-]{8,})(?=[^\]]*,iv:[A-Za-z0-9+/=_-]{8,})(?=[^\]]*,tag:[A-Za-z0-9+/=_-]{8,})(?:,(?:data|iv|tag):[A-Za-z0-9+/=_-]{8,}|,type:[a-z]+)+\]/g,
+  },
+  { name: "hashicorp-transit-ciphertext", regex: /\bvault:v\d+:[A-Za-z0-9+/=_-]{16,}/g },
+  {
+    name: "age-encrypted-file",
+    regex: /-----BEGIN AGE ENCRYPTED FILE-----(?:\r?\n(?:[A-Za-z0-9+/=]{8,}|[A-Za-z][A-Za-z0-9-]*: [^\n]*|-> [^\n]*| ))*(?:\r?\n-----END AGE ENCRYPTED FILE-----)?/g,
+  },
+  { name: "pgp-message", regex: /-----BEGIN PGP MESSAGE-----(?:\r?\n(?:[A-Za-z0-9+/=]{4,}|[A-Za-z][A-Za-z0-9-]*: [^\n]*| ))*(?:\r?\n-----END PGP MESSAGE-----)?/g },
+  {
+    name: "minisign-secret-key",
+    regex: /untrusted comment: (?:minisign encrypted secret key|signify (?:encrypted )?secret key)[^\n]*\r?\n[A-Za-z0-9+/=]{40,}/g,
+  },
+  {
+    name: "jwe-compact",
+    regex: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])/g,
+  },
+  { name: "iron-sealed", regex: /\bFe26\.\d+(?:\*\*[A-Za-z0-9_-]{8,}){3,}(?:\*\*[A-Za-z0-9_-]*)*/g },
+  { name: "laravel-encrypted-cookie", regex: /\beyJ(?:pdiI6|2YWx1ZSI6)[A-Za-z0-9+/=_-]{40,}/g },
+  { name: "openssl-salted", regex: /\bU2FsdGVkX1[A-Za-z0-9+/=_-]{16,}/g },
+  {
+    name: "bitwarden-encrypted-string",
+    regex: /\b(?:[0-7]\.[A-Za-z0-9+/=]{16,}\|[A-Za-z0-9+/=]{16,}(?:\|[A-Za-z0-9+/=]{16,})?|[347]\.[A-Za-z0-9+/=]{100,})/g,
+  },
+  {
+    name: "encrypted-envelope-json",
+    regex:
+      /\{"iv"\s*:\s*"[A-Za-z0-9+/=]{16,}"\s*,\s*"value"\s*:\s*"[A-Za-z0-9+/=]{16,}"\s*,\s*"mac"\s*:\s*"[0-9a-fA-F]{32,}"(?:\s*,\s*"tag"\s*:\s*"[A-Za-z0-9+/=]*")?\s*\}/g,
+  },
+  {
+    name: "encrypted-envelope-json",
+    regex:
+      /\{"data"\s*:\s*"[A-Za-z0-9+/=_-]{32,}"\s*,\s*"iv"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"\s*,\s*"salt"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"\s*\}/g,
+  },
+  {
+    name: "encrypted-envelope-json",
+    regex: /"ciphertext"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"[^{}]{0,1000}?"(?:mac|tag)"\s*:\s*"[A-Za-z0-9+/=_-]{16,}"/g,
+  },
+];
+
 const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
+  ...ENCRYPTED_ENVELOPE_PATTERNS,
   { name: "jwt", regex: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])/g },
   { name: "sk-key", regex: /\bsk[-_](?:live|test|proj|ant|svcacct)?[-_A-Za-z0-9]{8,}(?![-_A-Za-z0-9])/g },
   { name: "webhook-or-restricted-key", regex: /\b(?:whsec|rk_live|rk_test)_[A-Za-z0-9]{10,}(?![A-Za-z0-9])/g },
@@ -295,6 +351,81 @@ function isSecretParamName(name: string): boolean {
   return SECRET_QUERY_EXACT.has(lower) || isSecretKeyName(name);
 }
 
+type EncryptedEnvelopeKind = "ethereum-keystore" | "jwe-json" | "laravel-encrypted" | "metamask-vault";
+
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function envelopeStringField(
+  rec: Record<string, unknown>,
+  key: string,
+  minLength: number,
+  charset: RegExp,
+): boolean {
+  const value = rec[key];
+  return typeof value === "string" && value.length >= minLength && charset.test(value);
+}
+
+const HEX_FIELD_RE = /^[0-9a-fA-F]+$/;
+const BASE64_FIELD_RE = /^[A-Za-z0-9+/=_-]+$/;
+
+/**
+ * Judge whether a payload object is an encrypted secret envelope (the object
+ * forms of the string table above): an Ethereum keystore, a JWE JSON
+ * serialization, a Laravel encrypted-cookie payload, or a MetaMask vault.
+ * Lookalikes missing the MAC/tag, with short fields, or (for the vault, whose
+ * member names are generic) with extra members are not envelopes.
+ */
+function encryptedEnvelopeKind(rec: Record<string, unknown>): EncryptedEnvelopeKind | undefined {
+  const crypto = isRecordValue(rec.crypto) ? rec.crypto : isRecordValue(rec.Crypto) ? rec.Crypto : undefined;
+  if (
+    crypto &&
+    envelopeStringField(crypto, "ciphertext", 32, HEX_FIELD_RE) &&
+    envelopeStringField(crypto, "mac", 32, HEX_FIELD_RE) &&
+    (typeof crypto.cipher === "string" || typeof crypto.kdf === "string")
+  ) {
+    return "ethereum-keystore";
+  }
+  if (
+    envelopeStringField(rec, "ciphertext", 16, BASE64_FIELD_RE) &&
+    envelopeStringField(rec, "tag", 16, BASE64_FIELD_RE) &&
+    envelopeStringField(rec, "iv", 8, BASE64_FIELD_RE) &&
+    (typeof rec.protected === "string" ||
+      typeof rec.encrypted_key === "string" ||
+      Array.isArray(rec.recipients) ||
+      isRecordValue(rec.header))
+  ) {
+    return "jwe-json";
+  }
+  if (
+    hasOnlyKeys(rec, ["iv", "value", "mac", "tag"]) &&
+    envelopeStringField(rec, "iv", 16, BASE64_FIELD_RE) &&
+    envelopeStringField(rec, "value", 16, BASE64_FIELD_RE) &&
+    envelopeStringField(rec, "mac", 32, HEX_FIELD_RE)
+  ) {
+    return "laravel-encrypted";
+  }
+  if (
+    hasOnlyKeys(rec, ["data", "iv", "salt"]) &&
+    Object.keys(rec).length === 3 &&
+    envelopeStringField(rec, "data", 32, BASE64_FIELD_RE) &&
+    envelopeStringField(rec, "iv", 16, BASE64_FIELD_RE) &&
+    envelopeStringField(rec, "salt", 16, BASE64_FIELD_RE)
+  ) {
+    return "metamask-vault";
+  }
+  return undefined;
+}
+
+/** Secret member names per envelope kind; identifying members (address, cipher, kdf, protected header) survive. */
+const ENVELOPE_SECRET_FIELDS: Readonly<Record<EncryptedEnvelopeKind, ReadonlySet<string>>> = {
+  "ethereum-keystore": new Set<string>(),
+  "jwe-json": new Set(["encrypted_key", "iv", "ciphertext", "tag"]),
+  "laravel-encrypted": new Set(["iv", "value", "mac", "tag"]),
+  "metamask-vault": new Set(["data", "iv", "salt"]),
+};
+
 function isRedactedToken(value: string): boolean {
   if (value === REDACTED || value === "") return true;
   try {
@@ -490,6 +621,33 @@ function redactHeadersObject(
   return out;
 }
 
+function redactKeystoreCrypto(
+  crypto: Record<string, unknown>,
+  seen: WeakSet<object>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(crypto)) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
+    if ((key === "ciphertext" || key === "mac") && typeof entry === "string") {
+      out[key] = entry.length === 0 ? "" : REDACTED;
+    } else if ((key === "cipherparams" || key === "kdfparams") && isRecordValue(entry)) {
+      const params: Record<string, unknown> = {};
+      for (const [paramKey, paramEntry] of Object.entries(entry)) {
+        if (FORBIDDEN_KEYS.has(paramKey)) continue;
+        if ((paramKey === "iv" || paramKey === "salt") && typeof paramEntry === "string") {
+          params[paramKey] = paramEntry.length === 0 ? "" : REDACTED;
+        } else {
+          params[paramKey] = redactValueInner(paramEntry, seen, undefined, paramKey);
+        }
+      }
+      out[key] = params;
+    } else {
+      out[key] = redactValueInner(entry, seen, undefined, key);
+    }
+  }
+  return out;
+}
+
 function redactValueInner(
   value: unknown,
   seen: WeakSet<object>,
@@ -517,9 +675,37 @@ function redactValueInner(
       return value.map((item) => redactValueInner(item, seen, inheritedSecretKey, currentKey));
     }
 
+    const rec = value as Record<string, unknown>;
+    const envelopeKind = inheritedSecretKey === undefined ? encryptedEnvelopeKind(rec) : undefined;
+    const envelopeSecretFields = envelopeKind ? ENVELOPE_SECRET_FIELDS[envelopeKind] : undefined;
     const out: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    for (const [key, entry] of Object.entries(rec)) {
       if (FORBIDDEN_KEYS.has(key)) continue;
+      if (envelopeKind === "ethereum-keystore" && (key === "crypto" || key === "Crypto") && isRecordValue(entry)) {
+        out[key] = redactKeystoreCrypto(entry, seen);
+        continue;
+      }
+      if (envelopeKind === "jwe-json" && key === "recipients" && Array.isArray(entry)) {
+        out[key] = entry.map((recipient) => {
+          if (!isRecordValue(recipient)) return redactValueInner(recipient, seen, undefined, key);
+          const copy: Record<string, unknown> = {};
+          for (const [recipientKey, recipientEntry] of Object.entries(recipient)) {
+            if (FORBIDDEN_KEYS.has(recipientKey)) continue;
+            copy[recipientKey] =
+              recipientKey === "encrypted_key" && typeof recipientEntry === "string"
+                ? recipientEntry.length === 0
+                  ? ""
+                  : REDACTED
+                : redactValueInner(recipientEntry, seen, undefined, recipientKey);
+          }
+          return copy;
+        });
+        continue;
+      }
+      if (envelopeSecretFields?.has(key) && typeof entry === "string") {
+        out[key] = entry.length === 0 ? "" : REDACTED;
+        continue;
+      }
       if (
         inheritedSecretKey === undefined &&
         key === "headers" &&
@@ -560,7 +746,10 @@ function matchStringSecretPatterns(text: string): string[] {
   const reasons: string[] = [];
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
-    if (pattern.regex.test(text)) reasons.push(pattern.name);
+    if (pattern.regex.test(text) && !reasons.includes(pattern.name)) reasons.push(pattern.name);
+  }
+  if (reasons.includes("jwe-compact")) {
+    return reasons.filter((reason) => reason !== "jwt");
   }
   return reasons;
 }
@@ -712,8 +901,61 @@ function scanSecretsInner(
     }
 
     const rec = value as Record<string, unknown>;
+    const envelopeKind = inheritedSecretKey === undefined ? encryptedEnvelopeKind(rec) : undefined;
+    const envelopeSecretFields = envelopeKind ? ENVELOPE_SECRET_FIELDS[envelopeKind] : undefined;
     for (const [key, entry] of Object.entries(rec)) {
       const childPath = currentPath ? `${currentPath}.${key}` : key;
+      if (envelopeKind === "ethereum-keystore" && (key === "crypto" || key === "Crypto") && isRecordValue(entry)) {
+        for (const [cryptoKey, cryptoEntry] of Object.entries(entry)) {
+          const cryptoPath = `${childPath}.${cryptoKey}`;
+          if ((cryptoKey === "ciphertext" || cryptoKey === "mac") && typeof cryptoEntry === "string") {
+            if (cryptoEntry.length > 0 && !isRedactedToken(cryptoEntry)) {
+              out.push({ path: cryptoPath, reason: `encrypted-envelope:${envelopeKind}.${cryptoKey}` });
+            }
+          } else if ((cryptoKey === "cipherparams" || cryptoKey === "kdfparams") && isRecordValue(cryptoEntry)) {
+            for (const [paramKey, paramEntry] of Object.entries(cryptoEntry)) {
+              if ((paramKey === "iv" || paramKey === "salt") && typeof paramEntry === "string") {
+                if (paramEntry.length > 0 && !isRedactedToken(paramEntry)) {
+                  out.push({
+                    path: `${cryptoPath}.${paramKey}`,
+                    reason: `encrypted-envelope:${envelopeKind}.${cryptoKey}.${paramKey}`,
+                  });
+                }
+              } else {
+                scanSecretsInner(paramEntry, `${cryptoPath}.${paramKey}`, out, seen, undefined, paramKey);
+              }
+            }
+          } else {
+            scanSecretsInner(cryptoEntry, cryptoPath, out, seen, undefined, cryptoKey);
+          }
+        }
+        continue;
+      }
+      if (envelopeKind === "jwe-json" && key === "recipients" && Array.isArray(entry)) {
+        entry.forEach((recipient, index) => {
+          if (!isRecordValue(recipient)) {
+            scanSecretsInner(recipient, `${childPath}[${index}]`, out, seen, undefined, key);
+            return;
+          }
+          for (const [recipientKey, recipientEntry] of Object.entries(recipient)) {
+            const recipientPath = `${childPath}[${index}].${recipientKey}`;
+            if (recipientKey === "encrypted_key" && typeof recipientEntry === "string") {
+              if (recipientEntry.length > 0 && !isRedactedToken(recipientEntry)) {
+                out.push({ path: recipientPath, reason: `encrypted-envelope:${envelopeKind}.recipients.encrypted_key` });
+              }
+            } else {
+              scanSecretsInner(recipientEntry, recipientPath, out, seen, undefined, recipientKey);
+            }
+          }
+        });
+        continue;
+      }
+      if (envelopeSecretFields?.has(key) && typeof entry === "string") {
+        if (entry.length > 0 && !isRedactedToken(entry)) {
+          out.push({ path: childPath, reason: `encrypted-envelope:${envelopeKind}.${key}` });
+        }
+        continue;
+      }
       if (inheritedSecretKey === undefined && key === "headers" && entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
         for (const [headerName, headerVal] of Object.entries(entry as Record<string, unknown>)) {
           scanHeaderValue(headerName.toLowerCase(), headerVal, `${childPath}.${headerName}`, out);
