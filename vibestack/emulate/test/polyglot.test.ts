@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift thoughtspot-lightdash-segment SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-thoughtspot-lightdash-segment-");
+    writeFiles(root, {
+      "src/App.swift": ["import Thoughtspot", "import Lightdash", "import Segment"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lightdash", "segment", "thoughtspot"]);
+  });
+});
