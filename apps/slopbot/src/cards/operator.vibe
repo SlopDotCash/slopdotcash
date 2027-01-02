@@ -74,6 +74,12 @@ schema CardRow {
   readonly count: number
 }
 
+schema InstallationRow {
+  readonly account: string
+  readonly day: string
+  readonly gone: number
+}
+
 effect function totals() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
@@ -85,7 +91,9 @@ effect function totals() {
   const charges = try rows(ChargeRow, sql`SELECT substr(c.created_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, c.mode, c.state, count(*) AS count, sum(c.amount_minor) AS amountMinor
     FROM card_charges c LEFT JOIN card_repositories r ON r.repository_id = c.repository_id GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`)
   const cards = try rows(CardRow, sql`SELECT test_mode AS testMode, state, count(*) AS count FROM card_holders GROUP BY 1, 2 ORDER BY 1, 2`)
-  return json({ schema: "slop-card-totals-v1", generatedAt: try isoNow(), repositories, asks, charges, cards }, 200, cacheHeaders)
+  const installations = try rows(InstallationRow, sql`SELECT account_login AS account, substr(created_at, 1, 10) AS day, removed_at IS NOT NULL OR suspended_at IS NOT NULL AS gone
+    FROM slopbot_installations ORDER BY created_at, installation_id`)
+  return json({ schema: "slop-card-totals-v1", generatedAt: try isoNow(), repositories, asks, charges, cards, installations }, 200, cacheHeaders)
 }
 
 schema AskedRow {
