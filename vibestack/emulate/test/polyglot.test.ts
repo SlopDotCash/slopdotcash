@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust groq-replicate-assemblyai crates", () => {
+    const root = makeTempDir("vs-emu-rust-groq-replicate-assemblyai-");
+    writeFiles(root, {
+      "src/main.rs": ["use groq::Client;", "use replicate::Client;", "use assemblyai::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["assemblyai", "groq", "replicate"]);
+  });
+});
