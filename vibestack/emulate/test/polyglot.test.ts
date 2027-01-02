@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees payproglobal-bluesnap-adyen SDK imports", () => {
+    const root = makeTempDir("vs-emu-payproglobal-bluesnap-adyen-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"payproglobal\";", "import x1 from \"bluesnap\";", "import x2 from \"adyen\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adyen", "bluesnap", "payproglobal"]);
+  });
+});
