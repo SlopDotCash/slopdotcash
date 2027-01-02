@@ -10,6 +10,9 @@ a new name stops the old link. It also shows the same name's Slopbot link with
 the reward for it and a link to the terms (operator decision, 27 December
 2026). It makes no other reward claim.
 
+A member no longer has to invent a name before they have a link, and the link
+comes with something to say (operator decision, 31 December 2026).
+
 ## Story: Edit and save the current account's referral name
 
 ### A loaded account owns the displayed link and the editable draft
@@ -78,6 +81,52 @@ pure def stepRequestOrder(before: Settings, after: Settings): bool = before.sequ
 pure def sometimesSaving(s: Settings): bool = s.pending > 0
 pure def sometimesSaved(s: Settings): bool = s.notice == Saved
 pure def sometimesFailedPreservesLink(s: Settings): bool = s.notice == SaveFailed and s.savedCode != ""
+```
+
+### A member without a name gets their GitHub login as the name
+
+When Settings or Payouts loads an account that has no saved name, the shell
+edits the draft to the GitHub login the account signed in with and submits it once,
+through the same `edit`, `submit` and `resolve` steps as a typed name. The
+backend applies every check of [the registry](../backend/referralCodes.md), so
+a team account and a reserved login are still refused. A login outside the
+name syntax is never sent. Whatever the answer, the account is then mounted
+again with the name it has: a stored login shows as a saved name with no
+"Saved" notice, and a refusal leaves the empty form with no error, because the
+member did nothing wrong. An answer for an account that is no longer current
+is dropped. The member can still choose another name.
+
+```quint
+pure def sendLogin(login: str, s: Settings): Settings = submit(edit(s, login), login, login, true)
+pure def settleLogin(actor: str, sent: Settings, answer: Answer): Settings =
+  val answered = resolve(sent, actor, sent.lifetime, sent.pending, answer)
+  mount(answered, actor, answered.savedCode)
+pure def nameByLogin(actor: str, s: Settings, login: str, syntaxValid: bool, answer: Answer): Settings =
+  if (not(syntaxValid) or login == "") mount(s, actor, "")
+  else settleLogin(actor, sendLogin(login, mount(s, actor, "")), answer)
+pure def lawNamedByLoginIsQuiet(s: Settings, login: str, syntaxValid: bool, answer: Answer): bool =
+  val named = nameByLogin("alice-id", s, login, syntaxValid, answer)
+  named.notice == Quiet and named.pending == 0 and named.draft == named.savedCode
+pure def lawOnlyAStoredAnswerNames(s: Settings, login: str, syntaxValid: bool, answer: Answer): bool =
+  nameByLogin("alice-id", s, login, syntaxValid, answer).savedCode != "" implies
+    syntaxValid and login != "" and answer != EmptyAnswer and answer != FailedAnswer
+pure val sValues = Set(initial, { ...initial, actor: "bob-id", lifetime: 2, savedCode: "Bravo", draft: "Bravo" })
+pure val loginValues = textValues
+```
+
+### Ready-made messages carry the Slopbot link and say who is paid
+
+Beside the Slopbot link are a link that opens a post on X and a control that
+copies a message for a maintainer. Both carry the member's Slopbot link, and
+both say that the member can earn from it, as the terms on `/referrals` require.
+Nothing is posted or sent for the member. Payouts shows the same link and
+messages under the member's payouts, and shows nothing when the account has no
+name or signed in with a payout wallet, because a wallet session cannot read
+or choose a name.
+
+```quint
+pure def shareShown(s: Settings): bool = s.actor != "" and s.savedCode != ""
+pure def lawNoShareWithoutAName(s: Settings): bool = signOut(s).savedCode == "" and not(shareShown(signOut(s)))
 ```
 
 ## Story: Keep the referral claim surface absent while referrals are deferred

@@ -175,6 +175,8 @@ async function sentCount(method: string, path: string) {
 
 beforeEach(async () => {
   await site.start();
+  // spec/frontend/referralSettings.md, "A member without a name gets their GitHub login as the name"
+  await site.allow("^failed POST /api/v1/referrals/code net::ERR_ABORTED$");
   for (const user of Object.values(users)) await site.user(user.id, user.login);
   await seedPrograms();
 });

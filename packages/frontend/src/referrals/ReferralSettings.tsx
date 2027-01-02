@@ -4,6 +4,7 @@ import { Address, Alert, Button, Field, Input } from "@repo/ui";
 import { type FormEvent, useState } from "react";
 import { canSubmit, type Settings } from "../../gen/frontend__referralSettings.ts";
 import { referralLink, slopbotReferralLink, validReferralCode } from "../flows/account/referral.vibe";
+import { SlopbotShare } from "./SlopbotShare.tsx";
 
 export type ReferralSettingsProps = {
   settings: Settings;
@@ -70,7 +71,7 @@ export function ReferralSettings({ settings, origin, problem, onEdit, onSave, on
         </a>
       </p>
       {settings.savedCode === "" ? <p>Choose a name to get your links.</p> : null}
-      {settings.savedCode !== "" ? <Address value={slopbotReferralLink(origin, settings.savedCode)} label="Your Slopbot link" copyLabel="Copy Slopbot link" onCopy={onCopy} /> : null}
+      {settings.savedCode !== "" ? <SlopbotShare link={slopbotReferralLink(origin, settings.savedCode)} onCopy={onCopy} /> : null}
       {settings.savedCode !== "" ? <Address value={referralLink(origin, settings.savedCode)} label="Your project link" copyLabel="Copy link" onCopy={onCopy} /> : null}
       <p className="text-sm text-muted-foreground">A project listed through your project link names you as its referrer.</p>
       <NameForm key={`${settings.lifetime}:${settings.savedCode}`} settings={settings} problem={problem} onEdit={onEdit} onSave={onSave} />

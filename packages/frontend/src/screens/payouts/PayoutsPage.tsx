@@ -1,4 +1,4 @@
-// spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
+// spec/frontend/referralSettings.md, "Ready-made messages carry the Slopbot link and say who is paid"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import type { AccountPayment, PaymentsAccount } from "@repo/settlement/client";
 import { Alert, Button, DataState, PageHeader, Skeleton } from "@repo/ui";
 import { Wallet } from "lucide-react";
@@ -9,6 +9,7 @@ import { AutomaticPayouts } from "../account/AutomaticPayouts.tsx";
 import { DistributionClaims } from "./DistributionClaims.tsx";
 import { ReferralClaims } from "./ReferralClaims.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
+import { ReferralShare } from "../../referrals/index.ts";
 import type { AccessLost } from "../../wallets/core/binding.vibe";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { payoutMessages } from "../../flows/account/payouts.vibe";
@@ -108,7 +109,7 @@ function DirectTransfers({ account }: { account: PaymentsAccount }) {
   );
 }
 
-export function PayoutsView({ loading, signedOut, loginHref, problem, account, onRetry, consent, allocation, automaticPayouts, distribution, referrals }: PayoutsViewProps & { distribution?: ReactNode; referrals?: ReactNode }) {
+export function PayoutsView({ loading, signedOut, loginHref, problem, account, onRetry, consent, allocation, automaticPayouts, distribution, referrals, share }: PayoutsViewProps & { distribution?: ReactNode; referrals?: ReactNode; share?: ReactNode }) {
   return (
     <PageShell width="lg" gap="6">
       <PageHeader
@@ -152,6 +153,7 @@ export function PayoutsView({ loading, signedOut, loginHref, problem, account, o
           {allocation}
         </>
       ) : null}
+      {share}
       {distribution}
       {referrals}
     </PageShell>
@@ -191,6 +193,7 @@ export function PayoutsPage({ runtime }: PageProps) {
         <AutomaticPayouts runtime={runtime} account={currentAccount} viaGithub={shown.view.session.wallet !== true} onRefresh={feed.restart} />
       ) : undefined}
       allocation={account ? <AllocationSection runtime={runtime} account={account} /> : undefined}
+      share={shown?.view.status === "signedIn" && shown.view.session.wallet !== true ? <ReferralShare runtime={runtime} /> : undefined}
       distribution={actor !== "" ? <DistributionClaims runtime={runtime} githubId={actor} /> : undefined}
       referrals={actor !== "" ? <ReferralClaims runtime={runtime} githubId={actor} /> : undefined}
     />

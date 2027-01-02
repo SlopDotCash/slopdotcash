@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
 import { referralMessages } from "../src/flows/account/referral.vibe";
-import { ReferralSection } from "../src/referrals/index.ts";
+import { ReferralSection, ReferralShare } from "../src/referrals/index.ts";
 import { RequestedReposPage } from "../src/screens/requested/index.ts";
 import { BrowserSession } from "../src/session/browserSession.vibe";
 
@@ -68,6 +68,7 @@ function fakeBackend(accounts: ReadonlyArray<Account>, counts = new Map<string, 
       held = undefined;
       if (waiting !== undefined) await waiting;
       if (owner === undefined || actor !== owner.githubId) return json(403, { error: "actor_changed", message: "The signed-in account changed. Reload and try again." });
+      if (body.code === "team-test") return json(403, { error: "team_account", message: "Team accounts cannot have a referral link." });
       if (body.code === "taken-name") return json(409, { error: "code_taken", message: "That name is taken. Choose another." });
       owner.code = String(body.code);
       return json(200, { code: owner.code });
@@ -112,11 +113,11 @@ function fakeBackend(accounts: ReadonlyArray<Account>, counts = new Map<string, 
 
 type Backend = ReturnType<typeof fakeBackend>;
 
-async function openSettings(backend: Backend) {
+async function openSettings(backend: Backend, Section = ReferralSection) {
   const runtime: PageRuntime = ManagedRuntime.make(Layer.provideMerge(pageServices(settingsRoute), Layer.succeed(FetchHttpClient.Fetch, backend.fetch)));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   opened.push({ root, runtime });
-  await act(() => Promise.resolve(root.render(<ReferralSection runtime={runtime} />)));
+  await act(() => Promise.resolve(root.render(<Section runtime={runtime} />)));
   return runtime;
 }
 
@@ -180,7 +181,7 @@ afterAll(() => {
 // spec/frontend/referralSettings.md, "Story: Edit and save the current account's referral name"; spec/frontend/referralSettings.md, "A loaded account owns the displayed link and the editable draft"; spec/frontend/referralSettings.md, "Exactly one request can act for each active account lifetime"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 describe("Edit and save the current account's referral name", () => {
   it("a member names their referral link, sees refusals, and reads the saved link back after a reload", async () => {
-    const member: Account = { githubId: "900000098", login: "link-test", code: null };
+    const member: Account = { githubId: "900000098", login: "lt", code: null };
     const backend = fakeBackend([member]);
     await openSettings(backend);
 
@@ -260,6 +261,60 @@ describe("Edit and save the current account's referral name", () => {
         ["Bob-2", bob.githubId],
       ],
     });
+  });
+});
+
+// spec/frontend/referralSettings.md, "A member without a name gets their GitHub login as the name"; spec/frontend/referralSettings.md, "Ready-made messages carry the Slopbot link and say who is paid"
+describe("Every member has a link and something to say with it", () => {
+  const shareLink = () => page.getByRole("link", { name: "Post on X", exact: true });
+  const copyMessage = () => page.getByRole("button", { name: "Copy a message for a maintainer", exact: true });
+
+  it("a member without a name gets their login once, with messages that carry the link and say who is paid", async () => {
+    const member: Account = { githubId: "900000098", login: "link-test", code: null };
+    const backend = fakeBackend([member]);
+    const copied = recordClipboard();
+    await openSettings(backend);
+
+    const slopbotLink = `${location.origin}/referral/link-test/slopbot`;
+    await expect.poll(shownLinks).toEqual([slopbotLink, `${location.origin}/referral/link-test`]);
+    await expect.element(nameBox()).toHaveValue("link-test");
+    expect({ saved: savedShown(), alert: alertText() }).toEqual({ saved: false, alert: null });
+
+    const post = new URL(shareLink().element().getAttribute("href") ?? "");
+    expect([post.origin + post.pathname, post.searchParams.get("url")]).toEqual(["https://x.com/intent/post", slopbotLink]);
+    expect(post.searchParams.get("text")).toContain("I can earn $10");
+    await userEvent.click(copyMessage());
+    await expect.poll(() => copied.length).toBe(1);
+    expect(copied[0]).toContain(slopbotLink);
+    expect(copied[0]).toContain("I can earn $10");
+
+    await closeAll();
+    await openSettings(backend);
+    await expect.element(nameBox()).toHaveValue("link-test");
+    expect(backend.posted).toEqual([{ code: "link-test", contentType: "application/json", actor: member.githubId }]);
+  });
+
+  it("a refused login leaves the empty form without an error, and Payouts shows nothing", async () => {
+    const backend = fakeBackend([{ githubId: "900000097", login: "team-test", code: null }]);
+    await openSettings(backend);
+    await expect.poll(() => backend.posted.length).toBe(1);
+    await expect.element(nameBox()).toHaveValue("");
+    await expect.element(nameBox()).toBeEnabled();
+    expect({ links: shownLinks(), alert: alertText() }).toEqual({ links: [], alert: null });
+
+    await closeAll();
+    await openSettings(backend, ReferralShare);
+    await expect.poll(() => backend.posted.length).toBe(2);
+    expect(document.querySelector("#payouts-share")).toBeNull();
+  });
+
+  it("Payouts shows the saved link and the same messages", async () => {
+    const backend = fakeBackend([{ githubId: "900000098", login: "link-test", code: "DrewBuilds" }]);
+    await openSettings(backend, ReferralShare);
+    await expect.element(page.getByRole("region", { name: "Know a maintainer?", exact: true })).toBeVisible();
+    expect(new URL(shareLink().element().getAttribute("href") ?? "").searchParams.get("url")).toBe(`${location.origin}/referral/DrewBuilds/slopbot`);
+    await expect.element(copyMessage()).toBeVisible();
+    expect(backend.posted).toEqual([]);
   });
 });
 

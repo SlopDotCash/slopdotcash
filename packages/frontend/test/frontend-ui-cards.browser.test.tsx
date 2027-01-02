@@ -52,6 +52,8 @@ const charge = (number: number, author: { readonly id: number }, state: "paid" |
 
 beforeEach(async () => {
   await site.start();
+  // spec/frontend/referralSettings.md, "A member without a name gets their GitHub login as the name"
+  await site.allow("^failed POST /api/v1/referrals/code net::ERR_ABORTED$");
   for (const person of [mona, ada, eve]) await site.user(person.id, person.login);
   await site.repository({ id: repositoryId, owner: mona.login, name: "card-kit", fork: false, archived: false, license: "MIT", files: {} });
   await site.installation({ id: 81, account: mona.login, repositories: [repository] });
