@@ -626,6 +626,9 @@ const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
   [/cloudflare\.com$/i, "cloudflare"],
   [/github\.com$/i, "github"],
   [/linear\.app$/i, "linear"],
+  [/\.paypal\.com$/i, "paypal"],
+  [/\.braintree\.com$/i, "braintree"],
+  [/\.razorpay\.com$/i, "razorpay"],
 ];
 
 const IGNORED_URL_HOSTS = new Set([
