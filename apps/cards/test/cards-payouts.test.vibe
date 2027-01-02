@@ -847,7 +847,7 @@ describe("payouts by bank transfer", () => {
     const other: ReadonlyArray<readonly [string, string]> = [["Jane Doe", "John Doe"], ["Ivan Petrov", "Ivan Smirnov"], ["Taurus Software", "TAURUS"], ["Li Wei", "Li Wen"]]
     assert.deepStrictEqual(same.filter(([first, second]) => !possiblySame(first, second)), [])
     assert.deepStrictEqual(other.filter(([first, second]) => possiblySame(first, second)), [])
-    assert.deepStrictEqual(["Иван Петров", "", "李伟", "Zoë Kravitz"].map(comparableName), [false, false, false, true])
+    assert.deepStrictEqual(["Иван Петров", "", "李伟", "Zoë Kravitz", "123 456"].map(comparableName), [false, false, false, true, false])
   })
 
   it.effect('A payment that waits for a confirmation, and one Stripe has that we do not, are told and never touched (spec/cards/payouts.md, "Posted is not final, and shares come free only when Stripe can no longer send the payment")', () => effect {

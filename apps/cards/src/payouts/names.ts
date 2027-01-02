@@ -40,7 +40,7 @@ function covers(first: readonly string[], second: readonly string[]): boolean {
 /** @throws {never} */
 export function comparableName(name: string): boolean {
   const words = wordsOf(name);
-  return words.length > 0 && words.every((word) => /^[\p{Script=Latin}\p{N}]+$/u.test(word));
+  return words.some((word) => /\p{Script=Latin}/u.test(word)) && words.every((word) => /^[\p{Script=Latin}\p{N}]+$/u.test(word));
 }
 
 function sameWords(one: readonly string[], other: readonly string[]): boolean {
