@@ -7,6 +7,8 @@ const listed = new RegExp(`^/list/(${name})/(${name})/?$`, "u");
 const bet = new RegExp(`^/bet/(${source})/(${name})/(${name})/?$`, "u");
 const go = new RegExp(`^/go/(${source})(/.*)?$`, "u");
 
+const named = (value: string) => !/^\.+$/.test(value);
+
 function form(owner: string, repo: string, from: string): string {
   const target = new URL("/projects/new", home);
   target.search = new URLSearchParams({ repo: `${owner}/${repo}`, src: from }).toString();
@@ -16,9 +18,9 @@ function form(owner: string, repo: string, from: string): string {
 /** @throws {never} */
 export function countedLinkTarget(pathname: string, search: string): string | undefined {
   const [, listOwner, listRepo] = listed.exec(pathname) ?? [];
-  if (listOwner !== undefined && listRepo !== undefined) return form(listOwner, listRepo, "list");
+  if (listOwner !== undefined && listRepo !== undefined) return named(listOwner) && named(listRepo) ? form(listOwner, listRepo, "list") : undefined;
   const [, from, owner, repo] = bet.exec(pathname) ?? [];
-  if (from !== undefined && owner !== undefined && repo !== undefined) return form(owner, repo, from);
+  if (from !== undefined && owner !== undefined && repo !== undefined) return named(owner) && named(repo) ? form(owner, repo, from) : undefined;
   const [, channel, path] = go.exec(pathname) ?? [];
   if (channel === undefined) return undefined;
   const target = new URL(home);
