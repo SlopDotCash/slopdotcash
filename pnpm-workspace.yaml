@@ -86,7 +86,7 @@ overrides:
   "@ts-morph/common@0.26.1>minimatch": 11.0.25
   "hono@<4.13.26": 4.13.26
   unenv: 2.0.0-rc.24
-  "ws@>=8.0.0 <8.23.2": 8.23.2
+  "ws@>=8.0.0 <8.23.4": 8.23.4
   "miniflare@5.20260907.0-alpha>sharp": 0.35.5
   "miniflare@5.20260907.0-alpha>undici": 7.30.1
 

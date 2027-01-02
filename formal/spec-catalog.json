@@ -19595,22 +19595,22 @@
     },
     {
       "path": "spec/frontend/referralSettings.md",
-      "sha256": "d5b804243d948be0bab6df722621b7f798066e612fad409de93b33542068bfd3",
+      "sha256": "cb6d88f86c0c2352664ec18dfa3f119ff8eb93cf054440c76976f4b454b99ead",
       "module": "frontend__referralSettings",
       "stories": [
         {
           "heading": "Story: Edit and save the current account's referral name",
-          "line": 13
+          "line": 16
         },
         {
           "heading": "Story: Keep the referral claim surface absent while referrals are deferred",
-          "line": 83
+          "line": 132
         }
       ],
       "rules": [
         {
           "heading": "Story: Edit and save the current account's referral name / A loaded account owns the displayed link and the editable draft",
-          "line": 15,
+          "line": 18,
           "definitions": [
             "SaveNotice",
             "Answer",
@@ -19631,7 +19631,7 @@
         },
         {
           "heading": "Story: Edit and save the current account's referral name / Exactly one request can act for each active account lifetime",
-          "line": 44,
+          "line": 47,
           "definitions": [
             "canSubmit",
             "submit",
@@ -19648,8 +19648,29 @@
           ]
         },
         {
+          "heading": "Story: Edit and save the current account's referral name / A member without a name gets their GitHub login as the name",
+          "line": 86,
+          "definitions": [
+            "sendLogin",
+            "settleLogin",
+            "nameByLogin",
+            "lawNamedByLoginIsQuiet",
+            "lawOnlyAStoredAnswerNames",
+            "sValues",
+            "loginValues"
+          ]
+        },
+        {
+          "heading": "Story: Edit and save the current account's referral name / Ready-made messages carry the Slopbot link and say who is paid",
+          "line": 117,
+          "definitions": [
+            "shareShown",
+            "lawNoShareWithoutAName"
+          ]
+        },
+        {
           "heading": "Story: Keep the referral claim surface absent while referrals are deferred / The claim surface renders only for an enabled program whose posting is activated",
-          "line": 85,
+          "line": 134,
           "definitions": [
             "observeProgram",
             "alwaysClaimOnlyWhenActivated",
@@ -19667,8 +19688,12 @@
           "line": 6
         },
         {
-          "target": "../settlement/referrals.md",
+          "target": "../backend/referralCodes.md",
           "line": 91
+        },
+        {
+          "target": "../settlement/referrals.md",
+          "line": 140
         }
       ]
     },

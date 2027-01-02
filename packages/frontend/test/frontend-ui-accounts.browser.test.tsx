@@ -28,6 +28,8 @@ let expectedPopups = 0;
 beforeEach(async () => {
   expectedPopups = 0;
   await site.start();
+  // spec/frontend/referralSettings.md, "A member without a name gets their GitHub login as the name"
+  await site.allow("^failed POST /api/v1/referrals/code net::ERR_ABORTED$");
   for (const user of Object.values(users)) await site.user(user.id, user.login);
 });
 
@@ -186,7 +188,7 @@ describe("Change accounts without disclosing the prior", () => {
 describe("An identity refresh applies only within the", () => {
   // spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
   it("an admin view closes when a tab return finds no", async () => {
-    await site.allow("^console Failed to load resource: the server responded with a status of 40[13]", "^40[13] (GET|POST) /api/v1/");
+    await site.allow("^console Failed to load resource: the server responded with a status of 40[13]", "^40[13] (GET|POST) /api/v1/", "^console Failed to load resource: the server responded with a status of 422", "^422 POST /api/v1/referrals/code$");
     const admin = named("navigation", "Administration");
     await signIn(users.root.login, "/admin");
     await shown(admin).toMatchObject({ visible: true });

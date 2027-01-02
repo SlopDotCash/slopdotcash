@@ -1,4 +1,4 @@
-// spec/frontend/referralSettings.md, "A loaded account owns the displayed link and the editable draft"; spec/frontend/referralSettings.md, "Exactly one request can act for each active account lifetime"; spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
+// spec/frontend/referralSettings.md, "A loaded account owns the displayed link and the editable draft"; spec/frontend/referralSettings.md, "Exactly one request can act for each active account lifetime"; spec/frontend/referralSettings.md, "Ready-made messages carry the Slopbot link and say who is paid"; spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
 import { chooseCode } from "@repo/backend/client"
 import { type Answer, type Event, type Settings, Machine, machine } from "../../../gen/frontend__referralSettings.effect.vibe"
 import { type CallFailure, call } from "../../platform/api.vibe"
@@ -31,6 +31,15 @@ export function referralLink(origin: string, code: string): string {
 
 export function slopbotReferralLink(origin: string, code: string): string {
   return `${referralLink(origin, code)}/slopbot`
+}
+
+export function shareOnXHref(link: string): string {
+  const text = "Maintainers: turn all those pull requests into money. Slopbot is free to add, and your project earns when a newcomer's pull request gets rejected.\n\nI can earn $10 if you add it through my link."
+  return `https://x.com/intent/post?${new URLSearchParams({ text, url: link }).toString()}`
+}
+
+export function maintainerMessage(link: string): string {
+  return `Do you get a lot of pull requests from people you don't know? Slopbot turns them into money for your project: when a newcomer's pull request gets rejected, the project earns. It's free to add:\n\n${link}\n\nI can earn $10 if you add it through that link.`
 }
 
 function failureMessage(failure: CallFailure): string {
