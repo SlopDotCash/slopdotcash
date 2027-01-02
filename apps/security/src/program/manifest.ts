@@ -273,7 +273,7 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
   }
   text(scope.testingPermission, "scope.testingPermission", 2000, 12);
   text(scope.severityRubric, "scope.severityRubric", 2000, 12);
-  text(scope.lossDefinition, "scope.lossDefinition", 2000, 12);
+  text(typeof scope.lossDefinition === "string" ? scope.lossDefinition.trim() : scope.lossDefinition, "scope.lossDefinition", 2000, 12);
 }
 
 /** @throws {ManifestProblem} */
