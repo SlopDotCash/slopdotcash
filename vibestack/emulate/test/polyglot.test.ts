@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift shopify-medusa-saleor SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-shopify-medusa-saleor-");
+    writeFiles(root, {
+      "src/App.swift": ["import Shopify", "import Medusa", "import Saleor"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["medusa", "saleor", "shopify"]);
+  });
+});
