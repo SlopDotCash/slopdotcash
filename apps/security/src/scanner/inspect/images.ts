@@ -186,6 +186,7 @@ interface FontTable {
   readonly tag: string;
   readonly offset: number;
   readonly length: number;
+  readonly origLength?: number;
 }
 
 function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
@@ -196,6 +197,8 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
+  const post = tables.findLast((table) => table.tag === "post");
+  if (tags.has("MATH") && (post === undefined || (post.origLength ?? post.length) < 32)) return null;
   return end;
 }
 
@@ -226,7 +229,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
+  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8), origLength: uint32(bytes, index + 12) }));
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
