@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin klevu-doofinder-bloomreach SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-klevu-doofinder-bloomreach-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.klevu.Client", "import com.doofinder.Client", "import com.bloomreach.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bloomreach", "doofinder", "klevu"]);
+  });
+});
