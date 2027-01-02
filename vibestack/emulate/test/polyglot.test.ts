@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees graylog-clarity-splitio SDK imports", () => {
+    const root = makeTempDir("vs-emu-graylog-clarity-splitio-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"graylog\";", "import x1 from \"clarity\";", "import x2 from \"splitio\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clarity", "graylog", "splitio"]);
+  });
+});
