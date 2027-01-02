@@ -10,6 +10,7 @@ import { cargoWorkspaceMemberDirs, isExcludedSpecPath, loadConfig, OWNER_MANIFES
 import { escapeRegex, formatStamp, writeWhole } from "./run.ts";
 import { currentCheckMemo, evaluatorIdentity, invalidateCheckInputs, lasting } from "./installed.ts";
 import { heading, type Spec } from "./parse.ts";
+import { decodeTomlBasicEscape, normalizeTomlMultilineStrings } from "./toml-multiline.ts";
 import type { Result } from "./pipeline.ts";
 import { REGISTRY, shellQuote } from "./skill-links.ts";
 import { profile, type TestProfile } from "./testing/profile.ts";
@@ -544,7 +545,7 @@ export const codeDirs = (root: string): string[] => {
 };
 /** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
 export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
-  const lines = content.split(/\r?\n/);
+  const lines = normalizeTomlMultilineStrings(content).split(/\r?\n/);
   let inSection = false;
   let collecting = false;
   let buffer = "";
@@ -595,27 +596,43 @@ function stripTomlComment(line: string): string {
 
 function tomlArrayEnd(buffer: string): number {
   let quote = "";
+  let depth = 0;
   for (let i = 0; i < buffer.length; i++) {
     const ch = buffer[i]!;
     if (quote === "\"" && ch === "\\") i++;
     else if (quote && ch === quote) quote = "";
     else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
-    else if (!quote && ch === "]") return i;
+    else if (!quote && (ch === "[" || ch === "{")) depth++;
+    else if (!quote && (ch === "]" || ch === "}")) {
+      depth--;
+      if (depth <= 0 && ch === "]") return i;
+    }
   }
   return -1;
 }
 
 function tomlStrings(slice: string): string[] {
   const values: string[] = [];
+  let depth = 0;
   for (let i = 0; i < slice.length; i++) {
-    const quote = slice[i]!;
+    const ch = slice[i]!;
+    if (ch === "[" || ch === "{") { depth++; continue; }
+    if (ch === "]" || ch === "}") { depth--; continue; }
+    const quote = ch;
     if (quote !== "\"" && quote !== "'") continue;
+    const element = depth === 1;
     let value = "";
+    let invalid = false;
     for (i++; i < slice.length && slice[i] !== quote; i++) {
-      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
+      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+        const decoded = decodeTomlBasicEscape(slice, i);
+        if (decoded.invalid) invalid = true;
+        value += decoded.value;
+        i = decoded.next;
+      }
       else value += slice[i];
     }
-    if (value) values.push(value);
+    if (element && value && !invalid) values.push(value);
   }
   return values;
 }
