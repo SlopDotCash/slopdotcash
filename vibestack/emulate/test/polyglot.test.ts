@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust persona-onfido-jumio crates", () => {
+    const root = makeTempDir("vs-emu-rust-persona-onfido-jumio-");
+    writeFiles(root, {
+      "src/main.rs": ["use persona::Client;", "use onfido::Client;", "use jumio::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["jumio", "onfido", "persona"]);
+  });
+});
