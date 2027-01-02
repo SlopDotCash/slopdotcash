@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin worldpay-nuvei-dlocal SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-worldpay-nuvei-dlocal-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.worldpay.Client", "import com.nuvei.Client", "import com.dlocal.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dlocal", "nuvei", "worldpay"]);
+  });
+});
