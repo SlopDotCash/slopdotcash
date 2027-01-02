@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust magnolia-liferay-dotcms crates", () => {
+    const root = makeTempDir("vs-emu-rust-magnolia-liferay-dotcms-");
+    writeFiles(root, {
+      "src/main.rs": ["use magnolia::Client;", "use liferay::Client;", "use dotcms::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dotcms", "liferay", "magnolia"]);
+  });
+});
