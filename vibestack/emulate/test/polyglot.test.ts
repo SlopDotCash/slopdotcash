@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift packer-consul-nomad SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-packer-consul-nomad-");
+    writeFiles(root, {
+      "src/App.swift": ["import Packer", "import Consul", "import Nomad"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["consul", "nomad", "packer"]);
+  });
+});
