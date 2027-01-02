@@ -128,7 +128,14 @@ export async function startLocalSolanaValidator({
   for (const path of readonlyMounts) {
     if (!isAbsolute(path) || path === "/" || path.includes(","))
       throw new Error("Declare an absolute fixture file or directory mount");
-    mounts.push({ source: await realpath(path), target: path, readOnly: true });
+    const source = await realpath(path);
+    // The mount reaches the engine as one comma-separated --mount value, so a
+    // comma in the resolved source (a symlink into a comma-named directory)
+    // would split it into extra mount options; a repeated target would mount
+    // the same destination twice. Refuse both before any engine call.
+    if (source.includes(",") || mounts.some((mount) => mount.target === path))
+      throw new Error("Declare an absolute fixture file or directory mount");
+    mounts.push({ source, target: path, readOnly: true });
   }
   const engine = await localRuntime(runtime);
   // This inspects the local image only. Setup must pull the reviewed digest.
