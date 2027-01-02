@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin blueshift-responsys-marigold SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-blueshift-responsys-marigold-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.blueshift.Client", "import com.responsys.Client", "import com.marigold.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["blueshift", "marigold", "responsys"]);
+  });
+});
