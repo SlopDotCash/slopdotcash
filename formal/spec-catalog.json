@@ -29382,7 +29382,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "204037123e3cc569da0a08d2ea98060346ca45cdd7d70eeadbfd06a7e16409dd",
+      "sha256": "b16fe4f9005a2a60a27f244dc542cfebddcdb9fb31f63327e770d9dd9902f448",
       "module": "points__window",
       "stories": [
         {
@@ -29391,7 +29391,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 333
+          "line": 345
         }
       ],
       "rules": [
@@ -29493,6 +29493,9 @@
             "lawUnheldNeverReported",
             "lawHoldOutsideTheMonthNeverReported",
             "lawHoldInsideTheMonthReported",
+            "assemblyHoldReported",
+            "lawStandingCreditNeverWaits",
+            "lawUncreditedHoldReported",
             "occurredAtValues",
             "monthFromValues",
             "monthUntilValues"
@@ -29500,7 +29503,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every item a full or delta collection left out, with each month it could count in",
-          "line": 279,
+          "line": 291,
           "definitions": [
             "monthlyReadHeld",
             "lawASettledReadHoldsNothing",
@@ -29509,7 +29512,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 316,
+          "line": 328,
           "definitions": [
             "base",
             "eValues",
@@ -29522,7 +29525,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 339,
+          "line": 351,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -29560,11 +29563,11 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 343
+          "line": 355
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 345
+          "line": 357
         }
       ]
     },

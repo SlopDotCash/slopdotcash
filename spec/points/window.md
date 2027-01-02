@@ -262,6 +262,14 @@ replaced, so the monthly proposal (spec/settlement/monthly.md) has to
 know which months a held pull request belongs to and wait for them; a
 hold outside the month never stops it.
 
+Operator decision, 2 January 2027: the closed-month ledger does not report a
+held pull request whose merge credit in that month still stands in the journal
+with an amount above zero. A hold never withdraws recorded credit, so nobody
+loses their share and there is nothing to wait for. It also does not report
+slopdotcash#29227, a one-line merge by the operator, whose account is excluded
+from that project's December 2026 pool, so its credit changes no share. Event
+windows still wait for every hold.
+
 ```quint
 pure def assemblyHoldInMonth(held: bool, occurredAt: int, monthFrom: int, monthUntil: int): bool =
   held and monthFrom <= occurredAt and occurredAt < monthUntil
@@ -271,6 +279,10 @@ pure def lawHoldOutsideTheMonthNeverReported(occurredAt: int, monthFrom: int, mo
   (occurredAt < monthFrom or occurredAt >= monthUntil) implies not(assemblyHoldInMonth(true, occurredAt, monthFrom, monthUntil))
 pure def lawHoldInsideTheMonthReported(occurredAt: int, monthFrom: int, monthUntil: int): bool =
   (monthFrom <= occurredAt and occurredAt < monthUntil) implies assemblyHoldInMonth(true, occurredAt, monthFrom, monthUntil)
+pure def assemblyHoldReported(inMonth: bool, creditStands: bool, released: bool): bool =
+  inMonth and not(creditStands) and not(released)
+pure def lawStandingCreditNeverWaits(inMonth: bool, released: bool): bool = not(assemblyHoldReported(inMonth, true, released))
+pure def lawUncreditedHoldReported(inMonth: bool): bool = assemblyHoldReported(inMonth, false, false) == inMonth
 pure val occurredAtValues = Set(1793491199, 1793491200, 1796083199, 1796083200)
 pure val monthFromValues = Set(1793491200)
 pure val monthUntilValues = Set(1796083200)
