@@ -514,6 +514,46 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try same({ carriers: carriers?.map((carrier) => carrier.number).sort(), carrierReads: carrierReads() - before }, { carriers: [20, 21], carrierReads: 1 })
   })
 
+  it.effect('A quoted code example gives no standing to join two independently merged pull requests (spec/slopbot/workUnits.md, "A mention joins two pull requests only from someone with standing")', () => effect {
+    const { world } = try Journey
+    const holder = 90
+    const example = 91
+    const followUp = 92
+    try mentionPull(world, holder, "grace", "holder.ts", "merged")
+    try mentionPull(world, example, "eve", "example.ts", "merged")
+    try mentionPull(world, followUp, "eve", "follow-up.ts", "merged")
+    const comment = ["> ~~~", `> Example: #${example}`, "> ~~~", "", `See #${followUp}.`].join("\n")
+    try Effect.try(() => world.fake.world.addComment(repository, holder, { author: "ada", body: comment, createdAt: "2026-11-10T12:00:00Z" }))
+    const census = try Effect.try(() => [holder, example, followUp].map((number) => {
+      const pull = world.fake.world.pull(repository, number)
+      return { id: pull.nodeId, number, mergedAt: pull.mergedAt ?? "", baseRefOid: world.base, headRefOid: pull.headSha, mergeCommit: pull.mergeCommit ?? "", listed: [pull.headSha], total: 1 }
+    }))
+
+    effect function result() {
+      const evidence = try collectEvidence({ repository, number: holder, policy: registered(world) })
+      try scriptCensus(world.fake, censusAnswer(world, census))
+      provide groupReadsOver() {
+        const group = try collectValueGroup({ evidence, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world)])
+        return {
+          related: evidence.relatedPullRequests.map(({ number }) => number).sort((a, b) => a - b),
+          group: group?.map(({ evidence }) => evidence.pull.number).sort((a, b) => a - b),
+        }
+      }
+    }
+
+    const quoted = try result()
+    try Effect.try(() => world.fake.world.addTimelineEvent(repository, holder, { event: "cross-referenced", source: { repo: repository, number: example } }))
+    const referred = try result()
+    try Effect.try(() => world.fake.world.addComment(repository, holder, { author: "ada", body: `Also see #${example}.`, createdAt: "2026-11-10T13:00:00Z" }))
+    const acknowledged = try result()
+
+    try same({ quoted, referred, acknowledged }, {
+      quoted: { related: [followUp], group: [holder, followUp] },
+      referred: { related: [example, followUp], group: [holder, followUp] },
+      acknowledged: { related: [example, followUp], group: [holder, example, followUp] },
+    })
+  })
+
   it.effect('A mention by a stranger never holds a group: an open pull request, a later copy of its edit and another contributor\'s merge are left out, while an earlier unmerged original and the author\'s own work still join (spec/slopbot/workUnits.md, "A mention joins two pull requests only from someone with standing")', () => effect {
     const { world } = try Journey
     const alone = try mentionGroup(world, acceptedCopyNumber, [])
