@@ -658,3 +658,31 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact password hash encodings", () => {
+  it("redacts the whole password-hash family", () => {
+    expect(redactStringSecrets("stored hash $2b$12$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9abcde in db")).not.toContain("$2b$12$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9abcde");
+    expect(findSecrets("stored hash $2b$12$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9abcde").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash $argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG in db")).not.toContain("$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG");
+    expect(findSecrets("stored hash $argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash $6$rounds=5000$saltstring$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9 in db")).not.toContain("$6$rounds=5000$saltstring$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9");
+    expect(findSecrets("stored hash $6$rounds=5000$saltstring$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash $5$saltstring$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9abcd in db")).not.toContain("$5$saltstring$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9abcd");
+    expect(findSecrets("stored hash $5$saltstring$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9abcd").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash $y$j9T$saltstringvalue$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9 in db")).not.toContain("$y$j9T$saltstringvalue$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9");
+    expect(findSecrets("stored hash $y$j9T$saltstringvalue$aB3./xY9aB3./xY9aB3./xY9aB3./xY9aB3./xY9").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash {SSHA}Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9== in db")).not.toContain("{SSHA}Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9==");
+    expect(findSecrets("stored hash {SSHA}Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9==").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash pbkdf2_sha256$600000$saltvalue$Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9= in db")).not.toContain("pbkdf2_sha256$600000$saltvalue$Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9=");
+    expect(findSecrets("stored hash pbkdf2_sha256$600000$saltvalue$Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9=").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash $pbkdf2-sha256$29000$saltvalue$aB3./xY9aB3./xY9aB3./xY9aB3./xY9 in db")).not.toContain("$pbkdf2-sha256$29000$saltvalue$aB3./xY9aB3./xY9aB3./xY9aB3./xY9");
+    expect(findSecrets("stored hash $pbkdf2-sha256$29000$saltvalue$aB3./xY9aB3./xY9aB3./xY9aB3./xY9").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash md50123456789abcdef0123456789abcdef in db")).not.toContain("md50123456789abcdef0123456789abcdef");
+    expect(findSecrets("stored hash md50123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("stored hash $apr1$saltval$aB3./xY9aB3./xY9abcdef in db")).not.toContain("$apr1$saltval$aB3./xY9aB3./xY9abcdef");
+    expect(findSecrets("stored hash $apr1$saltval$aB3./xY9aB3./xY9abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("price is $2b today")).toBe("price is $2b today");
+    expect(redactStringSecrets("the md5 checksum label")).toBe("the md5 checksum label");
+    expect(redactStringSecrets("argon2 is a KDF name")).toBe("argon2 is a KDF name");
+  });
+});
