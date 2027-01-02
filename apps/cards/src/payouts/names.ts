@@ -33,7 +33,7 @@ function oneLetterApart(first: string, second: string): boolean {
 function covers(first: readonly string[], second: readonly string[]): boolean {
   const [short, long] = first.length <= second.length ? [first, second] : [second, first];
   if (short.length === 0) return false;
-  if (short.length === 1 && long.length > 1) return false;
+  if (short.length === 1) return long.length === 1 && short[0] === long[0];
   return short.every((word) => long.some((other) => word === other || oneLetterApart(word, other)));
 }
 
