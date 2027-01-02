@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin todoist-clockwise-when2meet SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-todoist-clockwise-when2meet-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.todoist.Client", "import com.clockwise.Client", "import com.when2meet.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clockwise", "todoist", "when2meet"]);
+  });
+});
