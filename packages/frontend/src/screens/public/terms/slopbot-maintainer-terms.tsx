@@ -28,6 +28,17 @@ const tax = (
   </>
 );
 
+function SlopPart() {
+  return (
+    <li>
+      On a repository listed on Slop Cash a contributor may pay in SLOP instead,
+      worth half as much when Slopbot asks. Your project&apos;s part of a
+      deposit kept in SLOP is {depositTerms.percent}% of that SLOP, and it is
+      paid in SLOP, whatever it is worth then.
+    </li>
+  );
+}
+
 export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
   title: "Maintainer terms for Slopbot",
   stamp: `Terms version ${version}`,
@@ -203,6 +214,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               payouts have not started yet, and there is no start date. Until
               then it is recorded, with no {waitDays}-day wait.
             </li>
+            <SlopPart />
             <li>
               A few requests from 25 and 26 December 2026 name your
               project&apos;s wallet instead. For those the contract pays your

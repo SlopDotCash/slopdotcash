@@ -93,7 +93,7 @@ pure val ratePeriodMs = 604800000
 pure val bandMinBps = 3500
 pure val bandMaxBps = 6500
 pure val switchedOn = true
-pure val flatFeeSwitchedOn = false
+pure val flatFeeSwitchedOn = true
 pure val noNetwork: FeeNetwork = { network: "", chainId: 0, confirmations: 0, contract: "", startBlock: 0, tokens: List() }
 pure val noToken: FeeToken = { symbol: "", address: "", key: "", kind: NoToken, decimals: 0 }
 pure def networkTerms(network: str): FeeNetwork = feeNetworks.select(n => n.network == network).nthOr(0, noNetwork)

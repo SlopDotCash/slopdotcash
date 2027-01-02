@@ -1,4 +1,5 @@
 // spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
+import { flatFeeSwitchedOn } from "@repo/backend/client";
 import { emptyProposal, type Proposal } from "../../../flows/projects/proposal.ts";
 import { privateBountyCriteria, privateBountyTesting } from "../../../flows/security/program.vibe";
 import { vectors } from "../../../kernels/vectors.ts";
@@ -44,10 +45,12 @@ export const closureScopeDefaultsToSlopOnlyAndNeedsExplicitOptInWithConsent = ve
   (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.slopbot as { closureScope?: unknown } | undefined)?.closureScope,
 );
 
+const newFee = flatFeeSwitchedOn ? { enabled: true, flat: true } : { enabled: true };
+
 export const aNewListingAsksForTheFeeWantedIssuesAndDepositUnlessTurnedOff = vectors<Proposal, readonly [unknown, unknown]>(
   [
-    [filled, [{ submissionFee: { enabled: true }, wantedIssues: true }, undefined]],
-    [{ ...filled, automaticClosure: "true", wantedIssues: "false" }, [{ automaticClosure: true, submissionFee: { enabled: true } }, undefined]],
+    [filled, [{ submissionFee: newFee, wantedIssues: true }, undefined]],
+    [{ ...filled, automaticClosure: "true", wantedIssues: "false" }, [{ automaticClosure: true, submissionFee: newFee }, undefined]],
     [optedOut, [undefined, { reportDeposit: false }]],
     [{ ...filled, fundingMode: "bounty", automaticClosure: "true" }, [undefined, undefined]],
     [{ ...optedOut, fundingMode: "bounty" }, [undefined, { reportDeposit: false }]],
