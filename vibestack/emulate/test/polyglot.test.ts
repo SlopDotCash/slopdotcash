@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names capcut-filmora-wondershare hosts", () => {
+    const root = makeTempDir("vs-emu-capcut-filmora-wondershare-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.capcut.com\";", "export const u1 = \"https://api.filmora.com\";", "export const u2 = \"https://api.wondershare.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["capcut", "filmora", "wondershare"]);
+  });
+});
