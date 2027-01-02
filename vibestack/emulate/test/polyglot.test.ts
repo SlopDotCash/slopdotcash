@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift xendit-midtrans-gocardless SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-xendit-midtrans-gocardless-");
+    writeFiles(root, {
+      "src/App.swift": ["import Xendit", "import Midtrans", "import Gocardless"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gocardless", "midtrans", "xendit"]);
+  });
+});
