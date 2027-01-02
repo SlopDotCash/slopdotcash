@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees alchemy-infura-quicknode SDK imports", () => {
+    const root = makeTempDir("vs-emu-alchemy-infura-quicknode-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"alchemy\";", "import x1 from \"infura\";", "import x2 from \"quicknode\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alchemy", "infura", "quicknode"]);
+  });
+});
