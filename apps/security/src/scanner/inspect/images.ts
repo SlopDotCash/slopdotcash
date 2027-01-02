@@ -46,6 +46,22 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     }
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
+    if (type === "zTXt") {
+      const chunkData = bytes.subarray(offset + 8, offset + 8 + length);
+      const separator = chunkData.indexOf(0);
+      const keyword = chunkData.subarray(0, separator);
+      if (
+        separator < 1 ||
+        separator > 79 ||
+        separator + 3 > length ||
+        at(chunkData, separator + 1) !== 0 ||
+        keyword.some((byte) => !((byte >= 32 && byte <= 126) || byte >= 161)) ||
+        at(keyword, 0) === 32 ||
+        at(keyword, separator - 1) === 32 ||
+        keyword.some((byte, index) => byte === 32 && at(keyword, index + 1) === 32)
+      )
+        return false;
+    }
     offset = end;
     if (type === "IDAT") data = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
