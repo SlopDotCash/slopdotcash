@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust airship-bandwidth-infobip crates", () => {
+    const root = makeTempDir("vs-emu-rust-airship-bandwidth-infobip-");
+    writeFiles(root, {
+      "src/main.rs": ["use airship::Client;", "use bandwidth::Client;", "use infobip::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airship", "bandwidth", "infobip"]);
+  });
+});
