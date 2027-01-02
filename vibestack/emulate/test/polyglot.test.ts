@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust solana-hardhat-truffle crates", () => {
+    const root = makeTempDir("vs-emu-rust-solana-hardhat-truffle-");
+    writeFiles(root, {
+      "src/main.rs": ["use solana::Client;", "use hardhat::Client;", "use truffle::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hardhat", "solana", "truffle"]);
+  });
+});
