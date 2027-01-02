@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names mailersend-dotdigital-ometria hosts", () => {
+    const root = makeTempDir("vs-emu-mailersend-dotdigital-ometria-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.mailersend.com\";", "export const u1 = \"https://api.dotdigital.com\";", "export const u2 = \"https://api.ometria.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dotdigital", "mailersend", "ometria"]);
+  });
+});
