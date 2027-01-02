@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin riskified-mapbox-maptiler SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-riskified-mapbox-maptiler-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.riskified.Client", "import com.mapbox.Client", "import com.maptiler.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mapbox", "maptiler", "riskified"]);
+  });
+});
