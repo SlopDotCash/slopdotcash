@@ -434,15 +434,15 @@ effect function withRecoveredFiles(nodes: ReadonlyArray<unknown>, ids: ReadonlyA
 }
 
 export effect function hydratePullRequests(references: ReadonlyArray<NodeReference>, state: ExpectedState, target: FileTarget, repositoryId: string, rereads?: Rereads) {
-  return try eachItem(references, (reference) => reference.id, (part) => pullRequestsOnce(part, state, target, repositoryId), rereads, `pull request changed while it was read as ${state}`)
+  return try eachItem(references, (reference) => reference.id, (part, live) => pullRequestsOnce(part, state, target, repositoryId, live), rereads, `pull request changed while it was read as ${state}`)
 }
 
-effect function pullRequestsOnce(references: ReadonlyArray<NodeReference>, state: ExpectedState, target: FileTarget, repositoryId: string) {
+effect function pullRequestsOnce(references: ReadonlyArray<NodeReference>, state: ExpectedState, target: FileTarget, repositoryId: string, live: boolean) {
   const pending: PendingPull[] = []
   for (const batch of chunks(references, detailBatchSize)) {
     const hydrated = try retryOpenBatch(state, () => effect {
       const ids = batch.map((reference) => reference.id)
-      const raw = try detailNodes(try executeNodeBatch(pullRequestDetailsQuery, ids), ids)
+      const raw = try detailNodes(try executeNodeBatch(pullRequestDetailsQuery, ids, {}, { freshNodeAnswers: live }), ids)
       const nodes = state === "merged" ? try withRecoveredFiles(raw, ids, target, repositoryId) : raw
       const completed: PendingPull[] = []
       for (const [index, value] of nodes.entries()) {
@@ -542,14 +542,14 @@ export effect function readUnmergedPullRequests(references: ReadonlyArray<NodeRe
 }
 
 export effect function hydrateReviewedPullRequests(references: ReadonlyArray<NodeReference>, allReviews = false, state: "merged" | "closed" = "merged", rereads?: Rereads) {
-  return try eachItem(references, (reference) => reference.id, (part) => reviewedOnce(part, allReviews, state), rereads, `pull request changed while its reviews were read as ${state}`)
+  return try eachItem(references, (reference) => reference.id, (part, live) => reviewedOnce(part, allReviews, state, live), rereads, `pull request changed while its reviews were read as ${state}`)
 }
 
-effect function reviewedOnce(references: ReadonlyArray<NodeReference>, allReviews: boolean, state: "merged" | "closed") {
+effect function reviewedOnce(references: ReadonlyArray<NodeReference>, allReviews: boolean, state: "merged" | "closed", live: boolean) {
   const pending: PendingReviewed[] = []
   for (const batch of chunks(references, detailBatchSize)) {
     const ids = batch.map((reference) => reference.id)
-    const nodes = try detailNodes(try executeNodeBatch(mergedPullRequestReviewsQuery, ids, { reviewStates: allReviews ? null : ["APPROVED", "CHANGES_REQUESTED"] }), ids)
+    const nodes = try detailNodes(try executeNodeBatch(mergedPullRequestReviewsQuery, ids, { reviewStates: allReviews ? null : ["APPROVED", "CHANGES_REQUESTED"] }, { freshNodeAnswers: live }), ids)
     for (const [index, value] of nodes.entries()) {
       const path = `data.nodes[${index}]`
       const node = try expected(try decoded(ReviewedPullNode, value, path), path, "PullRequest", ids[index] ?? "")
@@ -643,15 +643,15 @@ effect function completeIssue(node: IssueNode, path: string) {
 }
 
 export effect function hydrateIssues(references: ReadonlyArray<NodeReference>, state: ExpectedState, rereads?: Rereads) {
-  return try eachItem(references, (reference) => reference.id, (part) => issuesOnce(part, state), rereads, `issue changed while it was read as ${state}`)
+  return try eachItem(references, (reference) => reference.id, (part, live) => issuesOnce(part, state, live), rereads, `issue changed while it was read as ${state}`)
 }
 
-effect function issuesOnce(references: ReadonlyArray<NodeReference>, state: ExpectedState) {
+effect function issuesOnce(references: ReadonlyArray<NodeReference>, state: ExpectedState, live: boolean) {
   const issues: IssueRecord[] = []
   for (const batch of chunks(references, detailBatchSize)) {
     const hydrated = try retryOpenBatch(state, (attempt) => effect {
       const ids = batch.map((reference) => reference.id)
-      const nodes = try detailNodes(try executeNodeBatch(issueDetailsQuery, ids, { includeReferences: state === "open" }, { freshNodeAnswers: attempt > 1 }), ids)
+      const nodes = try detailNodes(try executeNodeBatch(issueDetailsQuery, ids, { includeReferences: state === "open" }, { freshNodeAnswers: live || attempt > 1 }), ids)
       const completed: IssueRecord[] = []
       for (const [index, value] of nodes.entries()) {
         const path = `data.nodes[${index}]`

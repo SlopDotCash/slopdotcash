@@ -36,6 +36,11 @@ collects under that name now (a renamed or transferred repository is read
 again); and the event log was read to its end in this collection. Every other
 node in the batch is read live, and its answer is kept.
 
+An item whose record does not hold together on its first read (for example, a
+review GitHub no longer has because its author's account was removed, which
+leaves the pull request's `updatedAt` unchanged) is read again live, never from
+a kept answer, and the live answer replaces the kept one.
+
 If reference pagination for an open issue returns a changed total count, the
 bounded open-issue retry reads the first pages live and keeps those answers.
 Every returned issue still needs a complete reference list from one attempt.
