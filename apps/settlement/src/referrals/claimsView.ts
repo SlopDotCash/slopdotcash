@@ -89,8 +89,8 @@ export function pendingWindowShown(latestVoided: boolean, latestActive: boolean,
 export function ageSeconds(nowMillis: bigint, thenMillis: bigint): bigint {
   //@ ensures \result >= 0
   //@ ensures nowMillis - thenMillis <= 0 ==> \result === 0
-  //@ ensures nowMillis - thenMillis > 0 ==> \result * 1000 >= nowMillis - thenMillis && (\result - 1) * 1000 < nowMillis - thenMillis
+  //@ ensures nowMillis - thenMillis > 0 ==> \result * 1000 <= nowMillis - thenMillis && nowMillis - thenMillis < (\result + 1) * 1000
   const elapsed = nowMillis - thenMillis;
   if (elapsed <= 0n) return 0n;
-  return (elapsed + 999n) / 1000n;
+  return elapsed / 1000n;
 }
