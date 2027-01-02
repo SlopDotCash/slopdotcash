@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names contentstack-cosmic-dato hosts", () => {
+    const root = makeTempDir("vs-emu-contentstack-cosmic-dato-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.contentstack.com\";", "export const u1 = \"https://api.cosmic.com\";", "export const u2 = \"https://api.dato.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["contentstack", "cosmic", "dato"]);
+  });
+});
