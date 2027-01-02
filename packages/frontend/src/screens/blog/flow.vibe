@@ -204,8 +204,8 @@ export function blogSection(target: BlogTarget) {
 
     effect function written(work: { readonly post: BlogPost } | { readonly failure: CallFailure }, life: number, action: BlogPostAction | undefined, saved: BlogPost | undefined) {
       const settled = try step({ type: "writeAnswered", ok: "post" in work, life }, "post" in work ? { done: doneText(action, work.post), post: work.post } : { post: saved, problem: failureMessage(work.failure, blogMessages.unsaved) })
-      if (!settled.accepted || !("post" in work)) return settled.view
-      return try load()
+      if (!settled.accepted || !("post" in work)) return { accepted: settled.accepted, view: settled.view }
+      return { accepted: true, view: try load() }
     }
 
     effect function save(fields: BlogPostFields, publishing: Publishing | undefined) {
@@ -220,12 +220,13 @@ export function blogSection(target: BlogTarget) {
         try written(savedPost, life, undefined, current)
         return undefined
       }
+      if ((try page.get()).lifetime !== life) return undefined
       const after = publishing === undefined
         ? savedPost
         : call(actOnBlogPost, { params: { id: savedPost.post.id }, body: { action: "publish", revision: savedPost.post.revision, publishAt: publishing.publishAt } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
       const action = publishing === undefined ? undefined : "publish"
-      try written(after, life, action, savedPost.post)
-      return "post" in after ? { id: after.post.id, done: doneText(action, after.post) } satisfies Saved : undefined
+      const settled = try written(after, life, action, savedPost.post)
+      return settled.accepted && "post" in after ? { id: after.post.id, done: doneText(action, after.post) } satisfies Saved : undefined
     }
 
     effect function act(action: BlogPostAction) {
@@ -234,7 +235,7 @@ export function blogSection(target: BlogTarget) {
       if (!started.accepted || current === undefined) return started.view
       const life = started.view.page.lifetime
       const answer = call(actOnBlogPost, { params: { id: current.id }, body: { action, revision: current.revision, publishAt: null } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
-      return try written(answer, life, action, current)
+      return (try written(answer, life, action, current)).view
     }
 
     effect function stored(file: File, use: MediaUse, current: BlogPost, life: number) {
