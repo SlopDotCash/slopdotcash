@@ -2,7 +2,7 @@
 import { formatBaseUnits, fromAmount } from "@repo/settlement/kernels/amounts";
 import { periodContaining, shiftPeriod } from "@repo/settlement/kernels/calendar";
 import { type FundFacts, type FundStep, missing, monthAt, type NewVaults, nextStep, saysChecking, saysFunded, saysReady, targetCap, targetsNow, totalSteps } from "../../../../gen/frontend__fundPool.ts";
-import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
+import { assetSymbol, CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
 import type { SuggestedAmount } from "../vault/DepositAmount.tsx";
 import { networkFeeText } from "../../../wallets/owner/networkFee.ts";
@@ -78,7 +78,7 @@ export function toldOf({ facts, asset, nowMs, timeZone, newVaults = "NewVaultsUn
   const locks = total === order.length;
   const kinds = order.filter((kind) => kind !== "StepLock" || locks);
   const at = step === "StepComplete" ? kinds.length : kinds.indexOf(step);
-  const amount = (value: bigint) => (asset === undefined ? "" : `${formatBaseUnits({ value, decimals: asset.decimals })} ${asset.symbol}`);
+  const amount = (value: bigint) => (asset === undefined ? "" : `${formatBaseUnits({ value, decimals: asset.decimals })} ${assetSymbol(asset) ?? asset.symbol}`);
   const now = targetsNow(facts);
   const month = monthText(targetPeriod(facts, nowMs));
   const running = monthText(periodContaining(Math.floor(nowMs / 1000)));

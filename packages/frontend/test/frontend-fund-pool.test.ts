@@ -279,6 +279,15 @@ describe("the sponsor's link", () => {
     expect(suggestionsOf(january, 6, now, [3])).toEqual([{ label: "January to March", amount: "3000" }]);
   });
 
+  // spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"
+  it("names a project token with one dollar prefix on the fund pages", () => {
+    const flyai = { network: "robinhood", kind: "token", address: other, symbol: "FLYAI", decimals: 6 } as const;
+    const shown = sponsorTold({ facts: january, asset: flyai, nowMs: now, timeZone: "America/New_York", linked: 1 });
+    expect([shown.amount, shown.monthly]).toEqual(["1,000 $FLYAI for January", "1,000 $FLYAI a month on Robinhood Chain"]);
+    const owner = toldOf({ facts: january, asset: { ...flyai, symbol: "$$EPYH" }, nowMs: now, timeZone: "America/New_York" });
+    expect(owner.steps.find((step) => step.id === "StepAmount")?.detail).toBe("1,000 $EPYH a month on Robinhood Chain, from January");
+  });
+
   it("suggests nothing for a covered link, and never calls it funded by itself", () => {
     const full = { ...january, vault: { ...vault, free: usd(1000) } };
     expect(asked(full, 1)).toMatchObject({ ask: "SponsorCovered", covered: "January is covered. You can still add to the pool.", deadline: undefined, funded: undefined });

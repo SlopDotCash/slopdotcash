@@ -2,7 +2,7 @@
 import { formatBaseUnits, fromAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, periodContaining, shiftPeriod } from "@repo/settlement/kernels/calendar";
 import { asksBesides, awaitsLock, type FundFacts, keepsLastMonth, keepsThisMonth, missing, monthCovered, monthShort, saysFunded, showsDeadline, sponsorAsk, type SponsorAsk, targetCap } from "../../../../gen/frontend__fundPool.ts";
-import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
+import { assetSymbol, CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
 import { sponsorDeadlineText, targetPeriod } from "./facts.ts";
 import type { LinkMonths } from "./sponsorLink.ts";
@@ -50,7 +50,7 @@ function besidesText(facts: FundFacts, linked: LinkMonths, nowMs: number, amount
 /** @throws {RangeError} */
 export function sponsorTold({ facts, asset, nowMs, timeZone, linked }: SponsorInput): SponsorTold {
   const ask = sponsorAsk(facts, linked);
-  const amount = (value: bigint) => (asset === undefined ? "" : `${formatBaseUnits({ value, decimals: asset.decimals })} ${asset.symbol}`);
+  const amount = (value: bigint) => (asset === undefined ? "" : `${formatBaseUnits({ value, decimals: asset.decimals })} ${assetSymbol(asset) ?? asset.symbol}`);
   const target = targetPeriod(facts, nowMs);
   const offsets = [0, 1, 2];
   const named = (kept: typeof monthShort) => offsets.filter((offset) => kept(facts, linked, offset)).map((offset) => shiftPeriod(target, offset));
