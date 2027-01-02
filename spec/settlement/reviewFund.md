@@ -167,6 +167,9 @@ pure def nextMonth(f: ReviewFundMonth, by: str): ReviewFundMonth =
 
 ### Rules
 
+A fund's chain is the chain of its network, because fund creation derives the
+chain from the network; a giving report or decision receipt whose fund chain
+differs from its network's chain is refused like an unknown network or chain.
 Every configured and active term set is valid, and every settled month keeps its
 opening terms: a revision while open starts next month, and one after close
 waits an extra month. A settled month pays at most `monthlyBudget` in all and at
