@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fusionauth-supertokens-trustly SDK imports", () => {
+    const root = makeTempDir("vs-emu-fusionauth-supertokens-trustly-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"fusionauth\";", "import x1 from \"supertokens\";", "import x2 from \"trustly\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fusionauth", "supertokens", "trustly"]);
+  });
+});
