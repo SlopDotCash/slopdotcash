@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees veriff-trulioo-socure SDK imports", () => {
+    const root = makeTempDir("vs-emu-veriff-trulioo-socure-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"veriff\";", "import x1 from \"trulioo\";", "import x2 from \"socure\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["socure", "trulioo", "veriff"]);
+  });
+});
