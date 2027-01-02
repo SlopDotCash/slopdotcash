@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift medialooks-teleprompter-fireside SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-medialooks-teleprompter-fireside-");
+    writeFiles(root, {
+      "src/App.swift": ["import Medialooks", "import Teleprompter", "import Fireside"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fireside", "medialooks", "teleprompter"]);
+  });
+});
