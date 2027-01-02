@@ -111,6 +111,14 @@ function extensionFromPath(pathname: string): string | null {
   return filename.toLowerCase().match(/(\.[a-z0-9]+)$/)?.[1] ?? "";
 }
 
+function canonicalFileName(segment: string): string | null {
+  try {
+    return encodeURIComponent(decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
 interface UrlReference {
   readonly url: string;
   readonly presentation: Presentation;
@@ -208,7 +216,13 @@ function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): Trust
     if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) {
       return { ...normalized, identity: `${url.origin}${url.pathname.toLowerCase()}`, kind: "opaque-upload" };
     }
-    if (paths.release?.test(url.pathname) === true) return { ...normalized, kind: "release-upload" };
+    if (paths.release?.test(url.pathname) === true) {
+      const segments = url.pathname.split("/");
+      const fileName = canonicalFileName(segments.at(-1) ?? "");
+      if (fileName === null) return null;
+      const identity = `${url.origin}/${segments.slice(1, 5).join("/").toLowerCase()}/${segments[5]}/${fileName}`;
+      return { ...normalized, identity, kind: "release-upload" };
+    }
     return null;
   }
   if (hostname === "user-images.githubusercontent.com" && legacyUserImagePath.test(url.pathname) && imageExtensions.has(extension)) {
