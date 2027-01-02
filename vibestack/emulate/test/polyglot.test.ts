@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names yotpo-okendo-reviewsio hosts", () => {
+    const root = makeTempDir("vs-emu-yotpo-okendo-reviewsio-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.yotpo.com\";", "export const u1 = \"https://api.okendo.com\";", "export const u2 = \"https://api.reviewsio.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["okendo", "reviewsio", "yotpo"]);
+  });
+});
