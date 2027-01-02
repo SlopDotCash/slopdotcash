@@ -658,3 +658,30 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact labelled assignments", () => {
+  it("redacts secret-labelled values in free text and flags them", () => {
+    expect(redactStringSecrets("password: hunter2secret")).not.toContain("hunter2secret");
+    expect(findSecrets("password: hunter2secret").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("api_key = abcdef1234567890")).not.toContain("abcdef1234567890");
+    expect(findSecrets("api_key = abcdef1234567890").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("{\"client_secret\": \"s3cr3tvalue123\"}")).not.toContain("s3cr3tvalue123");
+    expect(findSecrets("{\"client_secret\": \"s3cr3tvalue123\"}").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("config: access_token=tokvalue123456, debug=true")).not.toContain("tokvalue123456");
+    expect(findSecrets("config: access_token=tokvalue123456, debug=true").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("passwd='p4ssw0rdvalue'")).not.toContain("p4ssw0rdvalue");
+    expect(findSecrets("passwd='p4ssw0rdvalue'").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("the token: abcdef123456 was rotated")).not.toContain("abcdef123456");
+    expect(findSecrets("the token: abcdef123456 was rotated").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("private_key: MIIEvwIBADANBgkqhkiG")).not.toContain("MIIEvwIBADANBgkqhkiG");
+    expect(findSecrets("private_key: MIIEvwIBADANBgkqhkiG").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("session_id = sessvalue123456")).not.toContain("sessvalue123456");
+    expect(findSecrets("session_id = sessvalue123456").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("author: someone123")).toBe("author: someone123");
+    expect(redactStringSecrets("token_count: 42")).toBe("token_count: 42");
+    expect(redactStringSecrets("password: [REDACTED]")).toBe("password: [REDACTED]");
+    expect(redactStringSecrets("keyboard: us-layout")).toBe("keyboard: us-layout");
+    expect(redactStringSecrets("secret: true")).toBe("secret: true");
+    expect(redactStringSecrets("the password field is required")).toBe("the password field is required");
+  });
+});
