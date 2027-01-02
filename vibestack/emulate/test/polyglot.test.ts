@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names thoughtspot-lightdash-segment hosts", () => {
+    const root = makeTempDir("vs-emu-thoughtspot-lightdash-segment-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.thoughtspot.com\";", "export const u1 = \"https://api.lightdash.com\";", "export const u2 = \"https://api.segment.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lightdash", "segment", "thoughtspot"]);
+  });
+});
