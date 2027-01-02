@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin groq-replicate-assemblyai SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-groq-replicate-assemblyai-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.groq.Client", "import com.replicate.Client", "import com.assemblyai.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["assemblyai", "groq", "replicate"]);
+  });
+});
