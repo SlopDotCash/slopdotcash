@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites search, index or navigation tools", () => {
+  it("counts the file a search, index or navigation tool writes", () => {
+    expect(shellWrites("ctags -f gen/tags -R src", "/repo")).toEqual(["/repo/gen/tags"]);
+    expect(shellWrites("etags -o gen/TAGS src/main.c", "/repo")).toEqual(["/repo/gen/TAGS"]);
+    expect(shellWrites("cscope -b -f gen/cscope.out", "/repo")).toEqual(["/repo/gen/cscope.out"]);
+    expect(shellWrites("gtags gen/gtags-db", "/repo")).toEqual(["/repo/gen/gtags-db"]);
+    expect(shellWrites("zoekt-index -index gen/index repo", "/repo")).toEqual(["/repo/gen/index"]);
+    expect(shellWrites("cindex -index gen/index repo", "/repo")).toEqual(["/repo/gen/index"]);
+    expect(shellWrites("updatedb -o gen/plocate.db -U /", "/repo")).toEqual(["/repo/gen/plocate.db"]);
+    expect(shellWrites("fzf --history=gen/fzf-history", "/repo")).toEqual(["/repo/gen/fzf-history"]);
+    expect(shellWrites("tree -o gen/tree.txt src", "/repo")).toEqual(["/repo/gen/tree.txt"]);
+    expect(shellWrites("ncdu -o gen/scan.json /home", "/repo")).toEqual(["/repo/gen/scan.json"]);
+    expect(shellWrites("recollindex -c gen/recoll", "/repo")).toEqual(["/repo/gen/recoll"]);
+    expect(shellWrites("xapian-compact gen/db1 gen/merged-db", "/repo")).toEqual(["/repo/gen/merged-db"]);
+    expect(shellWrites("meilisearch --db-path=gen/meili-data", "/repo")).toEqual(["/repo/gen/meili-data"]);
+    expect(shellWrites("typesense-server --data-dir=gen/typesense-data --api-key=xyz", "/repo")).toEqual(["/repo/gen/typesense-data"]);
+    expect(shellWrites("stork build --input config.toml --output gen/search.st", "/repo")).toEqual(["/repo/gen/search.st"]);
+    expect(shellWrites("info --output=gen/coreutils.txt coreutils", "/repo")).toEqual(["/repo/gen/coreutils.txt"]);
+    expect(shellWrites("buku --export gen/bookmarks.html", "/repo")).toEqual(["/repo/gen/bookmarks.html"]);
+    expect(shellWrites("sudo updatedb -o gen/plocate.db", "/repo")).toEqual(["/repo/gen/plocate.db"]);
+    expect(shellWrites("cd gen && ctags -f tags -R ../src", "/repo")).toEqual(["/repo/gen/tags"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("rg TODO src", "/repo")).toEqual([]);
+    expect(shellWrites("grep -r TODO src", "/repo")).toEqual([]);
+    expect(shellWrites("ctags -R src", "/repo")).toEqual([]);
+    expect(shellWrites("locate config.yaml", "/repo")).toEqual([]);
+    expect(shellWrites("ncdu -f gen/scan.json", "/repo")).toEqual([]);
+    expect(shellWrites("fzf", "/repo")).toEqual([]);
+    expect(shellWrites("buku -a https://example.com", "/repo")).toEqual([]);
+  });
+});
