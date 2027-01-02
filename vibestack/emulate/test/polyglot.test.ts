@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin paypal-braintree-razorpay SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-paypal-braintree-razorpay-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.paypal.Client", "import com.braintree.Client", "import com.razorpay.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["braintree", "paypal", "razorpay"]);
+  });
+});
