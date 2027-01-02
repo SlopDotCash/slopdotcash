@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees switchboard-wavevideo-invideo SDK imports", () => {
+    const root = makeTempDir("vs-emu-switchboard-wavevideo-invideo-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"switchboard\";", "import x1 from \"wavevideo\";", "import x2 from \"invideo\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["invideo", "switchboard", "wavevideo"]);
+  });
+});
