@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust todoist-clockwise-when2meet crates", () => {
+    const root = makeTempDir("vs-emu-rust-todoist-clockwise-when2meet-");
+    writeFiles(root, {
+      "src/main.rs": ["use todoist::Client;", "use clockwise::Client;", "use when2meet::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clockwise", "todoist", "when2meet"]);
+  });
+});
