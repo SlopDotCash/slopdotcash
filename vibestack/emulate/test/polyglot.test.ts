@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees coveo-yext-searchspring SDK imports", () => {
+    const root = makeTempDir("vs-emu-coveo-yext-searchspring-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"coveo\";", "import x1 from \"yext\";", "import x2 from \"searchspring\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["coveo", "searchspring", "yext"]);
+  });
+});
