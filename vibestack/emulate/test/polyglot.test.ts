@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names umbraco-kentico-sitecore hosts", () => {
+    const root = makeTempDir("vs-emu-umbraco-kentico-sitecore-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.umbraco.com\";", "export const u1 = \"https://api.kentico.com\";", "export const u2 = \"https://api.sitecore.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kentico", "sitecore", "umbraco"]);
+  });
+});
