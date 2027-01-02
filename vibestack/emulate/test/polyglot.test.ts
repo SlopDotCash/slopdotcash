@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust blueshift-responsys-marigold crates", () => {
+    const root = makeTempDir("vs-emu-rust-blueshift-responsys-marigold-");
+    writeFiles(root, {
+      "src/main.rs": ["use blueshift::Client;", "use responsys::Client;", "use marigold::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["blueshift", "marigold", "responsys"]);
+  });
+});
