@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mux-bunnycdn-cloudinary crates", () => {
+    const root = makeTempDir("vs-emu-rust-mux-bunnycdn-cloudinary-");
+    writeFiles(root, {
+      "src/main.rs": ["use mux::Client;", "use bunnycdn::Client;", "use cloudinary::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bunnycdn", "cloudinary", "mux"]);
+  });
+});
