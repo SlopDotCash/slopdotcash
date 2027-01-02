@@ -52,7 +52,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
 ]);
 
 const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^requirements[^/]*\.(?:txt|in)$/u, dependencies],
+  [/^(?:.*[-_.])?requirements[^/]*\.(?:txt|in)$/u, dependencies],
   [/\.(?:gemspec|csproj|fsproj|vbproj|nuspec)$/u, dependencies],
   [/\.(?:sol|vy|move|cairo)$/u, payments],
   [/^hardhat\.config\.[a-z]+$/u, payments],
