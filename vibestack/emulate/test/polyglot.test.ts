@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names canny-aha-coda hosts", () => {
+    const root = makeTempDir("vs-emu-canny-aha-coda-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.canny.com\";", "export const u1 = \"https://api.aha.com\";", "export const u2 = \"https://api.coda.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aha", "canny", "coda"]);
+  });
+});
