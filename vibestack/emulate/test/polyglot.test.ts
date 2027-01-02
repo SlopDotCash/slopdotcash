@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names manticore-lancedb-onelogin hosts", () => {
+    const root = makeTempDir("vs-emu-manticore-lancedb-onelogin-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.manticore.com\";", "export const u1 = \"https://api.lancedb.com\";", "export const u2 = \"https://api.onelogin.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lancedb", "manticore", "onelogin"]);
+  });
+});
