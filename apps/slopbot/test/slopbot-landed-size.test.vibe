@@ -7,6 +7,7 @@ import { gitText, systemGit } from "@repo/platform/git"
 import { outboundVia } from "@repo/platform/http"
 import { type ProviderAnswer, providerFake } from "@repo/platform/testing/providers"
 import { sizeLandedCommand } from "../src/programs/sizeLanded.vibe"
+import { patchesByPath } from "../src/value/landed/source.ts"
 import type { LandedChange, LandedSize } from "../src/value/landed/types.vibe"
 
 type Handled = Parameters<ReturnType<typeof providerFake>["handler"]>[0]
@@ -137,3 +138,29 @@ it.live('A merge is read as what it added, without generated files or work an ea
     })
   }
 }, 60_000)
+
+
+it('A patch is kept for a file whose name Git C-quotes in the diff header (spec/slopbot/landedSize.md, "Generated, vendored, data and binary files are listed and never read")', () => {
+  const diff = [
+    'diff --git "a/ta\\tb.ts" "b/ta\\tb.ts"',
+    "new file mode 100644",
+    "--- /dev/null",
+    '+++ "b/ta\\tb.ts"',
+    "@@ -0,0 +1 @@",
+    "+export const tabbed = 1",
+    'diff --git "a/two\\nlines.ts" "b/two\\nlines.ts"',
+    "--- \"a/two\\nlines.ts\"",
+    '+++ "b/two\\nlines.ts"',
+    "@@ -1 +1 @@",
+    "-export const before = 1",
+    "+export const after = 2",
+    "diff --git a/plain.ts b/plain.ts",
+    "--- a/plain.ts",
+    "+++ b/plain.ts",
+    "@@ -1 +1 @@",
+    "-export const old = 1",
+    "+export const fresh = 2",
+    "",
+  ].join("\n")
+  assert.deepStrictEqual([...patchesByPath(diff).keys()], ["ta\tb.ts", "two\nlines.ts", "plain.ts"])
+})
