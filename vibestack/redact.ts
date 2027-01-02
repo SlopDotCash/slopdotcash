@@ -304,8 +304,201 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
-function redactPatternMatches(text: string): string {
+const ASSIGNMENT_KEY_ALIASES = new Set(["pwd", "pin", "passcode", "otp", "totp"]);
+
+const NON_CREDENTIAL_ASSIGNMENT_VALUES = new Set([
+  "true",
+  "false",
+  "null",
+  "undefined",
+  "none",
+  "nil",
+  "yes",
+  "no",
+  "on",
+  "off",
+  "required",
+  "optional",
+  "missing",
+  "empty",
+  "present",
+  "set",
+  "unset",
+  "enabled",
+  "disabled",
+  "expired",
+  "valid",
+  "invalid",
+  "changed",
+  "unchanged",
+  "reset",
+  "locked",
+  "unlocked",
+  "string",
+  "number",
+  "boolean",
+  "object",
+  "unknown",
+  "any",
+  "void",
+  "never",
+  "symbol",
+  "bigint",
+  "function",
+  "array",
+  "date",
+  "buffer",
+  "example",
+  "placeholder",
+  "redacted",
+  "masked",
+  "hidden",
+  "tbd",
+  "todo",
+  "n/a",
+]);
+
+function isAssignmentSecretKey(key: string): boolean {
+  if (SAFE_TELEMETRY_KEYS.has(key.toLowerCase())) return false;
+  return splitIdentifierWords(key).some((word) => ASSIGNMENT_KEY_ALIASES.has(word)) || isSecretKeyName(key);
+}
+
+function isPhraseAssignmentKey(key: string): boolean {
+  const words = splitIdentifierWords(key);
+  return (
+    words.includes("mnemonic") ||
+    words.includes("passphrase") ||
+    (words.at(-1) === "phrase" && words.some((word) => word === "seed" || word === "recovery" || word === "backup"))
+  );
+}
+
+function isNonCredentialAssignmentValue(raw: string): boolean {
+  const value = raw.trim();
+  if (!value || isRedactedToken(value) || value === "[REDACTED") return true;
+  const lower = value.toLowerCase();
+  if (NON_CREDENTIAL_ASSIGNMENT_VALUES.has(lower)) return true;
+  if (/^<[^>]*>$/.test(value)) return true;
+  if (/^\$\{[^}]*\}$/.test(value) || /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(value)) return true;
+  if (/^\{\{.*\}\}$/.test(value)) return true;
+  if (/^%[A-Za-z_][A-Za-z0-9_]*%$/.test(value)) return true;
+  if (/^(?:process\.env|os\.environ|env)\./.test(value)) return true;
+  if (/^[*•·xX._-]{3,}$/.test(value)) return true;
+  if (/^\[\s*\]$/.test(value) || /^\[\s*(?:redacted|example|placeholder|masked|hidden|tbd|todo)\s*\]$/i.test(value)) return true;
+  if (/^(?:your|insert|enter|replace)[-_]/i.test(value)) return true;
+  return false;
+}
+
+const ASSIGNMENT_KEY_SRC = String.raw`[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*`;
+const ASSIGNMENT_PHRASE_KEY_SRC = String.raw`(?:[A-Za-z0-9_-]*?(?:mnemonic|passphrase)[A-Za-z0-9_-]*|(?:seed|recovery|backup)[-_]phrase)`;
+const ASSIGNMENT_PREFIX_SRC = String.raw`(?:^|(?<=[\s;,\{\[\(>?&#.:]))`;
+const ASSIGNMENT_VALUE_SRC = String.raw`(?:(?<q>["'\x60])(?<qval>(?:\\.|(?!\k<q>)[^\\])*)\k<q>|(?<ref>\$\{[^}\n]*\}|\{\{[^}\n]*\}\})|(?<br>\[[^\]\n]*\])|(?<bare>[^\s;,)\]}>"'\x60<]+))`;
+
+interface AssignmentPattern {
+  readonly name: string;
+  readonly regex: RegExp;
+}
+
+const SECRET_ASSIGNMENT_PATTERNS: readonly AssignmentPattern[] = [
+  {
+    name: "phrase-assignment",
+    regex: new RegExp(
+      String.raw`${ASSIGNMENT_PREFIX_SRC}(?<head>(?<keypart>${ASSIGNMENT_PHRASE_KEY_SRC})\s*(?::=|=(?!=)|:(?![=:]))\s*)(?<bare>[^\n;,}\]"'\x60<]+)`,
+      "gi",
+    ),
+  },
+  {
+    name: "cli-flag-assignment",
+    regex: new RegExp(
+      String.raw`${ASSIGNMENT_PREFIX_SRC}(?<head>(?<keypart>--${ASSIGNMENT_KEY_SRC})(?:=(?!=)|\s+))(?![-\s])${ASSIGNMENT_VALUE_SRC}`,
+      "g",
+    ),
+  },
+  {
+    name: "xml-assignment",
+    regex: new RegExp(
+      String.raw`(?<head>(?<keypart><${ASSIGNMENT_KEY_SRC}>))(?<lead>\s*)(?<bare>[^<\s][^<]*?)(?<trail>\s*)(?<tail></[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*>)`,
+      "g",
+    ),
+  },
+  {
+    name: "quoted-key-assignment",
+    regex: new RegExp(
+      String.raw`${ASSIGNMENT_PREFIX_SRC}(?<head>(?<keypart>["']${ASSIGNMENT_KEY_SRC}["'])\s*(?:=>|:=|=(?!=)|:(?![=:]))\s*)${ASSIGNMENT_VALUE_SRC}`,
+      "g",
+    ),
+  },
+  {
+    name: "bare-key-assignment",
+    regex: new RegExp(
+      String.raw`${ASSIGNMENT_PREFIX_SRC}(?<head>(?<keypart>${ASSIGNMENT_KEY_SRC})\s*(?::=|=(?!=)|:(?![=:]))\s*)${ASSIGNMENT_VALUE_SRC}`,
+      "g",
+    ),
+  },
+];
+
+interface AssignmentHit {
+  readonly key: string;
+  readonly suffix: string;
+}
+
+function assignmentHit(
+  patternName: string,
+  groups: Readonly<Record<string, string | undefined>>,
+): AssignmentHit | undefined {
+  const key = (groups.keypart ?? "").replace(/^--/, "").replace(/^["'<]+/, "").replace(/[>"']+$/, "");
+  if (!isAssignmentSecretKey(key)) return undefined;
+  if (patternName === "phrase-assignment" && !isPhraseAssignmentKey(key)) return undefined;
+  if (patternName === "xml-assignment" && groups.tail !== `</${key}>`) return undefined;
+  if (groups.qval !== undefined) {
+    return isNonCredentialAssignmentValue(groups.qval) || groups.qval.length === 0
+      ? undefined
+      : { key, suffix: "" };
+  }
+  if (groups.ref !== undefined) return undefined;
+  if (groups.br !== undefined) {
+    return groups.br.length < 3 || isNonCredentialAssignmentValue(groups.br)
+      ? undefined
+      : { key, suffix: "" };
+  }
+  const raw = groups.bare ?? "";
+  if (isNonCredentialAssignmentValue(raw)) return undefined;
+  const core = raw.replace(/[\s.!?)\]}]+$/, "");
+  if (core.length < 3 || isNonCredentialAssignmentValue(core)) return undefined;
+  return { key, suffix: raw.slice(core.length) };
+}
+
+function scrubSecretAssignments(text: string): string {
   let out = text;
+  for (const pattern of SECRET_ASSIGNMENT_PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    out = out.replace(pattern.regex, (full: string, ...args: unknown[]) => {
+      const groups = args.at(-1) as Record<string, string | undefined>;
+      const hit = assignmentHit(pattern.name, groups);
+      if (!hit) return full;
+      const quote = groups.q ?? "";
+      return `${groups.head ?? ""}${groups.lead ?? ""}${quote}${REDACTED}${quote}${hit.suffix}${groups.trail ?? ""}${groups.tail ?? ""}`;
+    });
+  }
+  return out;
+}
+
+function findSecretAssignmentReasons(text: string): string[] {
+  const reasons: string[] = [];
+  for (const pattern of SECRET_ASSIGNMENT_PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    for (const match of text.matchAll(pattern.regex)) {
+      const hit = assignmentHit(pattern.name, match.groups ?? {});
+      if (hit) {
+        const reason = `secret-assignment:${hit.key.toLowerCase()}`;
+        if (!reasons.includes(reason)) reasons.push(reason);
+      }
+    }
+  }
+  return reasons;
+}
+
+function redactPatternMatches(text: string): string {
+  let out = scrubSecretAssignments(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
@@ -557,7 +750,7 @@ export function redactPayload<T>(value: T): T {
 }
 
 function matchStringSecretPatterns(text: string): string[] {
-  const reasons: string[] = [];
+  const reasons: string[] = [...findSecretAssignmentReasons(text)];
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
