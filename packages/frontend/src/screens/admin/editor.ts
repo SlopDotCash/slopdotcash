@@ -91,7 +91,11 @@ function skillOf(values: Readonly<Record<string, string>> | undefined): SkillDra
 /** @throws {never} */
 export function withAsset(current: AssetDraft, change: Partial<AssetDraft>): AssetDraft {
   const next = { ...current, ...change };
-  if (next.kind === "token") return change.kind === "token" && current.kind !== "token" ? { ...next, address: "", symbol: "" } : next;
+  if (next.kind === "token") {
+    if (change.kind === "token" && current.kind !== "token") return { ...next, address: "", symbol: "" };
+    if (change.network !== undefined && change.network !== current.network) return { ...next, address: change.address ?? "", symbol: change.symbol ?? "" };
+    return next;
+  }
   const coin = rewardNetwork(next.network)?.[next.kind];
   return coin ? { ...next, address: coin.address, symbol: coin.symbol } : next;
 }
