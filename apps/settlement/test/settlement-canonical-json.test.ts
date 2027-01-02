@@ -21,4 +21,13 @@ describe("canonicalJson", () => {
       },
     );
   });
+
+  it('a circular or BigInt value names no canonical JSON instead of throwing (spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable")', () => {
+    const circular: Record<string, unknown> = { a: 1 };
+    circular.self = circular;
+    assert.deepStrictEqual(
+      [canonicalJson(circular), canonicalJson({ amount: 1n }), canonicalJson([1n])],
+      ["undefined", "undefined", "undefined"],
+    );
+  });
 });

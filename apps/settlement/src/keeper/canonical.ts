@@ -15,5 +15,9 @@ function encodeCanonical(value: unknown): string | undefined {
 
 /** @throws {never} */
 export function canonicalJson(value: unknown): string {
-  return encodeCanonical(value) ?? "undefined";
+  try {
+    return encodeCanonical(value) ?? "undefined";
+  } catch {
+    return "undefined";
+  }
 }
