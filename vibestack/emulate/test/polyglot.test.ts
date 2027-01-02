@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin pictory-synthesia-heygen SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-pictory-synthesia-heygen-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.pictory.Client", "import com.synthesia.Client", "import com.heygen.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["heygen", "pictory", "synthesia"]);
+  });
+});
