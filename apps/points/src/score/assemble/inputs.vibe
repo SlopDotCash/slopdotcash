@@ -54,7 +54,7 @@ export interface CoverageSource {
 
 export function feeUnpaidOf(labels: ReadonlyArray<{ readonly name: string }>) {
   const names = labels.map((label) => label.name)
-  return names.includes("slopbot:fee-needed") && !names.includes("slopbot:fee-paid")
+  return names.includes("slopbot:fee-needed") && !names.includes("slopbot:fee-paid") || names.includes("slopbot:card-needed") && !names.includes("slopbot:card-saved")
 }
 
 export interface AttributionSources {
