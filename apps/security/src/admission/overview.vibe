@@ -26,8 +26,10 @@ effect function exemptions() {
 }
 
 function activeFlags(loaded: Loaded, viewer: number) {
+  const flagByReceipt = new Map<number, (typeof loaded.state.flags)[number]>()
+  for (const each of loaded.state.flags) if (!flagByReceipt.has(each.receipt)) flagByReceipt.set(each.receipt, each)
   return loaded.history.flags.flatMap((row) => {
-    const flag = loaded.state.flags.find((each) => each.receipt === row.row)
+    const flag = flagByReceipt.get(row.row)
     if (flag === undefined || !activeFlag(loaded.state, flag) || flagView(loaded.state, viewer, row.row) !== "FlagWithEvidence") return []
     return [{
       id: row.id,
