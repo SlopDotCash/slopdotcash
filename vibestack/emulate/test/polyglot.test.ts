@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin render-ecwid-sellfy SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-render-ecwid-sellfy-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.render.Client", "import com.ecwid.Client", "import com.sellfy.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ecwid", "render", "sellfy"]);
+  });
+});
