@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift speechmatics-huggingface-playht SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-speechmatics-huggingface-playht-");
+    writeFiles(root, {
+      "src/App.swift": ["import Speechmatics", "import Huggingface", "import Playht"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["huggingface", "playht", "speechmatics"]);
+  });
+});
