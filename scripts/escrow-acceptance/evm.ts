@@ -210,7 +210,7 @@ export class EvmChain {
       ])) as { hash: string } | null;
       if (
         !block ||
-        block.hash !== receipt.blockHash ||
+        block.hash.toLowerCase() !== receipt.blockHash.toLowerCase() ||
         receipt.transactionHash.toLowerCase() !==
           step.transactionId.toLowerCase() ||
         BigInt(receipt.blockNumber).toString() !== step.block ||
