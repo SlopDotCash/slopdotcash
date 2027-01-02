@@ -201,7 +201,11 @@ shown everywhere with its newest identity; `strict` stops for all three. Operato
 decision, 16 December 2026.
 
 The snapshot lists only the 500 newest opportunity hints, and may be at most 256 MiB
-before it is split into parts. Operator decision, 16 December 2026.
+before it is split into parts. Operator decision, 16 December 2026. Of each repository's
+open pull requests it lists, and its open count covers, only the 5,000 most recently updated, so a flood of
+open pull requests cannot stop publication. An open pull request earns nothing, every one
+is still read, and an issue that one of the others closes still shows as claimed.
+Operator decision, 2 January 2027.
 
 Every refusal about one pull request or one joint value record names the pull
 requests involved: a value or joint decision that does not match the collected

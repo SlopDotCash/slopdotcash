@@ -26744,7 +26744,7 @@
     },
     {
       "path": "spec/points/keptNodeAnswers.md",
-      "sha256": "71f200e774f162347a5409df1047e3c5dc61199080019bbf9eceee51f816fb5c",
+      "sha256": "fe1df9a41d99e73f5d5f67934b8d6ecbbf4940866f6ffeb647394dbf266c22aa",
       "module": "points__keptNodeAnswers",
       "stories": [
         {
@@ -26777,7 +26777,7 @@
         },
         {
           "heading": "Story: Read only the pull requests and issues that changed / A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer",
-          "line": 82,
+          "line": 87,
           "definitions": [
             "verifyEveryMs",
             "Folder",
@@ -29357,7 +29357,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "c92aeeeb7a639ec5ac1da602656235abe6871c0151485161958bf794cdd4e66e",
+      "sha256": "204037123e3cc569da0a08d2ea98060346ca45cdd7d70eeadbfd06a7e16409dd",
       "module": "points__window",
       "stories": [
         {
@@ -29366,7 +29366,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 329
+          "line": 333
         }
       ],
       "rules": [
@@ -29462,7 +29462,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 239,
+          "line": 243,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -29475,7 +29475,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every item a full or delta collection left out, with each month it could count in",
-          "line": 275,
+          "line": 279,
           "definitions": [
             "monthlyReadHeld",
             "lawASettledReadHoldsNothing",
@@ -29484,7 +29484,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 312,
+          "line": 316,
           "definitions": [
             "base",
             "eValues",
@@ -29497,7 +29497,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 335,
+          "line": 339,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -29535,11 +29535,11 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 339
+          "line": 343
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 341
+          "line": 345
         }
       ]
     },

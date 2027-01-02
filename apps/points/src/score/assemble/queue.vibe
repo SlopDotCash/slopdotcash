@@ -94,7 +94,7 @@ export function compareWorkItems(left: WorkItem, right: WorkItem) {
     || right.number - left.number
 }
 
-export effect function workQueue(collection: Collection, context: AttributionContext) {
+export effect function workQueue(collection: Collection, context: AttributionContext, listedPullRequests: ReadonlyArray<PullRequestRecord>) {
   const entries = new Map<string, { readonly entry: CensusEntry; readonly repository: string }>()
   for (const repository of collection.work.collections) {
     for (const entry of [...repository.open.census.issues.entries, ...repository.open.census.pullRequests.entries]) {
@@ -122,6 +122,6 @@ export effect function workQueue(collection: Collection, context: AttributionCon
     issues.push(try queued(issue, linked))
   }
   const pullRequests: WorkItem[] = []
-  for (const pull of collection.openPullRequests) pullRequests.push(try queued(pull, []))
+  for (const pull of listedPullRequests) pullRequests.push(try queued(pull, []))
   return { issues: issues.sort(compareWorkItems), pullRequests: pullRequests.sort(compareWorkItems) }
 }

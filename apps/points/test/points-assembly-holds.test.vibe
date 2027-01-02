@@ -4,6 +4,7 @@ import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vi
 import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
 import { importStatements } from "../src/publication/import.vibe"
 import { assemblyHoldLimit } from "../gen/points__window.effect.vibe"
+import { listedOpenPullRequests, publishedOpenPullRequestLimit } from "../src/score/assemble/assemble.vibe"
 import { assemblyHeldIds, assembleHolding, assemblyHoldsOf, withAssemblyHolds } from "../src/score/assemble/holds.vibe"
 import type { AttributionContext } from "../src/score/attribution/markers.vibe"
 import { scoreRatifications } from "../src/score/attribution/ratifications.vibe"
@@ -301,4 +302,12 @@ it.effect('A held joint unit whose pull request is held at assembly leaves the s
     clean: undefined,
     over: { sourceId: "PR_6", eventId: "PR_6:review:U_2", category: "substantive-review" },
   }))
+})
+
+it('Each repository lists only its most recently updated open pull requests, in collection order (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => {
+  const open = (repository: string, number: number, day: number) => ({ id: `${repository}#${number}`, url: `https://github.com/ada/${repository}/pull/${number}`, updatedAt: `2027-01-0${day}T00:00:00Z` })
+  const all = [open("busy", 1, 1), open("quiet", 1, 1), open("busy", 2, 3), open("Busy", 3, 2), open("busy", 4, 3)]
+  assert.deepStrictEqual(listedOpenPullRequests(all, 2).map((pull) => pull.id), ["quiet#1", "busy#2", "busy#4"])
+  assert.deepStrictEqual(listedOpenPullRequests(all), all)
+  assert.equal(publishedOpenPullRequestLimit, 5000)
 })
