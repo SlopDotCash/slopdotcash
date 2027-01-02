@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust clicksend-trello-height crates", () => {
+    const root = makeTempDir("vs-emu-rust-clicksend-trello-height-");
+    writeFiles(root, {
+      "src/main.rs": ["use clicksend::Client;", "use trello::Client;", "use height::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clicksend", "height", "trello"]);
+  });
+});
