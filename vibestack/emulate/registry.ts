@@ -712,6 +712,9 @@ const KOTLIN_SDK_PREFIX_TO_SERVICE: readonly [string, string][] = [
   ["com.stripe", "stripe"],
   ["com.openai", "openai"],
   ["software.amazon.awssdk", "aws"],
+  ["com.todoist", "todoist"],
+  ["com.clockwise", "clockwise"],
+  ["com.when2meet", "when2meet"],
 ];
 
 const RUST_HTTP_CLIENTS = new Set(["reqwest", "ureq", "hyper", "hyper_util", "tonic", "tokio_tungstenite", "isahc", "surf"]);
