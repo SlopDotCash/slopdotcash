@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust paypal-braintree-razorpay crates", () => {
+    const root = makeTempDir("vs-emu-rust-paypal-braintree-razorpay-");
+    writeFiles(root, {
+      "src/main.rs": ["use paypal::Client;", "use braintree::Client;", "use razorpay::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["braintree", "paypal", "razorpay"]);
+  });
+});
