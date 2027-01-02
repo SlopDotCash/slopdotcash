@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust soniox-lumen5-colossyan crates", () => {
+    const root = makeTempDir("vs-emu-rust-soniox-lumen5-colossyan-");
+    writeFiles(root, {
+      "src/main.rs": ["use soniox::Client;", "use lumen5::Client;", "use colossyan::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["colossyan", "lumen5", "soniox"]);
+  });
+});
