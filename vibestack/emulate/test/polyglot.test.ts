@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees veed-submagic-headliner SDK imports", () => {
+    const root = makeTempDir("vs-emu-veed-submagic-headliner-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"veed\";", "import x1 from \"submagic\";", "import x2 from \"headliner\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["headliner", "submagic", "veed"]);
+  });
+});
