@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names payload-keystone-refine hosts", () => {
+    const root = makeTempDir("vs-emu-payload-keystone-refine-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.payload.com\";", "export const u1 = \"https://api.keystone.com\";", "export const u2 = \"https://api.refine.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["keystone", "payload", "refine"]);
+  });
+});
