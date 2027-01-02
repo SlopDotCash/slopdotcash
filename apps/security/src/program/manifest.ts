@@ -192,17 +192,18 @@ function assertRewardAsset(value: unknown, field: string): Fields {
   if (!isChain(asset.network)) fail(`${field}.network`, "is unsupported");
   const definition = chains[asset.network];
   if (asset.chainId !== definition.chainId || asset.cluster !== definition.cluster) fail(field, "chain identity does not match its network");
-  const native = asset.address === definition.native.address;
-  if (asset.kind === "native" ? !native : canonicalAddress(asset.network, asset.address) !== asset.address || native) fail(`${field}.address`, "is not a canonical address");
+  const address = typeof asset.address === "string" ? asset.address.trim() : asset.address;
+  const native = address === definition.native.address;
+  if (asset.kind === "native" ? !native : canonicalAddress(asset.network, address) !== address || native) fail(`${field}.address`, "is not a canonical address");
   integer(asset.decimals, `${field}.decimals`, 0, 36);
   if (typeof asset.symbol !== "string" || !symbolPattern.test(asset.symbol)) fail(`${field}.symbol`);
   timestamp(asset.verifiedAt, `${field}.verifiedAt`);
   const reference = asset.kind === "native" ? definition.native : asset.kind === "stablecoin" ? definition.stablecoin : undefined;
   if (asset.kind === "token") {
-    if (asset.address === definition.stablecoin.address) fail(field, "names the network stablecoin as a token");
+    if (address === definition.stablecoin.address) fail(field, "names the network stablecoin as a token");
   } else if (reference === undefined) {
     fail(`${field}.kind`);
-  } else if (asset.address !== reference.address || asset.symbol !== reference.symbol || asset.decimals !== reference.decimals) {
+  } else if (address !== reference.address || asset.symbol !== reference.symbol || asset.decimals !== reference.decimals) {
     fail(field, asset.kind === "native" ? "is not the network native coin" : "is not the network stablecoin");
   }
   return asset;
