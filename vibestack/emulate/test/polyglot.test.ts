@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust shippo-easypost-shipengine crates", () => {
+    const root = makeTempDir("vs-emu-rust-shippo-easypost-shipengine-");
+    writeFiles(root, {
+      "src/main.rs": ["use shippo::Client;", "use easypost::Client;", "use shipengine::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["easypost", "shipengine", "shippo"]);
+  });
+});
