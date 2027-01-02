@@ -867,6 +867,7 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   if (!segment.ok || segment.id !== segmentId) return none();
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   let tracks = missingElement();
+  let hasPayload = false;
   let i = 0;
   while (i < children.elements.length) {
     //@ invariant 0 <= i && i <= children.elements.length
@@ -876,12 +877,12 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
     if (element.id === tracksId) {
       if (tracks.ok) return none();
       tracks = element;
+    } else if (element.id === clusterId && !hasPayload) {
+      hasPayload = clusterHasPayload(bytes, element, complete);
     }
     i = i + 1;
   }
-  if (tracks.truncated) return none();
-  const cluster = firstElement(children, clusterId);
-  if (!tracks.ok || !cluster.ok || !clusterHasPayload(bytes, cluster, complete)) return none();
+  if (!tracks.ok || tracks.truncated || !hasPayload) return none();
   return webmTrack(bytes, tracks);
 }
 

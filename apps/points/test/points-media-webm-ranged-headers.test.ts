@@ -67,6 +67,14 @@ describe("points WebM ranged prefix that ends inside an element header", () => {
     expect(mediaOf(recording, true).kind).toBe(videoKind);
   });
 
+  it('recognizes video once a later cluster supplies enough payload (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => {
+    const intro = element("1f43b675", concatBytes([element("e7", Uint8Array.of(0)), simpleBlock(1, 40)]));
+    const clip = concatBytes([header, element("18538067", concatBytes([tracks, intro, secondCluster]))]);
+    expect(mediaOf(clip.subarray(0, -secondCluster.length), false).kind).toBe(noKind);
+    expect(mediaOf(clip, true).kind).toBe(videoKind);
+    expect(mediaOf(clip.subarray(0, -1), false).kind).toBe(videoKind);
+  });
+
   it("keeps a ranged prefix a video when the cut lands inside a later SimpleBlock header", () => {
     const cuts = blockHeaderCuts();
     expect(cuts.length).toBeGreaterThan(0);
