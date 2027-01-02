@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin klarna-affirm-afterpay SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-klarna-affirm-afterpay-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.klarna.Client", "import com.affirm.Client", "import com.afterpay.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["affirm", "afterpay", "klarna"]);
+  });
+});
