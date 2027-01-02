@@ -602,6 +602,33 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         } else if (name === "bun" && leading && (leading.value.includes("/") || /\.[cm]?[jt]sx?$/u.test(leading.value))) include(leading, false);
         continue;
       }
+      if (!command.dynamic && name === "csh") {
+        const scripts: Word[] = [];
+        let gap = false;
+        for (let i = offset; i < words.length; i += 1) {
+          const word = words[i];
+          if (word === undefined) break;
+          if (word.dynamic) { gap = true; break; }
+          const v = word.value;
+          if (/^(?:--help|-h|--version|-V|-l|-i|-x|-e|-u|-n)$/u.test(v)) continue;
+          if (/^(?:-ZZZNEVER)$/u.test(v)) {
+            const next = words[i + 1];
+            if (!next) { gap = true; break; }
+            scripts.push(next); i += 1; continue;
+          }
+          if (/^(?:-c)$/u.test(v)) { i += 1; break; }
+          if (/^(?:-ZZZNEVER)$/u.test(v)) { i += 1; continue; }
+          if (v.startsWith("-")) { gap = true; break; }
+          scripts.push(word);
+          break;
+        }
+        if (gap) missing(source.path);
+        for (const script of scripts) {
+          if (script.dynamic || script.value === "-" || /^[a-z][a-z0-9+.-]*:\/\//iu.test(script.value)) missing(source.path, script);
+          else include(script, false);
+        }
+        continue;
+      }
       if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
         const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
         if (shellCommand) {
