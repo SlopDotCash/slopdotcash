@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin squadcast-zencastr-ecamm SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-squadcast-zencastr-ecamm-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.squadcast.Client", "import com.zencastr.Client", "import com.ecamm.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ecamm", "squadcast", "zencastr"]);
+  });
+});
