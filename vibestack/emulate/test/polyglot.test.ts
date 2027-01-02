@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin sezzle-botsify-imgix SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-sezzle-botsify-imgix-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.sezzle.Client", "import com.botsify.Client", "import com.imgix.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["botsify", "imgix", "sezzle"]);
+  });
+});
