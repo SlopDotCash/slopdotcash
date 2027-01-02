@@ -6,7 +6,8 @@ export type StorageArea = "session" | "local";
 export function webStorage(area: StorageArea): Storage | undefined {
   try {
     if (area === "session") return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
-    return typeof localStorage === "undefined" ? undefined : localStorage;
+    if (area === "local") return typeof localStorage === "undefined" ? undefined : localStorage;
+    return undefined;
   } catch {
     return undefined;
   }
