@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust getstream-talkjs-freshchat crates", () => {
+    const root = makeTempDir("vs-emu-rust-getstream-talkjs-freshchat-");
+    writeFiles(root, {
+      "src/main.rs": ["use getstream::Client;", "use talkjs::Client;", "use freshchat::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["freshchat", "getstream", "talkjs"]);
+  });
+});
