@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names descope-kinde-privy hosts", () => {
+    const root = makeTempDir("vs-emu-descope-kinde-privy-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.descope.com\";", "export const u1 = \"https://api.kinde.com\";", "export const u2 = \"https://api.privy.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["descope", "kinde", "privy"]);
+  });
+});
