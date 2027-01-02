@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust zcal-stacker-lowdefy crates", () => {
+    const root = makeTempDir("vs-emu-rust-zcal-stacker-lowdefy-");
+    writeFiles(root, {
+      "src/main.rs": ["use zcal::Client;", "use stacker::Client;", "use lowdefy::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lowdefy", "stacker", "zcal"]);
+  });
+});
