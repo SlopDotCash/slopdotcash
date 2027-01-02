@@ -153,10 +153,22 @@ effect function projections(shas: ReadonlyArray<string>, [references, generation
   const physical = try orDie(decoded(GenerationRow, generations ?? [], "evidence generations"))
   const day = Math.floor((try Clock.currentTimeMillis) / dayMillis)
   const states: Record<string, Evidence> = {}
+  const generationsBySha = new Map<string, GenerationRow[]>()
+  for (const generation of physical) {
+    const grouped = generationsBySha.get(generation.sha256)
+    if (grouped === undefined) generationsBySha.set(generation.sha256, [generation])
+    else grouped.push(generation)
+  }
+  const refsBySha = new Map<string, Reference[]>()
+  for (const ref of refs) {
+    const grouped = refsBySha.get(ref.sha256)
+    if (grouped === undefined) refsBySha.set(ref.sha256, [ref])
+    else grouped.push(ref)
+  }
   for (const sha of new Set(shas)) {
-    const versions = physical.filter((generation) => generation.sha256 === sha)
+    const versions = generationsBySha.get(sha) ?? []
     const current = versions.find((generation) => generation.state === "active")
-    const bound = refs.filter((ref) => ref.sha256 === sha && ref.generation !== null && ref.generation === current?.id)
+    const bound = (refsBySha.get(sha) ?? []).filter((ref) => ref.generation !== null && ref.generation === current?.id)
     const closeDays = Object.fromEntries(bound.flatMap((ref) => ref.closed_at === null ? [] : [[ref.ref, Math.floor(millisOf(ref.closed_at) / dayMillis)]]))
     const permanent = bound.filter((ref) => ref.permanent === 1).map((ref) => ref.ref)
     const expired = bound.filter((ref) => ref.permanent !== 1 && ref.closed_at !== null && day - Math.floor(millisOf(ref.closed_at) / dayMillis) >= 90).map((ref) => ref.ref)
