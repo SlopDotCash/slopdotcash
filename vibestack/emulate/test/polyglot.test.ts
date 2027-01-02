@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin gitlab-bitbucket-drone SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-gitlab-bitbucket-drone-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.gitlab.Client", "import com.bitbucket.Client", "import com.drone.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitbucket", "drone", "gitlab"]);
+  });
+});
