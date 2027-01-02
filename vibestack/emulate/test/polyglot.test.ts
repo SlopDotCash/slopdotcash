@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift messagebird-plivo-telnyx SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-messagebird-plivo-telnyx-");
+    writeFiles(root, {
+      "src/App.swift": ["import Messagebird", "import Plivo", "import Telnyx"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["messagebird", "plivo", "telnyx"]);
+  });
+});
