@@ -60,6 +60,9 @@ export async function anOpenPullRequestWithAClosingKeywordIsNotFreeWork(): Promi
     expect(report.closingIssueNumbers("Fixes`x`#11", repo)).toEqual([]);
     expect(report.closingIssueNumbers("Fixes `x`#11", repo)).toEqual([]);
     expect(report.closingIssueNumbers("Example: ``Fixes #11`` in the docs", repo)).toEqual([]);
+    expect(report.closingIssueNumbers("Example: `\nFixes #11\n` in the docs", repo)).toEqual([]);
+    expect(report.closingIssueNumbers("Example: `code\nFixes #11 still code` done", repo)).toEqual([]);
+    expect(report.closingIssueNumbers("Example: `code\nFixes #11 still code` done. Fixes #12", repo)).toEqual([12]);
     const pages = new Map<string, unknown[]>([
       [`repos/${repo}/issues?state=open&per_page=100&sort=created&direction=asc`, [issue(10), issue(11), issue(12), issue(14)]],
       [`repos/${repo}/pulls?state=open&per_page=100&sort=created&direction=asc`, [pull(20, "Closes: #10"), pull(21, "Closes #11"), pull(22, "Fixes: other/repo#12"), pull(23, `Closes https://github.com/${repo}/issues/14`)]],

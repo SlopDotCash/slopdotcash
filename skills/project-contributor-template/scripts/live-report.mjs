@@ -219,7 +219,7 @@ function isRecent(timestamp, referenceTime) {
   );
 }
 
-function declarationLineRecords(source) {
+function declarationLineRecords(source, keepLeadingCode = false) {
   const text = nullableText(source, "declaration source");
   const records = [];
   let fence = null;
@@ -261,7 +261,7 @@ function declarationLineRecords(source) {
       .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
       .replaceAll("**", "")
       .replaceAll("__", "");
-    if (!line.startsWith("`")) {
+    if (keepLeadingCode || !line.startsWith("`")) {
       records.push({
         end: offset + sourceLine.length,
         normalized: line,
@@ -274,8 +274,10 @@ function declarationLineRecords(source) {
   return records;
 }
 
-function declarationLines(source) {
-  return declarationLineRecords(source).map((record) => record.normalized);
+function declarationLines(source, keepLeadingCode = false) {
+  return declarationLineRecords(source, keepLeadingCode).map(
+    (record) => record.normalized,
+  );
 }
 
 function hasClaimSignal(source, pattern) {
@@ -762,8 +764,10 @@ export function closingIssueNumbers(body, repo) {
     throw new TypeError("Repository must use the owner/name form");
   }
   const numbers = new Set();
-  for (const line of declarationLines(text)) {
-    const prose = withoutCodeSpans(line);
+  const proseLines = withoutCodeSpans(
+    declarationLines(text, true).join("\n"),
+  ).split("\n");
+  for (const prose of proseLines) {
     for (const match of prose.matchAll(CLOSING_REFERENCE_RE)) {
       const owner = match.groups?.owner ?? match.groups?.urlOwner;
       const name = match.groups?.name ?? match.groups?.urlName;
