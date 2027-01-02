@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin packer-consul-nomad SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-packer-consul-nomad-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.packer.Client", "import com.consul.Client", "import com.nomad.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["consul", "nomad", "packer"]);
+  });
+});
