@@ -444,6 +444,9 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
       try write(`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, state, mode) VALUES (${repo.repositoryId}, ${pull}, ${id}, 'unnamed-person', '2026-12-02T10:00:00.000Z', '2026-12-03T10:00:00.000Z', 'settled', 'live')`)
       try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${pull}, ${id}, 200, 'live', 'paid', '2026-12-05T10:00:00.000Z', '2026-12-05T10:00:00.000Z')`)
     }
+    for (const [installation, account, removed] of [[880001, "counted-here", "NULL"], [880002, "counted-gone", "'2026-12-04T10:00:00.000Z'"]] as const) {
+      try write(`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, removed_at) VALUES (${installation}, ${installation}, '${account}', 'User', '2026-12-03T10:00:00.000Z', ${removed})`)
+    }
     const get = (token?: string, method = "GET") => site.sent(operatorRequest(CARD_TOTALS_PATH, undefined, token, method))
     try same([(try get()).status, (try get("wrong")).status, (try get(operatorToken, "POST")).status], [404, 404, 405])
     const { status, body } = try get(operatorToken)
@@ -452,6 +455,8 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(mine(body.repositories), [{ repository: "acme/widgets", enabled: 1, enabledSince: "2026-12-01T00:00:00.000Z", source: "x-slopbot", listed: 0 }])
     try same(mine(body.asks), [{ day: "2026-12-02", repository: "acme/widgets", mode: "live", state: "settled", count: 2 }])
     try same(mine(body.charges), [{ day: "2026-12-05", repository: "acme/widgets", mode: "live", state: "paid", count: 2, amountMinor: 400 }])
+    const installed = (body.installations as ReadonlyArray<{ account: string }>).filter((row) => row.account.startsWith("counted-"))
+    try same(installed, [{ account: "counted-here", day: "2026-12-03", gone: 0 }, { account: "counted-gone", day: "2026-12-03", gone: 1 }])
     try same(JSON.stringify(body).includes("unnamed-person") || JSON.stringify(body).includes("_secret"), false)
   }))
 
