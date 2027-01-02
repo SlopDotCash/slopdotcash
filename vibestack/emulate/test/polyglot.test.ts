@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin switchboard-wavevideo-invideo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-switchboard-wavevideo-invideo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.switchboard.Client", "import com.wavevideo.Client", "import com.invideo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["invideo", "switchboard", "wavevideo"]);
+  });
+});
