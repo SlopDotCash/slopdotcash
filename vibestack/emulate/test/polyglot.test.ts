@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift kirby-processwire-silverstripe SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-kirby-processwire-silverstripe-");
+    writeFiles(root, {
+      "src/App.swift": ["import Kirby", "import Processwire", "import Silverstripe"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kirby", "processwire", "silverstripe"]);
+  });
+});
