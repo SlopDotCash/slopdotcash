@@ -24,5 +24,6 @@ export function pageOrigin(): string {
 
 /** @throws {URIError} */
 export function loginPath(next: string): string {
-  return next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
+  const destination = next.trim();
+  return destination === "" || destination === "/" ? "/login" : `/login?next=${encodeURIComponent(destination)}`;
 }
