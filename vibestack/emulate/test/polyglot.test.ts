@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin airship-bandwidth-infobip SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-airship-bandwidth-infobip-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.airship.Client", "import com.bandwidth.Client", "import com.infobip.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airship", "bandwidth", "infobip"]);
+  });
+});
