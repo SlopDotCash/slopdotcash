@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust shopify-medusa-saleor crates", () => {
+    const root = makeTempDir("vs-emu-rust-shopify-medusa-saleor-");
+    writeFiles(root, {
+      "src/main.rs": ["use shopify::Client;", "use medusa::Client;", "use saleor::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["medusa", "saleor", "shopify"]);
+  });
+});
