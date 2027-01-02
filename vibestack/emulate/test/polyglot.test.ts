@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift wix-graphcms-apostrophe SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-wix-graphcms-apostrophe-");
+    writeFiles(root, {
+      "src/App.swift": ["import Wix", "import Graphcms", "import Apostrophe"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apostrophe", "graphcms", "wix"]);
+  });
+});
