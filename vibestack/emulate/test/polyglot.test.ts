@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names hygraph-kontent-buttercms hosts", () => {
+    const root = makeTempDir("vs-emu-hygraph-kontent-buttercms-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.hygraph.com\";", "export const u1 = \"https://api.kontent.com\";", "export const u2 = \"https://api.buttercms.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["buttercms", "hygraph", "kontent"]);
+  });
+});
