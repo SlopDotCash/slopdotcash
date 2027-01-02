@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees airship-bandwidth-infobip SDK imports", () => {
+    const root = makeTempDir("vs-emu-airship-bandwidth-infobip-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"airship\";", "import x1 from \"bandwidth\";", "import x2 from \"infobip\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airship", "bandwidth", "infobip"]);
+  });
+});
