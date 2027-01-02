@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift movavi-camtasia-snagit SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-movavi-camtasia-snagit-");
+    writeFiles(root, {
+      "src/App.swift": ["import Movavi", "import Camtasia", "import Snagit"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["camtasia", "movavi", "snagit"]);
+  });
+});
