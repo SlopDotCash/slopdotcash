@@ -146,6 +146,170 @@ describe("redact.ts secret leak and DAG fixes", () => {
   });
 });
 
+describe("redact.ts credential-bearing container family", () => {
+  const shape = "sk-live-9f8e7d6c5b4a3210fedcba98";
+  const value = "plainvalue123456";
+
+  function serialized(v: unknown): string {
+    if (v instanceof Map) return JSON.stringify([...v].map(([k, val]) => [serialized(k), serialized(val)]));
+    if (v instanceof Set) return JSON.stringify([...v].map(serialized));
+    if (v instanceof URL) return v.href;
+    if (v instanceof URLSearchParams) return v.toString();
+    if (v instanceof Headers) return JSON.stringify([...v.entries()]);
+    if (v instanceof FormData) {
+      return JSON.stringify([...v.entries()].map(([k, val]) => [k, typeof val === "string" ? val : "<file>"]));
+    }
+    if (v instanceof Error) return `${v.message}|${v.stack ?? ""}|${v.cause ? serialized(v.cause) : ""}`;
+    if (v instanceof Date) return v.toISOString();
+    if (v instanceof RegExp) return `${v.source}/${v.flags}`;
+    if (ArrayBuffer.isView(v)) return [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)].join(",");
+    if (v instanceof ArrayBuffer) return [...new Uint8Array(v)].join(",");
+    return JSON.stringify(v) ?? String(v);
+  }
+
+  it("flags and redacts credentials in every container shape, preserving benign neighbours", () => {
+    const form = new FormData();
+    form.append("api_key", value);
+    form.append("page", "2");
+    const fileForm = new FormData();
+    fileForm.append("token", new Blob(["x"]), "t.txt");
+    const benignFileForm = new FormData();
+    benignFileForm.append("upload", new Blob([`api_key=${value}`]), "notes.txt");
+    benignFileForm.append("page", "2");
+    const err = new Error(`request failed api_key=${value}`) as Error & { cause?: unknown };
+    err.cause = new Error(`inner ${shape}`);
+    const cases: Array<[string, unknown]> = [
+      ["map value", new Map([["k", shape], ["page", 2]])],
+      ["map secret field", new Map([["api_key", value], ["region", "eu"]])],
+      ["map secret key", new Map([[shape, "x"], ["page", 2]])],
+      ["map nested", { outer: new Map([["token", value]]) }],
+      ["set", new Set([shape, "page"])],
+      ["set under secret key", { api_keys: new Set([value]) }],
+      ["url", new URL(`https://user:pass1234@example.com/cb?api_key=${value}&page=2`)],
+      ["url nested", { callback: new URL(`https://example.com/cb?token=${value}&page=2`) }],
+      ["params", new URLSearchParams(`api_key=${value}&page=2`)],
+      ["headers", new Headers({ authorization: "Bearer abcdefgh12345678", "x-request-id": "r1" })],
+      ["form", form],
+      ["form file under secret field", fileForm],
+      ["form file under benign field", benignFileForm],
+      ["duplicate-key json span", `{"api_key":"${value}","api_key":"[REDACTED]","page":2}`],
+      ["duplicate-key json reversed", `{"api_key":"[REDACTED]","api_key":"${value}"}`],
+      ["symbol secret-bearing key", { [Symbol(shape)]: "x", page: 2 }],
+      ["non-enumerable secret-bearing key", Object.defineProperty({ page: 2 }, shape, { value: "x", enumerable: false })],
+      ["error", err],
+      ["error nested", { failure: new Error(`boom password=${value}`) }],
+      ["uint8 assignment", new TextEncoder().encode(`api_key=${value}`)],
+      ["uint8 shape", new TextEncoder().encode(shape)],
+      ["buffer", Buffer.from(`token=${shape}`)],
+      ["arraybuffer", new TextEncoder().encode(`secret=${value}`).buffer],
+      ["dataview", new DataView(new TextEncoder().encode(`api_key=${value}`).buffer)],
+      ["utf16 bytes", new Uint8Array(Buffer.from(`api_key=${value}`, "utf16le"))],
+      ["byte array", [...new TextEncoder().encode(`api_key=${value}`)]],
+      ["char codes nested", { data: [...new TextEncoder().encode(shape)] }],
+      ["serialized buffer", { type: "Buffer", data: [...new TextEncoder().encode(`api_key=${value}`)] }],
+      ["secret as key", { [shape]: "x", page: 2 }],
+      ["assignment as key", { outer: { [`api_key=${value}`]: "x" } }],
+      ["two secret keys", { [shape]: "a", [`ghp_${"a".repeat(36)}`]: "b" }],
+      ["json string", JSON.stringify({ api_key: value, page: 2 })],
+      ["json string field", { config: JSON.stringify({ password: value, region: "eu" }) }],
+      ["json array string", JSON.stringify([{ token: value }, { page: 2 }])],
+      ["json in prose", `config=${JSON.stringify({ api_key: value, page: 2 })} done`],
+      ["json double nested", JSON.stringify({ config: JSON.stringify({ api_key: value }) })],
+      ["toJSON object", { page: 2, toJSON: () => ({ api_key: value, page: 2 }) }],
+      ["toJSON string", { page: 2, toJSON: () => `api_key=${value}` }],
+      ["symbol key", { [Symbol("api_key")]: value, page: 2 }],
+      ["non-enumerable", Object.defineProperty({ page: 2 }, "password", { value, enumerable: false })],
+      ["regexp", new RegExp(shape)],
+      ["url under secret key", { api_key: new URL("https://example.com/cb?page=2") }],
+      ["bytes under secret key", { api_key: new TextEncoder().encode("hello world") }],
+      ["map in set in map", new Map([["items", new Set([new Map([["token", value]])])]])],
+    ];
+    for (const [name, input] of cases) {
+      expect(findSecrets(input).length, name).toBeGreaterThan(0);
+      const redacted = redactPayload(input);
+      const after = serialized(redacted) + JSON.stringify(redacted);
+      expect(after, name).not.toContain(shape);
+      expect(after, name).not.toContain(value);
+      expect(after, name).not.toContain("pass1234");
+      expect(after, name).not.toContain("abcdefgh12345678");
+      expect(findSecrets(redacted), name).toEqual([]);
+    }
+    const map = redactPayload(new Map([["api_key", value], ["region", "eu"]]));
+    expect(map).toBeInstanceOf(Map);
+    expect(map.get("api_key")).toBe("[REDACTED]");
+    expect(map.get("region")).toBe("eu");
+    const url = redactPayload(new URL(`https://example.com/cb?api_key=${value}&page=2`));
+    expect(url).toBeInstanceOf(URL);
+    expect(url.searchParams.get("page")).toBe("2");
+    const headers = redactPayload(new Headers({ authorization: "Bearer abcdefgh12345678", "x-request-id": "r1" }));
+    expect(headers).toBeInstanceOf(Headers);
+    expect(headers.get("x-request-id")).toBe("r1");
+    const bytes = redactPayload(new TextEncoder().encode(`api_key=${value}`));
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(new TextDecoder().decode(bytes)).toBe("[REDACTED]");
+    const json = redactPayload({ config: JSON.stringify({ password: value, region: "eu" }) });
+    expect(JSON.parse(json.config)).toEqual({ password: "[REDACTED]", region: "eu" });
+    const twoKeys = redactPayload({ [shape]: "a", [`ghp_${"a".repeat(36)}`]: "b" });
+    expect(Object.values(twoKeys).sort()).toEqual(["a", "b"]);
+    const dup = `{"api_key":"${value}","api_key":"[REDACTED]","page":2}`;
+    expect(findSecrets(dup).length).toBeGreaterThan(0);
+    expect(redactPayload(dup)).not.toContain(value);
+    expect(findSecrets(redactPayload(dup))).toEqual([]);
+    for (const input of [
+      { [Symbol(shape)]: "x", page: 2 },
+      Object.defineProperty({ page: 2 }, shape, { value: "x", enumerable: false }),
+    ]) {
+      const matches = findSecrets(input);
+      expect(matches.length).toBeGreaterThan(0);
+      expect(JSON.stringify(matches)).not.toContain(shape);
+      const redacted = redactPayload(input) as Record<string | symbol, unknown>;
+      expect(Reflect.ownKeys(redacted).map(String).join(",")).not.toContain(shape);
+      expect(findSecrets(redacted)).toEqual([]);
+    }
+    const upload = redactPayload(benignFileForm);
+    expect(upload.get("upload")).toBe("[REDACTED]");
+    expect(upload.get("page")).toBe("2");
+    expect(findSecrets(upload)).toEqual([]);
+  });
+
+  it("keeps benign containers byte-identical, typed, and unflagged", () => {
+    const form = new FormData();
+    form.append("page", "2");
+    form.append("region", "eu");
+    const cases: Array<[string, unknown]> = [
+      ["map", new Map([["page", 2], ["token_count", 42], ["author", "ada"]])],
+      ["set", new Set(["alpha", "beta", 3])],
+      ["url", new URL("https://example.com/cb?page=2&region=eu")],
+      ["params", new URLSearchParams("page=2&token_count=42")],
+      ["headers", new Headers({ "x-request-id": "r1", "content-type": "application/json" })],
+      ["form", form],
+      ["error", new Error("request failed with status 500")],
+      ["date", new Date("2026-01-01T00:00:00.000Z")],
+      ["regexp", new RegExp("^page-\\d+$", "i")],
+      ["uint8 text", new TextEncoder().encode("hello world, page 2")],
+      ["uint8 binary", new Uint8Array([0, 159, 146, 150, 255, 1, 2, 3])],
+      ["float array", new Float64Array([1.5, 2.5, 3.5])],
+      ["byte array text", [...new TextEncoder().encode("hello world!")]],
+      ["telemetry array", [12, 34, 56, 78, 90, 11, 22, 33]],
+      ["serialized buffer", { type: "Buffer", data: [...new TextEncoder().encode("hello world!")] }],
+      ["json string", JSON.stringify({ page: 2, token_count: 42, author: "ada" })],
+      ["json string spaced", '{ "page" : 2, "region" : "eu" }'],
+      ["json in prose", 'config={"page":2,"region":"eu"} done'],
+      ["brace prose", "use {curly} and [brackets] for grouping, page 2"],
+      ["field names as keys", { api_key: "[REDACTED]", token_count: 42, author: "ada" }],
+      ["symbol benign", { [Symbol("page")]: 2, region: "eu" }],
+      ["non-enumerable benign", Object.defineProperty({ page: 2 }, "region", { value: "eu", enumerable: false })],
+      ["nested plain", { outer: { page: 2, items: [1, 2, 3], label: "hello" } }],
+    ];
+    for (const [name, input] of cases) {
+      expect(findSecrets(input), name).toEqual([]);
+      const redacted = redactPayload(input);
+      expect(Object.prototype.toString.call(redacted), name).toBe(Object.prototype.toString.call(input));
+      expect(serialized(redacted), name).toBe(serialized(input));
+    }
+  });
+});
+
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
     const { ESLint, js, tseslint } = await loadEslintTools();
