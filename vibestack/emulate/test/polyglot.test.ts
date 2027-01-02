@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin payhip-printful-printify SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-payhip-printful-printify-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.payhip.Client", "import com.printful.Client", "import com.printify.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["payhip", "printful", "printify"]);
+  });
+});
