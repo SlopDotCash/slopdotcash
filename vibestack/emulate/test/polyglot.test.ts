@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin wordpress-storyblok-prismic SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-wordpress-storyblok-prismic-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.wordpress.Client", "import com.storyblok.Client", "import com.prismic.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["prismic", "storyblok", "wordpress"]);
+  });
+});
