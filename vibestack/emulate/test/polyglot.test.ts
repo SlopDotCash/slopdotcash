@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names shopify-medusa-saleor hosts", () => {
+    const root = makeTempDir("vs-emu-shopify-medusa-saleor-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.shopify.com\";", "export const u1 = \"https://api.medusa.com\";", "export const u2 = \"https://api.saleor.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["medusa", "saleor", "shopify"]);
+  });
+});
