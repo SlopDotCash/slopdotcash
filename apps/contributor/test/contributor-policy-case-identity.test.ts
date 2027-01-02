@@ -33,6 +33,22 @@ describe("trustedArtifacts opaque-upload identity", () => {
     expect(planned.limits.every((limit) => limit.status === "artifact-conflict")).toBe(true);
   });
 
+  it("reads owner and repository case variants of one release asset as one artifact", () => {
+    const text = [
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/shot.png",
+      "https://github.com/slopdotcash/SLOPDOTCASH/releases/download/pr-evidence/shot.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(1);
+  });
+
+  it("keeps release assets with case-distinct filenames distinct", () => {
+    const text = [
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/shot.png",
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/Shot.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(2);
+  });
+
   it("keeps distinct uploads distinct", () => {
     const other = "https://github.com/user-attachments/assets/bbbbbbbb-1111-2222-3333-444444444444";
     expect(trustedArtifacts(`${lower}\n${other}`, [])).toHaveLength(2);
