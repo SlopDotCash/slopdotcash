@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees docker-podman-aftership SDK imports", () => {
+    const root = makeTempDir("vs-emu-docker-podman-aftership-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"docker\";", "import x1 from \"podman\";", "import x2 from \"aftership\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aftership", "docker", "podman"]);
+  });
+});
