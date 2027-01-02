@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift boomcaster-cleanfeed-sessionwire SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-boomcaster-cleanfeed-sessionwire-");
+    writeFiles(root, {
+      "src/App.swift": ["import Boomcaster", "import Cleanfeed", "import Sessionwire"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boomcaster", "cleanfeed", "sessionwire"]);
+  });
+});
