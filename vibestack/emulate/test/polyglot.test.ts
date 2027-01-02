@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names mux-bunnycdn-cloudinary hosts", () => {
+    const root = makeTempDir("vs-emu-mux-bunnycdn-cloudinary-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.mux.com\";", "export const u1 = \"https://api.bunnycdn.com\";", "export const u2 = \"https://api.cloudinary.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bunnycdn", "cloudinary", "mux"]);
+  });
+});
