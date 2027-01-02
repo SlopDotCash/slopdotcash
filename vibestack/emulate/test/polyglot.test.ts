@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin gelato-miro-figma SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-gelato-miro-figma-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.gelato.Client", "import com.miro.Client", "import com.figma.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["figma", "gelato", "miro"]);
+  });
+});
