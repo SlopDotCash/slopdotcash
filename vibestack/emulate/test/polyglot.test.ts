@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin pulumi-terraform-ansible SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-pulumi-terraform-ansible-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.pulumi.Client", "import com.terraform.Client", "import com.ansible.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ansible", "pulumi", "terraform"]);
+  });
+});
