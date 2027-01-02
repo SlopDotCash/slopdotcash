@@ -1143,7 +1143,9 @@ export class FaultRpc {
         const armed = this.armed;
         if (armed && call.method === armed.send && armed.match(call)) {
           this.armed = null;
-          this.lookupsToFail = [...armed.lookups];
+          // Append: lookups still pending from an earlier lost response
+          // must keep failing, not be dropped by this second loss.
+          this.lookupsToFail.push(...armed.lookups);
           await armed.onLoss(call, body);
           return new Response("simulated lost response", { status: 503 });
         }
