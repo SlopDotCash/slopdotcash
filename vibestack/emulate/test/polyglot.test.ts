@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees soniox-lumen5-colossyan SDK imports", () => {
+    const root = makeTempDir("vs-emu-soniox-lumen5-colossyan-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"soniox\";", "import x1 from \"lumen5\";", "import x2 from \"colossyan\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["colossyan", "lumen5", "soniox"]);
+  });
+});
