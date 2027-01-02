@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees expressionengine-octobercms-statamic SDK imports", () => {
+    const root = makeTempDir("vs-emu-expressionengine-octobercms-statamic-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"expressionengine\";", "import x1 from \"octobercms\";", "import x2 from \"statamic\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["expressionengine", "octobercms", "statamic"]);
+  });
+});
