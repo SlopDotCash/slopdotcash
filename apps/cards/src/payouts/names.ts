@@ -34,7 +34,13 @@ function covers(first: readonly string[], second: readonly string[]): boolean {
   const [short, long] = first.length <= second.length ? [first, second] : [second, first];
   if (short.length === 0) return false;
   if (short.length === 1 && long.length > 1) return false;
-  return short.every((word) => long.some((other) => word === other || oneLetterApart(word, other)));
+  const used = new Set<number>();
+  return short.every((word) => {
+    const at = long.findIndex((other, index) => !used.has(index) && (word === other || oneLetterApart(word, other)));
+    if (at < 0) return false;
+    used.add(at);
+    return true;
+  });
 }
 
 /** @throws {never} */
