@@ -162,6 +162,25 @@ pure def lawWalletSessionReadsOnlyEarnings(tool: McpTool): bool =
   toolAdmitsWalletSession(tool) implies tool == CheckEarnings
 ```
 
+### find_funded_work takes one optional paysIn argument and refuses any other
+
+`find_funded_work` with no argument answers the whole discovery list. With
+`paysIn` set to `stablecoin`, `project-token`, `external-prize` or
+`security-award` it keeps the rows whose `pays_in` is that value, by the
+publication rule "Each discovery row says what the project pays in, and a
+reader may ask for stablecoin pools only". Another argument, or another value,
+answers JSON-RPC `-32602` and lists nothing.
+
+```quint
+type PaysInArgument = NoPaysIn | KnownPaysIn | UnknownPaysIn
+pure def fundedWorkArgumentsAccepted(paysIn: PaysInArgument, otherArguments: int): bool =
+  otherArguments == 0 and paysIn != UnknownPaysIn
+pure def lawUnknownArgumentRefused(paysIn: PaysInArgument, otherArguments: int): bool =
+  otherArguments > 0 implies not(fundedWorkArgumentsAccepted(paysIn, otherArguments))
+pure def lawNoArgumentStillAccepted(paysIn: PaysInArgument): bool =
+  paysIn == NoPaysIn implies fundedWorkArgumentsAccepted(paysIn, 0)
+```
+
 ### Project skill and discovery reads through MCP obey the exact publication gate
 
 `find_funded_work` serves only projects that pass `discoverable` in

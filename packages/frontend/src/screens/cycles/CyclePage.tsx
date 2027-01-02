@@ -375,7 +375,7 @@ export function CyclePage(props: CyclePageProps) {
   const record =
     findHistoricalProject(registry.value, route.projectId) ??
     historicalProjects(registry.value).find((entry) => typeof entry.slug === "string" && entry.slug.toLowerCase() === wanted);
-  if (record === undefined) return <ProjectNotFound />;
+  if (record === undefined) return <ProjectNotFound segment={route.projectId} />;
   const project = projectOf(record);
   if (project === undefined) return <ProjectsUnavailable message="This project's record could not be read." />;
   return <Archived key={`${route.projectId}\n${route.cycleId}`} found={{ props, boot: registry.value, project, period, section, sectionReads: sectionReads.value, reads: reads.value }} />;

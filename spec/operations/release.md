@@ -146,7 +146,11 @@ collection, source counts, immutable identities and source-specific
 timestamps. Operator decision, 21 December 2026: a release registry read that
 meets a 5xx, a 429, a lost connection or a timeout is made again in place at
 most four times, after 2, 10, 30 and 60 seconds, and any other refusal stops the
-release at once. An explicit manual release of either environment may instead
+release at once. The release reads the registry with the operator key, and a
+list marked `partial` stops it ([on Slop](../backend/listing.md#story-show-only-projects-that-pay)).
+The registry snapshot it builds and scores with holds every project; the
+`/data/project-registry.json` it publishes holds the public list and the records
+of the rest. An explicit manual release of either environment may instead
 retain the last verified snapshot its own environment published, with
 original history, timestamps and record counts (`use_published_data`). A snapshot from another environment or
 bootstrap data never qualifies. A manual production release with

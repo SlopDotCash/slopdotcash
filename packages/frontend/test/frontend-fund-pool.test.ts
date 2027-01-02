@@ -23,7 +23,7 @@ const now = Date.parse("2026-12-24T17:00:00Z");
 const caps = (...amounts: ReadonlyArray<number>) => amounts.map((cap) => ({ cap: usd(cap), locked: usd(0) }));
 const lockedAt = (...pairs: ReadonlyArray<readonly [cap: number, locked: number]>) => pairs.map(([cap, locked]) => ({ cap: usd(cap), locked: usd(locked) }));
 const vault = { exists: true, locks: false, startedEarlier: true, startRead: true, free: usd(0), openLocked: usd(0) };
-const january: FundFacts = { display: "PointsOnly", months: caps(0, 1000, 1000, 1000), priorOwed: usd(0), walletConfirmed: true, vault };
+const january: FundFacts = { display: "PointsOnly", months: caps(0, 1000, 1000, 1000), priorOwed: usd(0), walletConfirmed: true, vault, onHolding: false };
 const noVault = { ...vault, exists: false };
 const locks = { ...vault, locks: true };
 const covered: FundFacts = { ...january, vault: { ...locks, free: usd(1000) } };
@@ -118,6 +118,33 @@ describe("the month and the money it needs", () => {
     expect(nextStep(short)).toBe("StepDeposit");
     expect(nextStep(after(3_000_000_000n))).toBe("StepComplete");
     expect(fromAmount(missing({ ...lockedJanuary, priorOwed: usd(1000) }, 1))).toBe(0n);
+  });
+
+  it("aims at an unfunded January in a vault that was there before it, and says from which day it counts until the 12th", () => {
+    const vaultRow = (free: bigint) => row({ freeBalance: free, monthStarts: [startOf("2026-12"), startOf("2027-01")] });
+    const early = Date.parse("2027-01-06T12:00:00Z");
+    const empty = known(factsOf({ vaultRow: vaultRow(0n), nowMs: early }));
+    expect(targetsNow(empty)).toBe(true);
+    expect(fromAmount(missing(empty, 1))).toBe(1_000_000_000n);
+    expect(deadlineText(empty, early, "UTC")).toBe("January counts from January 12 once the full amount is in.");
+    const paidIn = toldOf({ facts: known(factsOf({ vaultRow: vaultRow(1_000_000_000n), nowMs: early })), asset: undefined, nowMs: early, timeZone: "UTC" });
+    expect(paidIn.thisMonth).toEqual({ text: "The money is in. January counts from January 12.", funded: false });
+    const live = Date.parse("2027-01-12T00:00:00Z");
+    expect(known(factsOf({ vaultRow: vaultRow(1_000_000_000n), nowMs: live })).display).toBe("PoolFunded");
+    expect(deadlineText(known(factsOf({ vaultRow: vaultRow(0n), nowMs: live })), live, "UTC")).toBe("January counts as soon as the full amount is in.");
+  });
+
+  it("asks a vault with locks for no lock once holding counts, and keeps last month's unpaid amount in it", () => {
+    const live = Date.parse("2027-02-01T12:00:00Z");
+    const pledges = [{ period: month("2027-01"), amount: 400_000_000n, open: true }];
+    const february = (free: bigint) => known(factsOf({ vaultRow: row({ freeBalance: free, openPledgedGross: 400_000_000n, pledges, monthStarts: [startOf("2027-01"), startOf("2027-02")] }), nowMs: live }));
+    const short = february(1_500_000_000n);
+    expect(short.display).toBe("PointsOnly");
+    expect(fromAmount(missing(short, 1))).toBe(500_000_000n);
+    expect(nextStep(short)).toBe("StepDeposit");
+    const held = february(2_000_000_000n);
+    expect(held.display).toBe("PoolFunded");
+    expect(nextStep(february(3_000_000_000n))).toBe("StepComplete");
   });
 
   it("stays exact for a token with 18 decimals", () => {

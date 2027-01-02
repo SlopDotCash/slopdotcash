@@ -33,6 +33,7 @@ function projectRevision(n: Notice): NoticePresentation {
   if (n.eventKey.startsWith("recruiting-intro:")) return present(n.subject, "Recruiting introduction", "Manage recruiting settings");
   if (n.eventKey.startsWith(reportQueueKey)) return present(n.subject, "Reports are waiting", "Open Inbox");
   if (n.eventKey.startsWith("backlog-rule:")) return present(n.subject, n.eventKey.includes(":out:") ? "Out of rotation" : "Backlog notice", "Open settings");
+  if (n.eventKey.startsWith("on-slop:")) return present(n.subject, n.eventKey.endsWith(":off") ? "Not on Slop" : "Fund this month to stay on Slop", "Fund this project");
   return present(n.subject, "Settings changed", "Open project");
 }
 

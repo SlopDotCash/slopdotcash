@@ -1,7 +1,8 @@
 import { assert, layer } from "@effect/vitest"
 import type { D1Database, Fetcher } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { deploymentTier } from "@repo/platform/config"
+import { D1, RowMismatch, d1, rows, sql } from "@repo/platform/d1"
 import { noRetry } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
 import { outboundVia } from "@repo/platform/http"
@@ -9,7 +10,12 @@ import { type Handler, database, migrate, startWorker } from "@repo/platform/tes
 import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
+import { type PoolMonthFacts, PoolMonthFunding } from "@repo/ports/settlement"
+import { onSlopStartsAtHours } from "../gen/backend__listing.ts"
+import { registryReaders } from "../src/listing/placement.vibe"
+import { RegistryManifestsLive } from "../src/projects/live.vibe"
 import { refreshMergeActivity } from "../src/projects/mergeActivity/job.vibe"
+import { onSlopPreviewDetail, sendOnSlopNotices } from "../src/projects/onSlopNotices.vibe"
 import { mergeActivityAnswer } from "../src/projects/mergeActivity/routes.vibe"
 
 const hour = 3_600_000
@@ -280,5 +286,51 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
     try Effect.try(() => assert.deepStrictEqual(capNotices.map((row) => ({ event_key: row.event_key, subject: row.subject })), [
       { event_key: "backlog-rule:cap-judged:out:backlog:2026-11-20T00:00:00.000Z", subject: "cap-judged" },
     ]))
+  })
+
+  it.effect('The owner hears once before the rule starts and once for each month the project comes off Slop, and never on an unusable read (spec/backend/listing.md, "The owner hears once before the rule starts and once for each month the project comes off Slop")', () => effect {
+    const { clock } = try World
+    const pool = { reward: { kind: "monthly-pool", monthlyCapMinor: "500000000" }, steward: { github: { actorId: "1", login: "member-1", type: "User" } } }
+    try project("slop-unfunded", "active", [`${owner}/slop-unfunded`], "community", pool)
+    try project("slop-funded", "active", [`${owner}/slop-funded`], "community", pool)
+    try project("slop-retired", "paused", [`${owner}/slop-retired`], "retired", pool)
+    const reading: { current: "Facts" | "Fail"; funded: ReadonlyArray<string>; held: boolean } = { current: "Fail", funded: ["slop-funded"], held: false }
+    const facts = (funded: boolean): PoolMonthFacts => {
+      const free = funded ? [0, 0, 500] : [0]
+      return { read: "PoolCurrent", monthlyPool: true, period: 202611, amount: [0, 0, 500], priorAmount: [0], priorPending: false, freeNow: free, monthStartRead: true, freeAtStart: free, withdrawnSince: false, pledgeSupport: false, pledged: [0], hour: Math.floor(clock.now() / hour), freeAll: free, earlierAmount: [0, 0, 500], lockedElsewhere: [0], heldSinceStart: funded || reading.held ? [0, 0, 500] : [0] }
+    }
+    const pools = Layer.succeed(PoolMonthFunding, {
+      facts: (projects) => effect {
+        if (reading.current === "Fail") throw new RowMismatch({ text: "vault_snapshots", issue: "the planned funding read fails" })
+        return new Map(projects.map((each) => [each.projectId, facts(reading.funded.includes(each.projectId))] as const))
+      },
+    } satisfies PoolMonthFunding.Shape)
+    const db = try D1
+    const services = Layer.mergeAll(clock.layer, pools, deploymentTier("production"), registryReaders({ OPERATOR_FEED_TOKEN: "operator-key-for-the-notice-journey" }), Layer.provide(RegistryManifestsLive, Layer.succeed(D1, db)))
+    const sentNow = effect () => {
+      provide services { try sendOnSlopNotices() }
+      return (try rows(Notice, sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications WHERE event_key LIKE 'on-slop:slop-%' ORDER BY event_key`)).map((row) => [row.event_key, row.recipient_github_id, row.kind, row.action_path])
+    }
+    const untilStart = onSlopStartsAtHours * hour - clock.now()
+
+    const unread = try sentNow()
+    reading.current = "Facts"
+    const preview = try sentNow()
+    const again = try sentNow()
+    clock.advance(untilStart)
+    const off = try sentNow()
+    const offAgain = try sentNow()
+    const previewRow = ["on-slop:slop-unfunded:preview", "1", "project_revision", "/projects/slop-unfunded/fund"]
+    const offRow = ["on-slop:slop-unfunded:off:2027-01", "1", "project_revision", "/projects/slop-unfunded/fund"]
+    try Effect.try(() => assert.deepStrictEqual({ unread, preview, again, off, offAgain }, { unread: [], preview: [previewRow], again: [previewRow], off: [offRow, previewRow], offAgain: [offRow, previewRow] }))
+
+    clock.advance(31 * 24 * hour)
+    const staysOff = try sentNow()
+    reading.held = true
+    const lapsed = try sentNow()
+    const lapsedAgain = try sentNow()
+    const februaryRow = ["on-slop:slop-unfunded:off:2027-02", "1", "project_revision", "/projects/slop-unfunded/fund"]
+    try Effect.try(() => assert.deepStrictEqual({ staysOff, lapsed, lapsedAgain }, { staysOff: [offRow, previewRow], lapsed: [offRow, februaryRow, previewRow], lapsedAgain: [offRow, februaryRow, previewRow] }))
+    try Effect.try(() => assert.include(onSlopPreviewDetail, "From January 12, 2027"))
   })
 })

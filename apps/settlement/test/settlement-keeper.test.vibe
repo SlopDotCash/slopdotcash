@@ -197,10 +197,10 @@ effect function operatorConfig(rpcUrl: string, budget: Budget = {}, apiOrigin?: 
   }))
 }
 
-effect function keeperRun(text: string, execute = true) {
+effect function keeperRun(text: string, execute = true, separateJournal?: string) {
   const { journalPath, operator, clock } = try Bench
   const mode = execute ? "Execute" as const : "DryRun" as const
-  provide Layer.mergeAll(fileJournal(journalPath), outbound, operatorKey(() => operator.privateKey), operatorSolanaSeed(() => undefined), clock.layer) {
+  provide Layer.mergeAll(fileJournal(separateJournal ?? journalPath), outbound, operatorKey(() => operator.privateKey), operatorSolanaSeed(() => undefined), clock.layer) {
     try openKeeperStore()
     const config = try keeperConfig(text, undefined)
     const core = try keeperCore(try configuredStart(modelConfiguration(mode, config, 0), journalRegistry(try recordOf(IDENTITY_KEY), config)))
@@ -833,6 +833,27 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
         broadcasts: reads.some(({ call }) => call.method === "eth_sendRawTransaction"), nonce: try operatorNonce(),
       }, { outcome: "ok", requests: 2, sameRequest: true, waited: true, spaced: true, configuredEndpointUsed: false, broadcasts: false, nonce: before })
     }
+  }, 300_000)
+
+  it.effect('The keeper pays from the full registry its operator key reads and stops on a list that leaves projects out (spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found")', () => effect {
+    const { escrow, registryBody, scratch } = try Bench
+    const key = "keeper-key-for-the-registry-journey"
+    const json = (text: string) => new Response(text, { headers: { "content-type": "application/json" } })
+    const registry = try acquireRelease(promise(() => serve((request) => {
+      if (new URL(request.url).pathname === "/api/v1/projects") return Promise.resolve(json(request.headers.get("authorization") === `Bearer ${key}` ? registryBody : JSON.stringify({ schemaVersion: "1", projects: [], restrictions: [], partial: true })))
+      return Promise.resolve(json(holdsBody(request, holds) ?? "{}"))
+    })), (server) => promise(() => server.close()))
+    const config = try operatorConfig(escrow.chain.url, {}, new URL(registry.url).origin)
+    effect function runWith(settings: Readonly<Record<string, string>>) {
+      const exit = try Effect.exit(Effect.provide(keeperRun(config, false, `${scratch}/keeper-registry-key.sqlite`), ConfigProvider.layer(ConfigProvider.fromUnknown(settings))))
+      return exit._tag === "Success" ? exit.value.mode : (Cause.squash(exit.cause) as Error).message
+    }
+    const keyless = try runWith({})
+    const keyed = try runWith({ POINTS_PROTECTION_TOKEN: key })
+    try same({ keyless, keyed }, {
+      keyless: "The project list leaves out projects that are not on Slop; set POINTS_PROTECTION_TOKEN to the operator key to read every registered project",
+      keyed: "dry_run",
+    })
   }, 300_000)
 
   it.effect('The operator Worker answers only the internal tick, coalesces concurrent ticks into one run and reports a failed run with a fixed answer (spec/settlement/keeperLifecycle.md, "Public and wrong internal routes cannot start work"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/keeperDiagnostics.md, "An invocation exception reports only a fixed failure response"; spec/settlement/keeperRpc.md, "Only an absent override uses the originally configured endpoint")', () => effect {

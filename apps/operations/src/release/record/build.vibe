@@ -1,6 +1,7 @@
-// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+import { operatorReadHeaders } from "@repo/backend/operatorRead"
 import { type CycleSnapshotCounts, type JsonFetcher, type RecordSources, SOURCES, assembleLeaderboardManifest, discover, loadAll } from "./agg.ts"
-import { RECEIPTS_PAGE, type ReceiptItem, type ReceiptsBundle, type RpcCaller, heldOnLatest, loadReceipts } from "./receipts.ts"
+import { PROJECTS_URL, RECEIPTS_PAGE, type ReceiptItem, type ReceiptsBundle, type RpcCaller, heldOnLatest, loadReceipts } from "./receipts.ts"
 
 export const recordFile = "data/record.json"
 export const leaderboardFile = "data/leaderboard.json"
@@ -120,6 +121,7 @@ export effect function localLeaderboard(siteDir: string, leaderboardPath: string
 export interface BuildRecordInput {
   readonly fetchJson: JsonFetcher
   readonly fetchGitHub?: JsonFetcher
+  readonly fetchRegistry?: JsonFetcher
   readonly fetchBytes: (url: string) => Promise<Uint8Array>
   readonly rpcCall: RpcCaller
   readonly previous: StoredRecord | null
@@ -146,6 +148,7 @@ export async function buildRecord(input: BuildRecordInput): Promise<StoredRecord
     receipts = await loadReceipts(input.fetchJson, input.rpcCall, {
       previous: input.previous?.receipts ?? null,
       now,
+      ...(input.fetchRegistry === undefined ? {} : { fetchRegistry: input.fetchRegistry }),
     })
   } catch {
     receipts = input.previous?.receipts ?? { builtAt: null, items: [], confirmed: [] }
@@ -177,9 +180,10 @@ function httpFetchers(
   http: HttpClient.HttpClient,
   run: <A, E>(program: A!E) => Promise<A>,
   token: string,
+  operator: Readonly<Record<string, string>>,
 ) {
-  const read = async (url: string, timeoutMs: number) => {
-    const headers: Record<string, string> = { "user-agent": userAgent }
+  const read = async (url: string, timeoutMs: number, extra: Readonly<Record<string, string>> = {}) => {
+    const headers: Record<string, string> = { "user-agent": userAgent, ...extra }
     if (token !== "" && url.startsWith("https://api.github.com/")) {
       headers.authorization = `Bearer ${token}`
     }
@@ -200,6 +204,7 @@ function httpFetchers(
       const response = await read(url, fetchTimeoutMs)
       return run(response.json)
     },
+    fetchRegistry: async (url: string): Promise<unknown> => run((await read(url, fetchTimeoutMs, operator)).json),
     fetchBytes: async (url: string): Promise<Uint8Array> => {
       const response = await read(url, bytesTimeoutMs)
       return new Uint8Array(await run(response.arrayBuffer))
@@ -248,7 +253,7 @@ export effect function runRecordBuild(options: RunRecordBuildOptions) {
   }
   const http = try HttpClient.HttpClient
   const run = Effect.runPromiseWith(try Effect.context<never>())
-  const io = httpFetchers(http, run, options.token ?? "")
+  const io = httpFetchers(http, run, options.token ?? "", try operatorReadHeaders(new URL(PROJECTS_URL).origin))
   const previous = try readPrevious(io.fetchJson, options.previousUrls ?? previousRecords)
   const leaderboardPath = options.leaderboardPath ?? files.resolve(options.siteDir, leaderboardFile)
   const leaderboard = try localLeaderboard(options.siteDir, leaderboardPath)
@@ -260,6 +265,7 @@ export effect function runRecordBuild(options: RunRecordBuildOptions) {
         try: () => buildRecord({
           fetchJson: io.fetchJson,
           fetchGitHub: io.fetchJson,
+          fetchRegistry: io.fetchRegistry,
           fetchBytes: io.fetchBytes,
           rpcCall: io.rpcCall,
           previous,

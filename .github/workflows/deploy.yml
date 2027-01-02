@@ -420,6 +420,8 @@ jobs:
         run: node apps/operations/dist/programs/main.js release coverage "$SLOP_RELEASE_ENVIRONMENT"
 
       - name: Snapshot the D1 project registry for ingestion
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: |
           set -euo pipefail
           node apps/operations/dist/programs/main.js release registry "$SLOP_RELEASE_ENVIRONMENT" "$BUNDLE"
@@ -584,7 +586,7 @@ jobs:
           SLOP_LOCAL_GIT_DIR: ${{ steps.local_git.outputs.directory }}
           SLOP_DEFER_RETAINED_ATTRIBUTION: ${{ inputs.defer_retained_attribution == true && '1' || '' }}
           SLOP_COLLECT_PROGRESS_S: "300"
-          POINTS_PROTECTION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.POINTS_PROTECTION_TOKEN || '' }}
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
         run: |
           set -euo pipefail
@@ -758,6 +760,7 @@ jobs:
       - name: Generate live contributor profiles
         if: inputs.use_published_data != true
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           COLLECTOR_APP_CLIENT_ID: ${{ steps.collector-token.outputs.installation-id && vars.COLLECTOR_APP_CLIENT_ID || '' }}
           COLLECTOR_APP_PRIVATE_KEY: ${{ steps.collector-token.outputs.installation-id && secrets.COLLECTOR_APP_PRIVATE_KEY || '' }}
           COLLECTOR_APP_INSTALLATION_ID: ${{ steps.collector-token.outputs.installation-id }}
@@ -799,6 +802,7 @@ jobs:
         id: restored_ledger
         if: inputs.use_published_data == true
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           DATA_FROM_RUN: ${{ inputs.data_from_run || '' }}
         run: |
           set -euo pipefail
@@ -831,6 +835,8 @@ jobs:
           node apps/points/dist/programs/main.js profiles extend "$RUNNER_TEMP/published-profiles.json"
 
       - name: Bind the registry and GitHub collections
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: |
           set -euo pipefail
           if [ "${{ inputs.use_published_data == true }}" = true ]; then
@@ -871,6 +877,7 @@ jobs:
 
       - name: Build the public record
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           SLOP_RECORD_BUILD: ${{ github.event_name != 'pull_request' && '1' || '0' }}
           SLOP_RECORD_GITHUB_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: node apps/operations/dist/programs/main.js release record "$BUNDLE/site" "$BUNDLE/site/data/leaderboard.json"
@@ -898,7 +905,11 @@ jobs:
           cp apps/security/sandbox/.build/merge.mjs "$BUNDLE/apps/security/sandbox/.build/merge.mjs"
 
       - name: Publish the global skills, discovery index and sitemap
-        run: node apps/contributor/dist/programs/main.js site --out "$BUNDLE/site" --registry "$BUNDLE/registry/snapshot.json"
+        run: |
+          set -euo pipefail
+          listed="$BUNDLE/site/data/project-registry.json"
+          if [ ! -f "$listed" ]; then listed="$BUNDLE/registry/snapshot.json"; fi
+          node apps/contributor/dist/programs/main.js site --out "$BUNDLE/site" --registry "$listed"
 
       - name: Publish the scanner input list of this commit
         run: node apps/security/dist/programs/main.js scanner-inputs --out "$BUNDLE/site"
@@ -1694,6 +1705,7 @@ jobs:
 
       - name: Collect a fresh contributor profile census
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           COLLECTOR_APP_CLIENT_ID: ${{ steps.collector-token.outputs.installation-id && vars.COLLECTOR_APP_CLIENT_ID || '' }}
           COLLECTOR_APP_PRIVATE_KEY: ${{ steps.collector-token.outputs.installation-id && secrets.COLLECTOR_APP_PRIVATE_KEY || '' }}
           COLLECTOR_APP_INSTALLATION_ID: ${{ steps.collector-token.outputs.installation-id }}

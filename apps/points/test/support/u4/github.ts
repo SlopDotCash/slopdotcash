@@ -136,3 +136,19 @@ export function servedRegistry(body: unknown): Served {
     },
   };
 }
+
+/** @throws {never} */
+export function keyedRegistry(body: { readonly projects: ReadonlyArray<unknown> }, key: string): { readonly fetcher: Served["fetcher"]; readonly offers: ReadonlyArray<string | null> } {
+  const offers: Array<string | null> = [];
+  return {
+    offers,
+    fetcher: {
+      fetch: (request) => {
+        const offered = request.headers.get("authorization");
+        offers.push(offered);
+        const answer = offered === `Bearer ${key}` ? body : { ...body, projects: body.projects.slice(0, 1), restrictions: [], partial: true };
+        return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } }));
+      },
+    },
+  };
+}

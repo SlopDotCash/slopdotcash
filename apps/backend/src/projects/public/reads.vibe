@@ -2,7 +2,7 @@
 import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import type { ProjectFacts } from "../../listing/view.vibe"
 
-schema ListedRow { id: string; revision: number; manifest: string }
+schema ListedRow { id: string; revision: number; manifest: string; listing_tier: string | null }
 schema RevisionListRow { project_id: string; revision: number; manifest: string; manifest_sha256: string; reason: string; created_at: string }
 schema ProjectReadRow { id: string; revision: number; manifest: string; manifest_sha256: string; updated_at: string; listing_tier: string | null; skill_source: string | null; contribution: string | null }
 schema ReceiptRow { manifest: string; manifest_sha256: string }
@@ -17,7 +17,8 @@ export effect function manifestJson(text: string, label: string) {
 }
 
 export effect function listedProjects() {
-  return try rows(ListedRow, sql`SELECT id, revision, manifest FROM projects WHERE json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY id`)
+  const found = try rows(ListedRow, sql`SELECT id, revision, manifest, json_extract(manifest, '$.listingTier') AS listing_tier FROM projects WHERE json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY id`)
+  return found.map((row) => ({ id: row.id, revision: row.revision, manifest: row.manifest, listingTier: row.listing_tier ?? "", skillSource: null, contribution: false }) satisfies ProjectFacts)
 }
 
 export effect function listedRevisions() {
@@ -53,4 +54,11 @@ export effect function projectRead(projectId: string) {
 
 export effect function storedRevision(projectId: string, revision: number) {
   return try first(ReceiptRow, sql`SELECT manifest, manifest_sha256 FROM project_revisions WHERE project_id = ${projectId} AND revision = ${revision} AND json_extract(manifest, '$.listingTier') IS NOT 'unlisted'`)
+}
+
+schema NamedRow { id: string }
+
+export effect function projectNamed(segment: string) {
+  const row = try first(NamedRow, sql`SELECT id FROM projects WHERE (id = ${segment} OR json_extract(manifest, '$.slug') = ${segment}) AND json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY id <> ${segment}, id LIMIT 1`)
+  return row?.id
 }

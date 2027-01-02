@@ -13,6 +13,8 @@ import { pages } from "@repo/platform/worker"
 import { noticePorts } from "@repo/operations/live"
 import { type SecurityEnv, enforcementPorts, security, securityBindings } from "@repo/security/live"
 import { traceServices } from "@repo/contributor/live"
+import type { RegistryManifest } from "@repo/ports/backend"
+import { type PoolMonthFacts, PoolMonthFunding } from "@repo/ports/settlement"
 import { contributorAudience } from "../../../src/live.vibe"
 
 declare const caches: CacheStorage
@@ -23,11 +25,28 @@ interface Env extends RoleVars, BackendVars, SecurityEnv {
   readonly PAYOUT_HOLDS_ON?: string
 }
 
+schema VaultedEscrow { readonly deployments: ReadonlyArray<Schema.Unknown> }
+schema Vaulted { readonly escrow: VaultedEscrow }
+
+const vaulted = Schema.decodeUnknownOption(Schema.fromJsonString(Vaulted))
+
+export function vaultedFunding(projects: ReadonlyArray<RegistryManifest>, now: number): ReadonlyMap<string, PoolMonthFacts> {
+  const period = Number(new Date(now).toISOString().slice(0, 7).replace("-", ""))
+  return new Map(projects.map((project) => {
+    const funded = Option.isSome(vaulted(project.manifest)) ? [1] : [0]
+    return [project.projectId, { read: "PoolCurrent", monthlyPool: project.manifest.includes('"monthly-pool"'), period, amount: [1], priorAmount: [0], priorPending: false, freeNow: funded, monthStartRead: true, freeAtStart: funded, withdrawnSince: false, pledgeSupport: false, pledged: [0], hour: 0, freeAll: funded, earlierAmount: [0], lockedElsewhere: [0], heldSinceStart: funded }] as const
+  }))
+}
+
+const vaultedPools = Layer.succeed(PoolMonthFunding, {
+  facts: (projects) => effect { return vaultedFunding(projects, try Clock.currentTimeMillis) },
+} satisfies PoolMonthFunding.Shape)
+
 function services(env: Env) {
   const base = Layer.mergeAll(d1(env.SLOP_DB), webCrypto, outbound, edgeCache(caches), rolesFrom(env))
   const reads = Layer.provide(github({ token: Redacted.make(env.SLOP_GITHUB_READ_TOKEN), userAgent: "slop-points-backend-routes" }), outbound)
   const notices = Layer.provideMerge(Layer.merge(noticePorts, contributorAudience), base)
-  const shell = Layer.provideMerge(Layer.mergeAll(CallerLive, backendServices(env), securityBindings(env), traceServices(env), reads), notices)
+  const shell = Layer.provideMerge(Layer.mergeAll(CallerLive, backendServices(env), securityBindings(env), traceServices(env), reads, vaultedPools), notices)
   const holds = env.PAYOUT_HOLDS_ON === "1" ? Layer.succeed(PayoutHoldSwitch, { on: true }) : Layer.empty
   return Layer.provideMerge(enforcementPorts, Layer.merge(shell, holds))
 }

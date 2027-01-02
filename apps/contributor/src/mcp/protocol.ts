@@ -83,15 +83,25 @@ interface McpToolDefinition {
   };
 }
 
+export const paysInChoices = ["stablecoin", "project-token", "external-prize", "security-award"] as const;
+
+export const FindFundedWorkArgs = Schema.Struct({ paysIn: Schema.optionalKey(Schema.Literals(paysInChoices)) });
+
 export const mcpTools: ReadonlyArray<McpToolDefinition> = [
   {
     name: "find_funded_work",
     title: "Find funded work",
     description:
-      "List cleared, active, funded Slop projects with published skills and open intake, matching /.well-known/slop/projects.json.",
+      "List cleared, active, funded Slop projects with published skills and open intake, matching /.well-known/slop/projects.json. Each row says what it pays in; pass paysIn to keep one kind.",
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: {
+        paysIn: {
+          type: "string",
+          enum: [...paysInChoices],
+          description: "Optional. Keep only projects that pay in this: a stablecoin pool, a project-token pool, an outside prize or a paid security program.",
+        },
+      },
       additionalProperties: false,
     },
     annotations: {

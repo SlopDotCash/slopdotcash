@@ -1,0 +1,73 @@
+// spec/backend/listing.md, "The owner hears once before the rule starts and once for each month the project comes off Slop"; spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"
+import { isoAt } from "@repo/platform/clock"
+import { D1, rows, sql } from "@repo/platform/d1"
+import { RegistryManifests, type RegistryManifest } from "@repo/ports/backend"
+import { noticeMark, noticeUnsent, onSlopNotice, onSlopNoticeKind, onSlopStartsAtHours, wasOnSlop } from "../../gen/backend__listing.effect.vibe"
+import { type FundingRead, fundingRead, poolFactsFor, securityOpen, utcMonth } from "../listing/monthListing.vibe"
+import { placementHours } from "../listing/placement.vibe"
+import { manifestJson } from "./public/reads.vibe"
+import { noticeFor } from "./ownerNotice.vibe"
+
+schema SentKey { event_key: string }
+schema Registered { id: string; created_at: string }
+schema ClosedTier { readonly listingTier: "retired" }
+
+export interface OnSlopNotice {
+  readonly projectId: string
+  readonly eventKey: string
+  readonly detail: string
+}
+
+const hourMs = 3_600_000
+const keyPrefix = "on-slop:"
+const closedTier = Schema.is(ClosedTier)
+const startDay = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(onSlopStartsAtHours * hourMs)
+
+export const onSlopPreviewDetail = `From ${startDay}, only projects with money for this month are on Slop. Yours has none yet, so its page and its listing would come down that day. Put this month's amount in its vault before then and it stays. It comes back by itself whenever a month is funded. Contributors keep their merged work and any payout due.`
+export const onSlopOffDetail = "Your project is not on Slop right now, because its vault does not hold this month's amount. Its page and its listing are down. Put this month's amount in the vault and it comes back by itself. Contributors keep their merged work and any payout due."
+
+export effect function onSlopNotices(projects: ReadonlyArray<RegistryManifest>, funding: FundingRead, registeredAt: ReadonlyMap<string, number>, sent: ReadonlySet<string>, now: number, hours: number) {
+  const notices: OnSlopNotice[] = []
+  for (const project of projects) {
+    const manifest = try manifestJson(project.manifest, `project ${project.projectId}`)
+    const pool = poolFactsFor(funding, project, manifest, now)
+    const key = `${keyPrefix}${project.projectId}:`
+    const sentKeys = [...sent].filter((eventKey) => eventKey.startsWith(key)).map((eventKey) => eventKey.slice(key.length))
+    const registeredBefore = (registeredAt.get(project.projectId) ?? now) < onSlopStartsAtHours * hourMs
+    const wasOn = wasOnSlop(pool, registeredBefore, sentKeys.some((name) => name.startsWith("off:")))
+    const kind = closedTier(manifest) ? "" : onSlopNoticeKind(onSlopNotice({ securityOpen: securityOpen(manifest, now), pool }, hours, wasOn))
+    const month = utcMonth(now)
+    const keys = { preview: "preview", off: `off:${month}` }
+    const period = Number(month.replace("-", ""))
+    const marks = [...(sentKeys.includes(keys.preview) ? [noticeMark("preview", period)] : []), ...(sentKeys.includes(keys.off) ? [noticeMark("off", period)] : [])]
+    if (noticeUnsent(kind, period, marks)) notices.push({ projectId: project.projectId, eventKey: `${key}${kind === "off" ? keys.off : keys.preview}`, detail: kind === "off" ? onSlopOffDetail : onSlopPreviewDetail })
+  }
+  return notices
+}
+
+export effect function sendOnSlopNotices() {
+  const projects = try (try RegistryManifests).current()
+  const funding = try fundingRead(projects)
+  if (funding === undefined) return 0
+  const now = try Clock.currentTimeMillis
+  const sent = new Set((try rows(SentKey, sql`SELECT DISTINCT event_key FROM notifications WHERE event_key >= ${keyPrefix} AND event_key < 'on-slop;'`)).map((row) => row.event_key))
+  const registered = new Map((try rows(Registered, sql`SELECT id, created_at FROM projects`)).map((row) => [row.id, Date.parse(row.created_at)] as const))
+  const notices = try onSlopNotices(projects, funding, registered, sent, now, try placementHours())
+  const db = try D1
+  const at = try isoAt(now)
+  for (const notice of notices) try db.run(noticeFor({ ...notice, prefix: `${keyPrefix}${notice.projectId}:`, page: "fund", at }))
+  return notices.length
+}
+
+const sweep = { nextAt: 0 }
+const sweepMillis = 600_000
+
+export effect function sweepOnSlopNotices() {
+  const now = try Clock.currentTimeMillis
+  if (now < sweep.nextAt) return
+  sweep.nextAt = now + sweepMillis
+  sendOnSlopNotices() catch effect (error) => {
+    try Effect.logError("on Slop notices failed", error._tag)
+    return 0
+  }
+}

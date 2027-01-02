@@ -1,15 +1,19 @@
-// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/backend/revisionReceipts.md, "A revision receipt serves manifest text whose SHA-256 equals the approved revision digest"; spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision"; spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/backend/listing.md, "The owner and a sponsor can still open a project that is not on Slop to fund it"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/backend/revisionReceipts.md, "A revision receipt serves manifest text whose SHA-256 equals the approved revision digest"; spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision"; spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"
 import { sha256Hex } from "@repo/platform/crypto"
 import { handleRaw, json } from "@repo/platform/http"
 import { type Cache, cacheControl } from "@repo/platform/route"
-import { type FundingSource, publicProject, publicProjects, publicRevisions, revisionReceipt } from "../../client/projects.vibe"
+import { type FundingSource, fundingRecord, projectRecords, publicProject, publicProjects, publicRevisions, revisionReceipt } from "../../client/projects.vibe"
 import { getProjectRevisionsByIdByRevision, getProjects, getProjectsById } from "../../client/refusals.vibe"
 import { PublicSecurity } from "@repo/ports/security"
-import { publicReadOf, publicRestrictions, restrictedMessage, restrictionOf, skillsPublished, sourceOf, standing } from "../../listing/view.vibe"
+import { type Reader, fundingRecordServed, inProjectList, listIsPartial, shownRead } from "../../../gen/backend__listing.effect.vibe"
+import { utcMonth } from "../../listing/monthListing.vibe"
+import { asRegistryManifest, isOnSlop, operatorReads, placementOf, publicReadsOf } from "../../listing/placement.vibe"
+import { type StoredProject, publicReadOf, publicRestrictions, restrictedMessage, restrictionOf, skillsPublished, sourceOf, standing } from "../../listing/view.vibe"
 import { ProjectFeedRoutes } from "../feed/routes.vibe"
 import { MergeActivityRoutes } from "../mergeActivity/routes.vibe"
 import { cachedPublic } from "./cache.vibe"
-import { listedProjects, listedRevisions, manifestJson, projectRead, storedRevision } from "./reads.vibe"
+import { type ProjectRead, listedProjects, listedRevisions, manifestJson, projectNamed, projectRead, storedRevision } from "./reads.vibe"
+import { depositRecord, historyRecord, ordinaryVaults } from "./records.ts"
 
 export error ReceiptDigestMismatch { projectId: string; revision: number }
 
@@ -21,6 +25,8 @@ interface Refusal {
 
 const projectId = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u
 const revisionNumber = /^[1-9][0-9]{0,8}$/u
+const segmentName = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?$/u
+const privateNoStore = "private, no-store"
 const contract = { "x-slop-project-api-contract": getProjects.notFound.headers["x-slop-project-api-contract"] }
 
 function fundingSource(id: string): FundingSource {
@@ -40,16 +46,52 @@ function refused(row: Refusal, message: string, fields: Readonly<Record<string, 
   return json({ error: row.error, message, ...fields }, row.status, { ...contract, "cache-control": row.headers["cache-control"] })
 }
 
-effect function listProjects() {
-  const projects = try listedProjects()
-  const restrictions = try publicRestrictions(projects, try standing())
+effect function manifestsOf(projects: ReadonlyArray<StoredProject>) {
   const manifests: unknown[] = []
   for (const project of projects) manifests.push(try manifestJson(project.manifest, `project ${project.id}`))
-  return published({ schemaVersion: "1", projects: manifests, restrictions }, publicProjects.cache)
+  return manifests
 }
 
-effect function listRevisions() {
-  return published({ schemaVersion: "1", revisions: try listedRevisions() }, publicRevisions.cache)
+effect function placed(reader: Reader) {
+  const projects = try listedProjects()
+  const current = try standing()
+  const placement = try placementOf(projects.map(asRegistryManifest))
+  const reads = try publicReadsOf(projects, current)
+  const shown = projects.filter((project) => inProjectList(reads.get(project.id) ?? "NotFound", placement.onSlop.has(project.id), placement.hours, reader))
+  return { projects, shown, current, placement, reads }
+}
+
+function partialOf(all: number, shown: number) {
+  return listIsPartial(all - shown) ? { partial: true } : {}
+}
+
+function keyedAnswer(body: unknown) {
+  return json(body, 200, { ...contract, "cache-control": privateNoStore })
+}
+
+effect function listProjects(reader: Reader) {
+  const { projects, shown, current } = try placed(reader)
+  const body = { schemaVersion: "1", projects: try manifestsOf(shown), restrictions: try publicRestrictions(projects, current), ...partialOf(projects.length, shown.length) }
+  return reader === "OperatorReader" ? keyedAnswer(body) : published(body, publicProjects.cache)
+}
+
+effect function listRevisions(reader: Reader) {
+  const { projects, shown } = try placed(reader)
+  const ids = new Set(shown.map((project) => project.id))
+  const body = { schemaVersion: "1", revisions: (try listedRevisions()).filter((row) => ids.has(row.projectId)), ...partialOf(projects.length, shown.length) }
+  return reader === "OperatorReader" ? keyedAnswer(body) : published(body, publicRevisions.cache)
+}
+
+effect function keyedOrPublic<E, R>(build: (reader: Reader) => HttpServerResponse.HttpServerResponse!E!R) {
+  return (try operatorReads()) ? try build("OperatorReader") : try cachedPublic(build("PublicReader"))
+}
+
+effect function listRecords() {
+  const { projects, shown } = try placed("PublicReader")
+  const listed = new Set(shown.map((project) => project.id))
+  const month = utcMonth(try Clock.currentTimeMillis)
+  const records = (try manifestsOf(projects.filter((project) => !listed.has(project.id)))).map((manifest) => historyRecord(manifest, month))
+  return published({ schemaVersion: "1", projects: records }, projectRecords.cache)
 }
 
 effect function readProject(id: string) {
@@ -58,17 +100,23 @@ effect function readProject(id: string) {
   if (!projectId.test(id)) return notFound
   const project = try projectRead(id)
   if (project === undefined) return notFound
+  const reader: Reader = (try operatorReads()) ? "OperatorReader" : "PublicReader"
   const source = try sourceOf(project, try standing())
-  const read = publicReadOf(project, source)
+  const read = shownRead(publicReadOf(project, source), try isOnSlop(asRegistryManifest(project)), reader)
   if (read === "NotFound") return notFound
   if (read === "Gone") {
     if (source === undefined) return notFound
     const restriction = restrictionOf(id, source)
     return refused(getProjectsById.projectRestricted, restrictedMessage(restriction), { restriction })
   }
+  return published(try projectDetail(project), publicProject.cache)
+}
+
+export effect function projectDetail(project: ProjectRead) {
+  const { id } = project
   const vetting = try (try PublicSecurity).vetting({ projectId: id, revision: project.revision })
-  return published({
-    schemaVersion: "1",
+  return {
+    schemaVersion: "1" as const,
     fundingSource: fundingSource(id),
     project: try manifestJson(project.manifest, `project ${id}`),
     revision: project.revision,
@@ -76,7 +124,18 @@ effect function readProject(id: string) {
     updatedAt: project.updatedAt,
     skillsPublished: skillsPublished(project, vetting),
     vetting,
-  }, publicProject.cache)
+  }
+}
+
+effect function readFunding(segment: string) {
+  const missing = getProjectsById.notFoundProjectNotFound
+  const notFound = refused(missing, missing.message)
+  const id = segmentName.test(segment) ? try projectNamed(segment.toLowerCase()) : undefined
+  const project = id === undefined ? undefined : try projectRead(id)
+  if (project === undefined) return notFound
+  const manifest = try manifestJson(project.manifest, `project ${project.id}`)
+  if (!fundingRecordServed(publicReadOf(project, try sourceOf(project, try standing())), ordinaryVaults(manifest) > 0)) return notFound
+  return json({ schemaVersion: "1", project: depositRecord(manifest), revision: project.revision }, 200, { ...contract, "cache-control": cacheControl(fundingRecord.cache), "x-robots-tag": "noindex" })
 }
 
 effect function readReceipt(id: string, revisionText: string) {
@@ -91,8 +150,10 @@ effect function readReceipt(id: string, revisionText: string) {
 }
 
 export const RegistryReadRoutes = Layer.mergeAll(
-  handleRaw(publicProjects, () => cachedPublic(listProjects())),
-  handleRaw(publicRevisions, () => cachedPublic(listRevisions())),
+  handleRaw(publicProjects, () => keyedOrPublic(listProjects)),
+  handleRaw(publicRevisions, () => keyedOrPublic(listRevisions)),
+  handleRaw(projectRecords, () => cachedPublic(listRecords())),
+  handleRaw(fundingRecord, (input) => readFunding(input.params.id ?? "")),
   handleRaw(publicProject, (input) => readProject(input.params.id ?? "")),
   handleRaw(revisionReceipt, (input) => readReceipt(input.params.id ?? "", input.params.revision ?? "")),
   MergeActivityRoutes,

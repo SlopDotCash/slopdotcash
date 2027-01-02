@@ -1382,6 +1382,10 @@ function discoveryRow(fixture: Fixture, repository: string, pool: { readonly poo
     skill: `contribute-to-${fixture.id}`,
     skill_source: "skills/project-contributor-template",
     wanted: `https://slop.cash/api/v1/projects/${fixture.id}/wanted`,
+    pays_in: null,
+    asset_symbol: null,
+    asset_network: null,
+    asset_address: null,
     ...pool,
   }
 }
@@ -1516,6 +1520,7 @@ interface FundingPlan {
   readonly answer: "Facts" | "Fail"
   readonly funded: ReadonlyArray<string>
   readonly unfunded: ReadonlyArray<string>
+  readonly ruleRuns?: boolean
 }
 
 effect function planFunding(plan: FundingPlan) {
@@ -3226,6 +3231,64 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         { name: "contribute-to-open-no-close", state: "security-bounty-only", securityBountyOpen: true },
         { name: "contribute-to-open-until-later", state: "security-bounty-only", securityBountyOpen: true },
       ],
+    })
+  })
+
+  it.effect(`A project whose month is not funded has no public skill, terms or discovery row once the rule runs, and discovery says what the others pay in (spec/backend/listing.md, "A project is on Slop only while this month's pool is in its vault, its paid security program is open, or it has an outside prize"; spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/contributor/publication.md, "Each discovery row says what the project pays in, and a reader may ask for stablecoin pools only"; spec/contributor/mcpServer.md, "find_funded_work takes one optional paysIn argument and refuses any other")`, () => effect {
+    const asset = (kind: string, symbol: string, address: string) => ({ rewardAsset: { network: "robinhood-mainnet", kind, address, symbol, decimals: 6, chainId: "4663", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" } })
+    const project = (id: string, extra: Readonly<Record<string, unknown>>, securityBounty?: unknown): Fixture => ({ id, status: "active", listingTier: "community", contribution: true, repositories: [{ id: `example/${id}` }], ...(securityBounty === undefined ? {} : { securityBounty }), extra })
+    const placed: ReadonlyArray<Fixture> = [
+      project("on-usdg", { ...monthlyPool("1000000000"), ...asset("stablecoin", "USDG", "0xaaa") }),
+      project("on-token", { ...monthlyPool("1000000000"), ...asset("erc20", "FLYAI", "0xbbb") }),
+      project("on-prize", { reward: { kind: "external-prize-share" } }),
+      project("on-security", monthlyPool("0"), { status: "open" }),
+      project("off-unfunded", monthlyPool("1000000000")),
+      project("off-points", monthlyPool("0")),
+    ]
+    const ids = placed.map((fixture) => fixture.id)
+    for (const fixture of placed) try storeRevision(fixture, 1, manifestOf(fixture))
+    try secured([], placed.map((fixture) => cleared(fixture.id)))
+    try planIntake({ answer: "Counts", counts: [] })
+    const facts = { answer: "Facts" as const, funded: ["on-usdg", "on-token"], unfunded: ["on-security", "off-unfunded", "off-points"] }
+    const statuses = effect () => {
+      const found: Array<ReadonlyArray<unknown>> = []
+      for (const id of ids) found.push([id, (try call(`/projects/${id}/terms.json`)).status, (try call(`/projects/${id}/skill.md`)).status, (try call(`/projects/${id}/claude-code.md`)).status])
+      return found
+    }
+    const work = effect (args: Readonly<Record<string, unknown>>) => {
+      const answer = try call("/mcp", { json: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find_funded_work", arguments: args } } })
+      const body = answer.body as { readonly error?: { readonly code: number }; readonly result?: { readonly structuredContent?: { readonly projects: ReadonlyArray<{ readonly project_id: string; readonly pays_in: string | null; readonly asset_symbol: string | null; readonly asset_network: string | null; readonly asset_address: string | null }> } } }
+      return body.error?.code ?? body.result?.structuredContent?.projects.filter((row) => ids.includes(row.project_id)).map((row) => [row.project_id, row.pays_in, row.asset_symbol, row.asset_network, row.asset_address])
+    }
+
+    try planFunding(facts)
+    const before = try statuses()
+    try planFunding({ ...facts, ruleRuns: true })
+    const after = try statuses()
+    const offText = (try call("/projects/off-unfunded/skill.md")).body
+    const offTool = (try call("/mcp", { json: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "off-unfunded" } } } })).body as { readonly result?: { readonly isError?: boolean; readonly content?: ReadonlyArray<{ readonly text: string }> } }
+    const all = try work({})
+    const stablecoins = try work({ paysIn: "stablecoin" })
+    const tokens = try work({ paysIn: "project-token" })
+    const refused = [try work({ paysIn: "dollars" }), try work({ paysIn: "stablecoin", extra: true })]
+    try planFunding({ answer: "Fail", funded: [], unfunded: [], ruleRuns: true })
+    const unread = try statuses()
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+
+    const open = (id: string) => [id, 200, 200, 200]
+    const gone = (id: string) => [id, 404, 404, 404]
+    const usdg = ["on-usdg", "stablecoin", "USDG", "robinhood-mainnet", "0xaaa"]
+    const flyai = ["on-token", "project-token", "FLYAI", "robinhood-mainnet", "0xbbb"]
+    try same({ before, after, offText, offTool: [offTool.result?.isError, offTool.result?.content?.[0]?.text], all, stablecoins, tokens, refused, unread }, {
+      before: ids.map(open),
+      after: [...ids.slice(0, 4).map(open), ...ids.slice(4).map(gone)],
+      offText: "Project not found.\n",
+      offTool: [true, "Project not found."],
+      all: [["on-prize", "external-prize", null, null, null], ["on-security", "security-award", null, null, null], flyai, usdg],
+      stablecoins: [usdg],
+      tokens: [flyai],
+      refused: [-32602, -32602],
+      unread: [...ids.slice(0, 5).map(open), gone("off-points")],
     })
   })
 })

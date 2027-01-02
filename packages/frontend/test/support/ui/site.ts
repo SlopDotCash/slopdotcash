@@ -159,7 +159,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 const sameDeployment = (left: Deployment, right: Deployment) =>
-  left.rpc === right.rpc && left.cards === right.cards && left.roles.ADMIN_GITHUB_IDS === right.roles.ADMIN_GITHUB_IDS && left.roles.PROJECT_MODERATOR_GITHUB_IDS === right.roles.PROJECT_MODERATOR_GITHUB_IDS && left.roles.OPERATOR_GITHUB_IDS === right.roles.OPERATOR_GITHUB_IDS;
+  left.rpc === right.rpc && left.cards === right.cards && left.roles.ADMIN_GITHUB_IDS === right.roles.ADMIN_GITHUB_IDS && left.roles.PROJECT_MODERATOR_GITHUB_IDS === right.roles.PROJECT_MODERATOR_GITHUB_IDS && left.roles.OPERATOR_GITHUB_IDS === right.roles.OPERATOR_GITHUB_IDS && left.roles.SLOP_ON_SLOP_RULE === right.roles.SLOP_ON_SLOP_RULE;
 
 function cardMode(cards: CardService): "off" | "test" | "live" {
   if (cards === "missing") return "off";
@@ -296,7 +296,7 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
     r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "BLOG_MEDIA"],
     vars: {
       ...roles,
-      SLOP_ENVIRONMENT: "production",
+      SLOP_ENVIRONMENT: roles.SLOP_ON_SLOP_RULE === undefined ? "production" : "local",
       PUBLIC_SITE_URL: site,
       PAYMENT_NETWORKS: rpc ? JSON.stringify([vaultNetwork]) : "[]",
       MONTHLY_PAYMENT_SCHEDULE: '{"firstPeriod":"2026-11","cutoffSecondsAfterPeriodEnd":259200}',

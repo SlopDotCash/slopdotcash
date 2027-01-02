@@ -86,7 +86,7 @@ const batchKey = `slop:vault-action:v1:base-mainnet:${tokenVault.vault}:${tokenV
 const provisionalKey = `slop:vault-action:v1:base-mainnet:provisional:${tokenVault.vault}`;
 const actor = 4242;
 const zero = [0];
-const quietPool: PoolFacts = { read: "PoolCurrent", monthlyPool: false, period: 0, amount: zero, priorAmount: zero, priorPending: false, freeNow: zero, monthStartRead: false, freeAtStart: zero, withdrawnSince: false, pledgeSupport: false, pledged: zero };
+const quietPool: PoolFacts = { read: "PoolCurrent", monthlyPool: false, period: 0, amount: zero, priorAmount: zero, priorPending: false, freeNow: zero, monthStartRead: false, freeAtStart: zero, withdrawnSince: false, pledgeSupport: false, pledged: zero, hour: 0, freeAll: zero, earlierAmount: zero, lockedElsewhere: zero, heldSinceStart: zero };
 const hash = (byte: string) => `0x${byte.repeat(64)}`;
 const quantity = (value: bigint) => `0x${value.toString(16)}`;
 
@@ -557,7 +557,7 @@ describe("Owner vault registration", () => {
     expect(result).toEqual({ unclear: "VaultUncertain", otherPhase: "Idle", nonePhase: "Idle", samePhase: "Unclear", resend: "VaultRefused", afterConfirm: ["Reviewed", null], sends: 1 });
   });
 
-  // spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"
+  // spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard covers what no lock does"
   it("a withdrawal whose gas estimate the vault refuses as locked funds says so in plain words, saves nothing and asks the wallet nothing", async () => {
     const refusal = Object.assign(new Error("Internal JSON-RPC error."), { code: -32603, data: { code: 3, message: "execution reverted", data: PLEDGED_FUNDS_SELECTOR } });
     const chain = fakeChain({ atomic: false, send: "mine", estimateReverts: { call: selector("withdrawUnused"), error: refusal } });
@@ -1335,7 +1335,7 @@ describe("Month locks", () => {
   }, 20_000);
 });
 
-// spec/frontend/vaultLocks.md, "Story: Withdraw only funds the month's promise or locks leave free"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/projections.md, "Slop's pages refuse a withdrawal below the promised amount"; spec/settlement/monthPledges.md, "A withdrawal review refuses to take funds the open pledges hold"
+// spec/frontend/vaultLocks.md, "Story: Withdraw only funds the month's promise or locks leave free"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard covers what no lock does"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/projections.md, "Slop's pages refuse a withdrawal below the promised amount"; spec/settlement/monthPledges.md, "A withdrawal review refuses to take funds the open pledges hold"
 describe("Withdrawal guards", () => {
   it("upgraded vault allows free withdrawal, refuses locked funds, skips promise guard", async () => {
     const promisePool: PoolFacts = { ...quietPool, monthlyPool: true, amount: toAmount(1000n), freeNow: toAmount(700n) };

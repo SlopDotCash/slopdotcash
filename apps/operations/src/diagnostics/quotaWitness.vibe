@@ -1,4 +1,5 @@
-// spec/operations/slopbotQuotaWitness.md, "Story: Witness the installation quota with a temporary metadata-only grant"; spec/operations/slopbotQuotaWitness.md, "Only a manual main run in the protected environment, bound to the exact registry revision, may mint"; spec/operations/slopbotQuotaWitness.md, "The token is minted for the one repository with exactly the mode's read grant, and any other grant is revoked unused"; spec/operations/slopbotQuotaWitness.md, "A quota reading is valid only when its windows agree on one public repository and the named commit"; spec/operations/slopbotQuotaWitness.md, "Every minted grant is revoked, and only a verified reading with a 204 revocation writes the receipt"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/operations/slopbotQuotaWitness.md, "Story: Witness the installation quota with a temporary metadata-only grant"; spec/operations/slopbotQuotaWitness.md, "Only a manual main run in the protected environment, bound to the exact registry revision, may mint"; spec/operations/slopbotQuotaWitness.md, "The token is minted for the one repository with exactly the mode's read grant, and any other grant is revoked unused"; spec/operations/slopbotQuotaWitness.md, "A quota reading is valid only when its windows agree on one public repository and the named commit"; spec/operations/slopbotQuotaWitness.md, "Every minted grant is revoked, and only a verified reading with a 204 revocation writes the receipt"
+import { operatorReadHeaders } from "@repo/backend/operatorRead"
 import { boundedBytes } from "@repo/platform/browser"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
@@ -162,7 +163,7 @@ export effect function startWitness() {
 }
 
 effect function revision(project: string) {
-  const request = HttpClientRequest.get(`${registry}${project}`)
+  const request = HttpClientRequest.get(`${registry}${project}`, { headers: try operatorReadHeaders(new URL(registry).origin) })
   return timeout(effect {
     provide FetchHttpClient.RequestInit = { redirect: "error", cache: "no-store" } {
       const response = try HttpClient.execute(request)

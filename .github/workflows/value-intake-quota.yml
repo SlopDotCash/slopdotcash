@@ -47,6 +47,7 @@ jobs:
       - run: pnpm all build --filter=@repo/operations
       - name: Read the registered repository's quota with the existing App
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           SLOP_QUOTA_PROJECT: ${{ inputs.project }}
           SLOP_QUOTA_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
           SLOP_QUOTA_PLAN_SHA256: ${{ inputs.plan_sha256 }}

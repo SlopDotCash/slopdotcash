@@ -1,25 +1,18 @@
 // spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import { type IntakeCount, IntakeCounts, type RegistryManifest } from "@repo/ports/backend"
-import { type PoolMonthFacts, PoolMonthFunding } from "@repo/ports/settlement"
+import { type FundingRead, type MonthlyPoolReward, configuredMinor, fundingRead, monthlyPoolOf, poolFactsFor, securityOpen, utcMonth } from "@repo/backend/monthListing"
 import type { StoredCount } from "../../gen/backend__intakeCap.effect.vibe"
 import type { BacklogRead } from "../../gen/backend__backlogRule.effect.vibe"
-import { type IndexPoolState, type IntakeListing, type MonthListing, indexPoolState, intakeListingOf, monthListingOf, poolStateRank } from "../../gen/contributor__publication.effect.vibe"
-import { type PoolFacts, lockedByPledges, poolDisplay } from "../../gen/frontend__projections.effect.vibe"
-import { type Amount, zero } from "../../gen/settlement__money.effect.vibe"
+import { type IndexPoolState, type IntakeListing, type MonthListing, type PaysIn, indexPoolState, intakeListingOf, monthListingOf, paysInOf, poolStateRank } from "../../gen/contributor__publication.effect.vibe"
+import { lockedByPledges, poolDisplay } from "../../gen/frontend__projections.effect.vibe"
 
-schema OpenSecurityProgram { readonly status: "open" }
-schema SecurityProgramField { readonly securityBounty: OpenSecurityProgram }
-schema ProgramCloseTime { readonly closesAt: string }
-schema ProgramCapacity { readonly capacity: ProgramCloseTime }
-schema ClosingProgramField { readonly securityBounty: ProgramCapacity }
-schema CycleCap { readonly cycleId: string; readonly monthlyCapMinor: string }
-schema MonthlyPoolReward { readonly kind: "monthly-pool"; readonly monthlyCapMinor: string; readonly currency?: string; readonly monthlyCapDisplay?: string; readonly cycleCaps?: ReadonlyArray<CycleCap> }
-schema MonthlyPoolField { readonly reward: MonthlyPoolReward }
 schema ExternalPrizeReward { readonly kind: "external-prize-share" }
 schema ExternalPrizeField { readonly reward: ExternalPrizeReward }
 schema IntakeCapSetting { readonly intakeCap: number }
 schema IntakeCapField { readonly slopbot: IntakeCapSetting }
 schema RewardAsset { readonly kind: string; readonly decimals: number; readonly symbol: string }
+schema RewardAssetPlace { readonly network?: string; readonly address?: string | null }
+schema RewardAssetPlaceField { readonly rewardAsset: RewardAssetPlace }
 schema RewardAssetField { readonly rewardAsset: RewardAsset }
 
 export type IndexablePoolStateLabel = "funded" | "funding-unverified" | "external-prize" | "security-bounty-only"
@@ -39,39 +32,14 @@ export interface ProjectPoolSummary {
 
 export type IntakeRead = ReadonlyMap<string, ReadonlyArray<IntakeCount>> | undefined
 
-export type FundingRead = ReadonlyMap<string, PoolMonthFacts> | undefined
+export { fundingRead }
 
 const hourMs = 3_600_000
 const minorDigits = /^\d+$/u
-const openStatus = Schema.is(SecurityProgramField)
-const closingProgramOf = Schema.is(ClosingProgramField)
-const monthlyPoolOf = Schema.is(MonthlyPoolField)
 const externalPrizeOf = Schema.is(ExternalPrizeField)
 const intakeCapOf = Schema.is(IntakeCapField)
 const rewardAssetOf = Schema.is(RewardAssetField)
-
-function limbsOf(minor: string): Amount {
-  if (!minorDigits.test(minor)) return [1]
-  const limbs: number[] = []
-  for (let end = minor.length; end > 0; end -= 3) limbs.push(Number(minor.slice(Math.max(0, end - 3), end)))
-  return limbs
-}
-
-function securityOpen(manifest: unknown, now: number): boolean {
-  if (!openStatus(manifest)) return false
-  if (!closingProgramOf(manifest)) return true
-  const closesAt = Date.parse(manifest.securityBounty.capacity.closesAt)
-  return !(Number.isFinite(closesAt) && closesAt <= now)
-}
-
-function utcMonth(now: number): string {
-  return new Date(now).toISOString().slice(0, 7)
-}
-
-function configuredMinor(pool: MonthlyPoolReward, now: number): string {
-  const month = utcMonth(now)
-  return pool.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? pool.monthlyCapMinor
-}
+const rewardAssetPlaceOf = Schema.is(RewardAssetPlaceField)
 
 function groupedWhole(value: string): string {
   return value.replace(/\B(?=(\d{3})+(?!\d))/gu, ",")
@@ -92,35 +60,6 @@ function currentCapDisplay(reward: MonthlyPoolReward, capMinor: string, manifest
   if (asset !== undefined && (!Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 36)) return reward.monthlyCapDisplay
   const amount = baseUnitsDisplay(capMinor, asset?.decimals ?? 6)
   return asset === undefined || asset.kind === "stablecoin" ? `$${amount}` : `${amount} ${asset.symbol}`
-}
-
-function fundedPool(facts: PoolMonthFacts): PoolFacts {
-  return { ...facts, amount: [...facts.amount], priorAmount: [...facts.priorAmount], freeNow: [...facts.freeNow], freeAtStart: [...facts.freeAtStart], pledged: [...facts.pledged] }
-}
-
-function configuredPool(manifest: unknown, now: number): PoolFacts {
-  const pool = monthlyPoolOf(manifest) ? manifest.reward : undefined
-  const month = utcMonth(now)
-  const minor = pool === undefined ? undefined : configuredMinor(pool, now)
-  return {
-    read: "PoolFailed",
-    monthlyPool: pool !== undefined,
-    period: Number(month.replace("-", "")),
-    amount: minor === undefined ? [...zero] : limbsOf(minor),
-    priorAmount: [...zero],
-    priorPending: false,
-    freeNow: [...zero],
-    monthStartRead: false,
-    freeAtStart: [...zero],
-    withdrawnSince: false,
-    pledgeSupport: false,
-    pledged: [...zero],
-  }
-}
-
-function poolFactsFor(funding: FundingRead, project: RegistryManifest, manifest: unknown, now: number): PoolFacts {
-  const facts = funding?.get(project.projectId)
-  return facts === undefined ? configuredPool(manifest, now) : fundedPool(facts)
 }
 
 function poolStateLabel(state: IndexPoolState): ProjectPoolSummary["stateLabel"] {
@@ -147,7 +86,7 @@ export function projectPoolSummary(funding: FundingRead, project: RegistryManife
   const external = externalPrizeOf(manifest)
   const state = indexPoolState(pool, bountyOpen, external)
   const reward = monthlyPoolOf(manifest) ? manifest.reward : undefined
-  const capMinor = reward === undefined ? null : configuredMinor(reward, now)
+  const capMinor = reward === undefined ? null : configuredMinor(reward, utcMonth(now))
   const vaultFunded = pool.monthlyPool && poolDisplay(pool) === "PoolFunded"
   return {
     state,
@@ -161,13 +100,6 @@ export function projectPoolSummary(funding: FundingRead, project: RegistryManife
     monthlyCapMinor: capMinor,
     monthlyCapDisplay: reward === undefined || capMinor === null ? null : currentCapDisplay(reward, capMinor, manifest),
   }
-}
-
-export effect function fundingRead(projects: ReadonlyArray<RegistryManifest>) {
-  const outcome = try exit((try PoolMonthFunding).facts(projects))
-  if (Exit.isSuccess(outcome)) return outcome.value satisfies FundingRead
-  try Effect.logError("project discovery pool funding unavailable")
-  return undefined satisfies FundingRead
 }
 
 export effect function intakeRead() {
@@ -207,7 +139,7 @@ function backlogExempt(manifest: unknown, now: number): boolean {
   const pool = monthlyPoolOf(manifest) ? manifest.reward : undefined
   if (pool === undefined) return true
   if (bountyOnlyOf(manifest)) return true
-  return /^(?:0+|-\d+)$/u.test(configuredMinor(pool, now))
+  return /^(?:0+|-\d+)$/u.test(configuredMinor(pool, utcMonth(now)))
 }
 
 function catchUpUntilOf(manifest: unknown): number {
@@ -222,4 +154,14 @@ function storedBacklogRead(count: IntakeCount): ReadonlyArray<BacklogRead> {
   const mergedAt = count.lastMergedAt === null ? 0 : Date.parse(count.lastMergedAt)
   if (!Number.isFinite(mergedAt)) return []
   return [{ read: true, waiting: count.waitingOutside, lastMergedAt: Math.floor(mergedAt / hourMs), observedAt: Math.floor(observed / hourMs) }]
+}
+
+export const paysInNames = { PaysStablecoin: "stablecoin", PaysProjectToken: "project-token", PaysExternalPrize: "external-prize", PaysSecurityAward: "security-award", PaysNothing: null } as const satisfies Readonly<Record<PaysIn, string | null>>
+
+export function paysInFields(pool: ProjectPoolSummary, manifest: unknown) {
+  const asset = rewardAssetOf(manifest) ? manifest.rewardAsset : undefined
+  const place = rewardAssetPlaceOf(manifest) ? manifest.rewardAsset : undefined
+  const paysIn = paysInOf(pool.state, asset === undefined || asset.kind === "stablecoin")
+  if (paysIn !== "PaysStablecoin" && paysIn !== "PaysProjectToken") return { pays_in: paysInNames[paysIn], asset_symbol: null, asset_network: null, asset_address: null }
+  return { pays_in: paysInNames[paysIn], asset_symbol: asset?.symbol ?? pool.currency, asset_network: place?.network ?? null, asset_address: place?.address ?? null }
 }

@@ -149,7 +149,9 @@ saying why; skills keep serving by direct link and private security
 reporting is unaffected. Points, funded pools, Slopbot reviews and the
 monthly close never read the rule. The browser lists every project while
 its read loads or after it fails, and discovery lists every project when
-the server's read fails. While a catch-up pause runs, the page says the
+the server's read fails. Being out of rotation never takes a project
+[off Slop](./listing.md#story-show-only-projects-that-pay): that depends on
+what it pays alone. While a catch-up pause runs, the page says the
 maintainers are catching up until the date in `slopbot.catchUpUntil`.
 
 ```quint

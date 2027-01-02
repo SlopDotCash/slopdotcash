@@ -16,6 +16,11 @@ export interface PoolMonthFacts {
   readonly withdrawnSince: boolean
   readonly pledgeSupport: boolean
   readonly pledged: ReadonlyArray<number>
+  readonly hour: number
+  readonly freeAll: ReadonlyArray<number>
+  readonly earlierAmount: ReadonlyArray<number>
+  readonly lockedElsewhere: ReadonlyArray<number>
+  readonly heldSinceStart: ReadonlyArray<number>
 }
 
 export service PoolMonthFunding {

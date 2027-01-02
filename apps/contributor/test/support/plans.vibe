@@ -1,7 +1,8 @@
-// spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"
 import { RowMismatch, sql } from "@repo/platform/d1"
 import { handle } from "@repo/platform/http"
 import { route } from "@repo/platform/route"
+import { RegistryReaders } from "@repo/backend/placement"
 import { IntakeCounts, Restrictions } from "@repo/ports/backend"
 import { MemberPoints, MemberPointsRead } from "@repo/ports/points"
 import { Clearance, Enforcement } from "@repo/ports/security"
@@ -100,13 +101,14 @@ schema FundingPlan {
   readonly answer: "Facts" | "Fail"
   readonly funded: ReadonlyArray<string>
   readonly unfunded: ReadonlyArray<string>
+  readonly ruleRuns?: boolean
 }
 
 const funding: { plan: FundingPlan } = { plan: { answer: "Facts", funded: [], unfunded: [] } }
 
 function plannedFacts(vaulted: boolean): PoolMonthFacts {
   const period = Number(new Date().toISOString().slice(0, 7).replace("-", ""))
-  return { read: "PoolCurrent", monthlyPool: true, period, amount: [1], priorAmount: [0], priorPending: false, freeNow: [vaulted ? 1 : 0], monthStartRead: vaulted, freeAtStart: [vaulted ? 1 : 0], withdrawnSince: false, pledgeSupport: false, pledged: [0] }
+  return { read: "PoolCurrent", monthlyPool: true, period, amount: [1], priorAmount: [0], priorPending: false, freeNow: [vaulted ? 1 : 0], monthStartRead: vaulted, freeAtStart: [vaulted ? 1 : 0], withdrawnSince: false, pledgeSupport: false, pledged: [0], hour: 0, freeAll: [vaulted ? 1 : 0], earlierAmount: [0], lockedElsewhere: [0], heldSinceStart: [vaulted ? 1 : 0] }
 }
 
 export const plannedFunding = Layer.succeed(PoolMonthFunding, {
@@ -115,6 +117,8 @@ export const plannedFunding = Layer.succeed(PoolMonthFunding, {
     return new Map([...funding.plan.funded.map((id) => [id, plannedFacts(true)] as const), ...funding.plan.unfunded.map((id) => [id, plannedFacts(false)] as const)])
   },
 } satisfies PoolMonthFunding.Shape)
+
+export const plannedPlacement = Layer.succeed(RegistryReaders, { operators: [], get localRuleRuns() { return funding.plan.ruleRuns === true } })
 
 const fundingRoute = route({ method: "POST", path: "/api/v1/test/publication-funding", access: "public", limitKib: 16, request: FundingPlan, answer: FundingPlan, rejected: "rejected", cache: "no-store" })
 

@@ -143,7 +143,9 @@ the reward's honor-system promise (valid as below; the form starts it
 unchecked) and its maintainer share (below), with no share history: a
 submitted `reward.maintainerShareHistory` is refused (422 `invalid_manifest`,
 "A new project has no maintainer share history; set only the maintainer
-share"). Revision 1 is paused and listed in Community with no money. The
+share"). Revision 1 is paused and placed in Community with no money, so it
+starts [not on Slop](./listing.md#story-show-only-projects-that-pay) until its
+month is funded or it has another way to pay. The
 recorded referrer is never the acting creator or applicant: a self-referral
 is refused (422 `invalid_referrer`) at creation and at publication. A
 referrer named at creation is an open member: an account that never signed

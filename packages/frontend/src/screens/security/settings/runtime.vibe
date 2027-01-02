@@ -1,5 +1,5 @@
-// spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
-import { publicProject, setupViewer } from "@repo/backend/client"
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+import { publicProject, setupRecord, setupViewer } from "@repo/backend/client"
 import { publishRevision } from "../../../flows/projects/api.vibe"
 import { type CallFailure, call } from "../../../platform/api.vibe"
 import { BrowserSession } from "../../../session/browserSession.vibe"
@@ -91,7 +91,10 @@ export effect function managementAccess(projectId: string, actorId: string) {
 }
 
 export effect function currentSettings(projectId: string, actorId: string) {
-  const read = try checked(actorId, call(publicProject, { params: { id: projectId } }, { limitBytes: settingsLimitBytes, expectedActor: actorId }), settingsMessages.unreadable)
+  const request = { params: { id: projectId } }
+  const options = { limitBytes: settingsLimitBytes, expectedActor: actorId }
+  const work = Effect.catchIf(call(publicProject, request, options), (failure: CallFailure) => failure._tag === "Refused" && failure.status === 404, () => call(setupRecord, request, options))
+  const read = try checked(actorId, work, settingsMessages.unreadable)
   if (read.kind !== "done") return read
   return { kind: "done", value: { revision: read.value.revision, manifest: read.value.project } } satisfies Checked<CurrentSettings>
 }

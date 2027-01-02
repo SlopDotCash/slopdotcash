@@ -1,0 +1,84 @@
+// spec/backend/listing.md, "A project is on Slop only while this month's pool is in its vault, its paid security program is open, or it has an outside prize"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"
+import type { RegistryManifest } from "@repo/ports/backend"
+import { type PoolMonthFacts, PoolMonthFunding } from "@repo/ports/settlement"
+import type { PoolFacts } from "../../gen/frontend__projections.effect.vibe"
+import { type Amount, zero } from "../../gen/settlement__money.effect.vibe"
+
+schema OpenSecurityProgram { readonly status: "open" }
+schema SecurityProgramField { readonly securityBounty: OpenSecurityProgram }
+schema ProgramCloseTime { readonly closesAt: string }
+schema ProgramCapacity { readonly capacity: ProgramCloseTime }
+schema ClosingProgramField { readonly securityBounty: ProgramCapacity }
+schema CycleCap { readonly cycleId: string; readonly monthlyCapMinor: string }
+export schema MonthlyPoolReward { readonly kind: "monthly-pool"; readonly monthlyCapMinor: string; readonly currency?: string; readonly chain?: string; readonly monthlyCapDisplay?: string; readonly cycleCaps?: ReadonlyArray<CycleCap> }
+schema MonthlyPoolField { readonly reward: MonthlyPoolReward }
+
+export type FundingRead = ReadonlyMap<string, PoolMonthFacts> | undefined
+
+const minorDigits = /^\d+$/u
+const openStatus = Schema.is(SecurityProgramField)
+const closingProgramOf = Schema.is(ClosingProgramField)
+export const monthlyPoolOf = Schema.is(MonthlyPoolField)
+
+function limbsOf(minor: string): Amount {
+  if (!minorDigits.test(minor)) return [1]
+  const limbs: number[] = []
+  for (let end = minor.length; end > 0; end -= 3) limbs.push(Number(minor.slice(Math.max(0, end - 3), end)))
+  return limbs
+}
+
+export function securityOpen(manifest: unknown, now: number): boolean {
+  if (!openStatus(manifest)) return false
+  if (!closingProgramOf(manifest)) return true
+  const closesAt = Date.parse(manifest.securityBounty.capacity.closesAt)
+  return !(Number.isFinite(closesAt) && closesAt <= now)
+}
+
+export function utcMonth(now: number): string {
+  return new Date(now).toISOString().slice(0, 7)
+}
+
+export function configuredMinor(pool: MonthlyPoolReward, month: string): string {
+  return pool.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? pool.monthlyCapMinor
+}
+
+function fundedPool(facts: PoolMonthFacts): PoolFacts {
+  return { ...facts, amount: [...facts.amount], priorAmount: [...facts.priorAmount], freeNow: [...facts.freeNow], freeAtStart: [...facts.freeAtStart], pledged: [...facts.pledged], freeAll: [...facts.freeAll], earlierAmount: [...facts.earlierAmount], lockedElsewhere: [...facts.lockedElsewhere], heldSinceStart: [...facts.heldSinceStart] }
+}
+
+function configuredPool(manifest: unknown, now: number): PoolFacts {
+  const pool = monthlyPoolOf(manifest) ? manifest.reward : undefined
+  const month = utcMonth(now)
+  const minor = pool === undefined ? undefined : configuredMinor(pool, month)
+  return {
+    read: "PoolFailed",
+    monthlyPool: pool !== undefined,
+    period: Number(month.replace("-", "")),
+    amount: minor === undefined ? [...zero] : limbsOf(minor),
+    priorAmount: [...zero],
+    priorPending: false,
+    freeNow: [...zero],
+    monthStartRead: false,
+    freeAtStart: [...zero],
+    withdrawnSince: false,
+    pledgeSupport: false,
+    pledged: [...zero],
+    hour: Math.floor(now / 3_600_000),
+    freeAll: [...zero],
+    earlierAmount: [...zero],
+    lockedElsewhere: [...zero],
+    heldSinceStart: [...zero],
+  }
+}
+
+export function poolFactsFor(funding: FundingRead, project: Pick<RegistryManifest, "projectId">, manifest: unknown, now: number): PoolFacts {
+  const facts = funding?.get(project.projectId)
+  return facts === undefined ? configuredPool(manifest, now) : fundedPool(facts)
+}
+
+export effect function fundingRead(projects: ReadonlyArray<RegistryManifest>) {
+  const outcome = try exit((try PoolMonthFunding).facts(projects))
+  if (Exit.isSuccess(outcome)) return outcome.value satisfies FundingRead
+  try Effect.logError("project discovery pool funding unavailable")
+  return undefined satisfies FundingRead
+}

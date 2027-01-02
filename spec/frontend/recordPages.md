@@ -102,8 +102,7 @@ page reads the current registry and this month's pool funding as Home does
 when the current registry lists it as active and its pool shows Funded on a
 current funding read (`P::poolDisplay`, [pool funding](./projections.md)): a
 monthly pool whose amount for this month, its month override resolved, is
-positive and is held by the vaults' first read of the 1st or locked by
-pledges. Every such project is also listed this month by /sponsors and agent
+positive and is held by the vaults now or locked by pledges. Every such project is also listed this month by /sponsors and agent
 discovery (`PL::listedThisMonth`). A configured or pledged amount the vaults
 do not hold, a zero amount, a paused
 project, another reward kind, and a project the current registry does not
@@ -111,7 +110,10 @@ list go in the second table. Unlike the listings, a funding read that cannot
 be used puts no project first: while it loads the section shows a loading
 placeholder in place of the tables, and once it is stale or failed every
 project is in the second table under a sentence saying this month's vault
-funding could not be read. Every registered project is in exactly one table,
+funding could not be read. Once the [on Slop rule](../backend/listing.md#story-show-only-projects-that-pay)
+runs, a project the current registry does not list is in neither table while
+the funding read is current (`recordRowShown`); an unusable read removes
+nobody. Every other registered project is in exactly one table,
 an empty table is not shown, the second table prints no monthly cap (operator
 decision, 20 December 2026), and the repository authority never moves a
 project between them.
@@ -120,6 +122,7 @@ project between them.
 import projections as P from "./projections"
 import poolListing as PL from "./poolListing"
 import money as M from "../settlement/money"
+import listing as BL from "../backend/listing"
 type CurrentProject = Unlisted | Listed({ open: bool, pool: P::PoolFacts })
 type RegistryRow = { live: CurrentProject, verified: bool }
 type RegistrySection = FundedThisMonth | OtherProjects
@@ -130,6 +133,14 @@ pure def fundedNow(live: CurrentProject): bool = match live {
 }
 pure def registrySection(row: RegistryRow): RegistrySection =
   if (fundedNow(row.live)) FundedThisMonth else OtherProjects
+pure def recordRowShown(row: RegistryRow, read: P::PoolRead, now: int): bool =
+  not(BL::onSlopRuleRuns(now)) or read != P::PoolCurrent or row.live != Unlisted
+pure def lawUnusableReadHidesNoRow(row: RegistryRow, read: P::PoolRead, now: int): bool =
+  read != P::PoolCurrent implies recordRowShown(row, read, now)
+pure def lawEveryRowShowsBeforeTheRule(row: RegistryRow, read: P::PoolRead, now: int): bool =
+  not(BL::onSlopRuleRuns(now)) implies recordRowShown(row, read, now)
+pure val readValues = Set(P::PoolCurrent, P::PoolLoading, P::PoolStale, P::PoolFailed)
+pure val nowValues = BL::nowValues
 pure def poolsShown(read: P::PoolRead): PoolsShown =
   if (read == P::PoolLoading) PoolsLoading else if (read == P::PoolCurrent) PoolsSorted else PoolsUnread
 pure def listedRow(open: bool, pool: P::PoolFacts, verified: bool): RegistryRow =

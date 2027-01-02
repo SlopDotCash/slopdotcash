@@ -103,7 +103,7 @@ registry, and like the pay pages is never indexed and has no canonical
 (`/prizes/<id>`), each at its canonical slug or path. A prize pot is
 indexed, with its canonical, only once it is registered: a draft or sent pot,
 which only its sponsor can open, keeps its title and is `noindex` with no
-canonical. An unknown route, an unknown project, a missing cycle, and any page
+canonical. An unknown route, an unknown project or one that is not on Slop, a missing cycle, and any page
 while a not-found view is mounted, are `noindex` with no canonical. The head
 is rendered as hoisted React elements, without an effect hook. The production Pages Function also rewrites the
 served `/sponsors` head with its own share title ("Fund a project · Slop"),

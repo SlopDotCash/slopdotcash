@@ -115,7 +115,7 @@ pure val nowValues = Set(1801699199, 1801699200)
 
 ## Story: Withdraw only funds the month's promise or locks leave free
 
-### A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them
+### A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard covers what no lock does
 
 `cachedSupport` is the cached vault read's pledge support for this vault.
 `walletRead` is true when the review read the vault's open locked total
@@ -128,8 +128,11 @@ locked total is refused (development `assertWithdrawalOutsideLocks`, which
 also refuses a gross above the free funds when nothing is locked) with "These funds are locked for a month that has not
 been paid out yet. Withdraw only funds above the locked months." The page's
 promised-amount guard ([projections](./projections.md),
-`withdrawalAllowedOnSlopPages`) applies only when neither read shows locks
-and the month is not Funded by pledges, against the free balance this review
+`withdrawalAllowedOnSlopPages`) applies only when the month is not Funded by
+pledges and, until 12 January 2027, neither read shows locks. From then on a
+vault with locks can fund a month with money nobody locked, which its contract
+lets the owner withdraw, so the guard covers that vault too (operator decision,
+1 January 2027). It is judged against the free balance this review
 read (`free`); a review that could not read it is not refused by that guard
 (development `src/VaultActions.tsx:268–289` at `67fd54fd4`). A Solana vault's refusal is the
 server review's, `withdrawTakesPledgedFunds` of the
@@ -142,7 +145,7 @@ pure val lockedFundsText = "These funds are locked for a month that has not been
 pure def lockRefusesWithdrawal(locks: VaultLocks, withdrawal: M::Amount): bool = locks.walletRead and locks.freeKnown
   and M::compareAmounts(locks.free, M::addAmounts(locks.locked, withdrawal)) < 0
 pure def pageGuardApplies(pool: P::PoolFacts, locks: VaultLocks): bool =
-  not(locks.cachedSupport) and not(locks.walletRead) and not(P::lockedByPledges(pool))
+  not(P::lockedByPledges(pool)) and (P::heldRuleRuns(pool) or (not(locks.cachedSupport) and not(locks.walletRead)))
 pure def withdrawalAllowed(pool: P::PoolFacts, locks: VaultLocks, withdrawal: M::Amount): bool =
   not(lockRefusesWithdrawal(locks, withdrawal))
     and (not(pageGuardApplies(pool, locks)) or not(locks.freeKnown) or P::withdrawalAllowedOnSlopPages(pool, locks.free, withdrawal))
@@ -152,10 +155,13 @@ pure def lawAllowedWithdrawalLeavesTheLocks(pool: P::PoolFacts, locks: VaultLock
 pure def lawUnreadLocksLeaveItToTheContract(locks: VaultLocks, withdrawal: M::Amount): bool =
   not(locks.walletRead) implies not(lockRefusesWithdrawal(locks, withdrawal))
 pure def lawLockVaultSkipsThePageGuard(pool: P::PoolFacts, locks: VaultLocks, withdrawal: M::Amount): bool =
-  (locks.cachedSupport and not(locks.walletRead)) implies withdrawalAllowed(pool, locks, withdrawal)
+  (not(P::heldRuleRuns(pool)) and locks.cachedSupport and not(locks.walletRead)) implies withdrawalAllowed(pool, locks, withdrawal)
 pure def lawVaultWithoutLocksKeepsThePromise(pool: P::PoolFacts, locks: VaultLocks, withdrawal: M::Amount): bool =
   (not(locks.cachedSupport) and not(locks.walletRead) and not(P::lockedByPledges(pool)) and locks.freeKnown)
     implies withdrawalAllowed(pool, locks, withdrawal) == P::withdrawalAllowedOnSlopPages(pool, locks.free, withdrawal)
+pure def lawUnlockedMoneyThatFundsAMonthIsGuarded(pool: P::PoolFacts, locks: VaultLocks, withdrawal: M::Amount): bool =
+  (P::heldRuleRuns(pool) and P::poolDisplay(pool) == P::PoolFunded and not(P::lockedByPledges(pool)) and locks.freeKnown
+    and withdrawalAllowed(pool, locks, withdrawal)) implies M::compareAmounts(locks.free, M::addAmounts(P::keptNow(pool), withdrawal)) >= 0
 pure val noLocks: VaultLocks = { cachedSupport: false, walletRead: false, freeKnown: true, free: List(25), locked: List(0) }
 pure val locksValues = Set(noLocks, { ...noLocks, free: List(15) }, { ...noLocks, freeKnown: false }, { ...noLocks, cachedSupport: true }, { ...noLocks, cachedSupport: true, walletRead: true, locked: List(20) },
   { ...noLocks, cachedSupport: true, walletRead: true, locked: List(20), freeKnown: false })

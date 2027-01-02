@@ -1,4 +1,5 @@
-// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"
+import { leavesProjectsOut, operatorKeyNeeded, operatorReadHeaders } from "@repo/backend/operatorRead"
 import { boundedBytes } from "@repo/platform/browser"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { type Journal, coverageText } from "../../kernels/records/canonical.ts"
@@ -57,10 +58,10 @@ function ok(answer: Fetched) {
   return answer.status >= 200 && answer.status < 300
 }
 
-effect function fetched(url: string, limitBytes: number, label: string) {
+effect function fetched(url: string, limitBytes: number, label: string, key: Readonly<Record<string, string>> = {}) {
   const client = try HttpClient.HttpClient
   const read = effect {
-    const response = try client.execute(HttpClientRequest.get(url, { headers: { accept: "application/json" } }))
+    const response = try client.execute(HttpClientRequest.get(url, { headers: { accept: "application/json", ...key } }))
     const bytes = boundedBytes(response, limitBytes, label) catch effect (error) => {
       throw unavailable(error._tag === "BodyTooLarge" ? `${label} exceeds the size limit` : `${label} returned no readable body`)
     }
@@ -229,10 +230,12 @@ export effect function publishedCheckpoint(origin: string = publishedOrigin) {
 effect function registryRead(origin: string, path: string) {
   const url = new URL(path, origin)
   if (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "127.0.0.1")) throw unavailable("Project registry URL must use HTTPS")
-  const answer = try fetched(url.href, registryBytes, url.pathname)
+  const answer = try fetched(url.href, registryBytes, url.pathname, try operatorReadHeaders(url.origin))
   if (answer.status === 404 && answer.headers[contractHeader] === undefined) throw unavailable(`Project registry API is not deployed at ${url.origin}`)
   if (!ok(answer)) throw unavailable(`${url.pathname} returned HTTP ${answer.status}`)
-  return objectOf(try jsonOf(answer.bytes, url.pathname))
+  const body = objectOf(try jsonOf(answer.bytes, url.pathname))
+  if (leavesProjectsOut(body)) throw unavailable(operatorKeyNeeded)
+  return body
 }
 
 export effect function publishedRegistry(origin: string = publishedOrigin) {

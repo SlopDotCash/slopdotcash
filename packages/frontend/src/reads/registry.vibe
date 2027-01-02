@@ -1,4 +1,4 @@
-// spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
 import { millisOf } from "@repo/platform/clock"
 import { isLegacyProject, legacyProjects } from "@repo/backend/legacy"
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts"
@@ -8,6 +8,7 @@ import { Unreadable } from "./resource.vibe"
 
 export const registryLimitBytes = 4 * 1024 * 1024
 export const liveRegistryPath = "/api/v1/projects"
+export const projectRecordsPath = "/api/v1/project-records"
 export const publishedRegistryPath = "/data/project-registry.json"
 export const registryUnavailable = "Project data could not load."
 
@@ -37,7 +38,10 @@ const LiveRegistry = Schema.Struct({
   schemaVersion: Schema.Literal("1"),
   projects: Schema.Array(Project),
   restrictions: Schema.optional(Schema.NullOr(Schema.Array(Restriction))),
+  partial: Schema.optional(Schema.Literal(true)),
 })
+
+const RecordedProjects = Schema.Struct({ schemaVersion: Schema.Literal("1"), projects: Schema.Array(Project) })
 
 const PublishedRegistry = Schema.Struct({
   schemaVersion: Schema.Literal("1"),
@@ -56,7 +60,14 @@ export effect function liveRegistry() {
   const body = try fetchBounded(liveRegistryPath, registryLimitBytes, "The project registry")
   const read = Schema.decodeUnknownEffect(LiveRegistry)(body) catch effect () => { throw new Unreadable({ message: unexpected }) }
   const ids = new Set((read.restrictions ?? []).map((entry) => entry.projectId))
-  return read.projects.map((project) => restricted(project, ids))
+  const shown = read.projects.map((project) => restricted(project, ids))
+  return read.partial === true ? [...shown, ...try recordedProjects()] : shown
+}
+
+effect function recordedProjects() {
+  const body = try fetchBounded(projectRecordsPath, registryLimitBytes, "The project records")
+  const read = Schema.decodeUnknownEffect(RecordedProjects)(body) catch effect () => { throw new Unreadable({ message: unexpected }) }
+  return read.projects
 }
 
 export effect function publishedRegistry() {

@@ -1,0 +1,73 @@
+// spec/backend/listing.md, "A project is on Slop only while this month's pool is in its vault, its paid security program is open, or it has an outside prize"; spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"
+import { DeploymentTier } from "@repo/platform/config"
+import { operatorBearerAuthorized } from "@repo/platform/crypto"
+import type { RegistryManifest } from "@repo/ports/backend"
+import { type PublicRead, onSlop, onSlopRuleRuns, onSlopStartsAtHours, ruleHours } from "../../gen/backend__listing.effect.vibe"
+import { manifestJson } from "../projects/public/reads.vibe"
+import { fundingRead, poolFactsFor, securityOpen } from "./monthListing.vibe"
+import { type ProjectFacts, type Standing, type StoredProject, publicReadOf, sourceOf } from "./view.vibe"
+
+export interface PlacementVars {
+  readonly POINTS_PROTECTION_TOKEN?: string
+  readonly OPERATOR_FEED_TOKEN?: string
+  readonly SLOP_ON_SLOP_RULE?: string
+}
+
+export service RegistryReaders {
+  readonly operators: ReadonlyArray<Redacted.Redacted<string>>
+  readonly localRuleRuns: boolean
+}
+
+export interface Placement {
+  readonly hours: number
+  readonly ruleRuns: boolean
+  readonly onSlop: ReadonlySet<string>
+}
+
+const hourMs = 3_600_000
+
+export function registryReaders(env: PlacementVars) {
+  return Layer.succeed(RegistryReaders, {
+    operators: [env.POINTS_PROTECTION_TOKEN, env.OPERATOR_FEED_TOKEN].flatMap((key) => key === undefined || key === "" ? [] : [Redacted.make(key)]),
+    localRuleRuns: env.SLOP_ON_SLOP_RULE === "on",
+  })
+}
+
+export effect function operatorReads() {
+  const { operators } = try RegistryReaders
+  const offered = (try HttpServerRequest.HttpServerRequest).headers.authorization
+  return operators.some((key) => operatorBearerAuthorized(offered, key))
+}
+
+export effect function placementHours() {
+  const { localRuleRuns, operators } = try RegistryReaders
+  if ((try DeploymentTier).tier === "local") return ruleHours(localRuleRuns, onSlopStartsAtHours)
+  return ruleHours(operators.length > 0, Math.floor((try Clock.currentTimeMillis) / hourMs))
+}
+
+export function asRegistryManifest(project: StoredProject): RegistryManifest {
+  return { projectId: project.id, active: true, revision: project.revision, manifest: project.manifest, manifestSha256: "", updatedAt: "" }
+}
+
+export effect function placementOf(projects: ReadonlyArray<RegistryManifest>) {
+  const hours = try placementHours()
+  if (!onSlopRuleRuns(hours)) return { hours, ruleRuns: false, onSlop: new Set(projects.map((project) => project.projectId)) } satisfies Placement
+  const now = try Clock.currentTimeMillis
+  const funding = try fundingRead(projects)
+  const placed = new Set<string>()
+  for (const project of projects) {
+    const manifest = try manifestJson(project.manifest, `project ${project.projectId}`)
+    if (onSlop({ securityOpen: securityOpen(manifest, now), pool: poolFactsFor(funding, project, manifest, now) }, hours)) placed.add(project.projectId)
+  }
+  return { hours, ruleRuns: true, onSlop: placed } satisfies Placement
+}
+
+export effect function isOnSlop(project: RegistryManifest) {
+  return (try placementOf([project])).onSlop.has(project.projectId)
+}
+
+export effect function publicReadsOf(projects: ReadonlyArray<ProjectFacts>, current: Standing) {
+  const reads = new Map<string, PublicRead>()
+  for (const project of projects) reads.set(project.id, publicReadOf(project, try sourceOf(project, current)))
+  return reads
+}
