@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees simplecast-castos-podbean SDK imports", () => {
+    const root = makeTempDir("vs-emu-simplecast-castos-podbean-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"simplecast\";", "import x1 from \"castos\";", "import x2 from \"podbean\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["castos", "podbean", "simplecast"]);
+  });
+});
