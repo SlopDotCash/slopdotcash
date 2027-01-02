@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin uploadcare-filestack-transloadit SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-uploadcare-filestack-transloadit-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.uploadcare.Client", "import com.filestack.Client", "import com.transloadit.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["filestack", "transloadit", "uploadcare"]);
+  });
+});
