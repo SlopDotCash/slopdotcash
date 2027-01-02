@@ -96,6 +96,15 @@ def canonical_relative_path(value, context):
         path.is_absolute()
         or path.as_posix() != value
         or any(part in ("", ".", "..") for part in path.parts)
+        or any(
+            part.endswith((".", " "))
+            or ":" in part
+            or re.match(
+                r"(?i)(?:con|prn|aux|nul|conin\\$|conout\\$|com[1-9]|lpt[1-9])(?:\\.|$)",
+                part,
+            )
+            for part in path.parts
+        )
         or any(len(part.encode("utf-8")) > 255 for part in path.parts)
         or unicodedata.normalize("NFC", value) != value
     ):
