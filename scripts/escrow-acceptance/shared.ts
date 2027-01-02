@@ -345,10 +345,16 @@ export function requireEnv(name: string): string {
   return value;
 }
 /** A 32-byte EVM private key from the environment, as 0x-prefixed hex. */
+/** secp256k1 group order: a private key is a scalar in [1, order). */
+const SECP256K1_ORDER =
+  0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 export function evmKey(name: string): `0x${string}` {
   const value = requireEnv(name);
   if (!/^0x[0-9a-fA-F]{64}$/.test(value))
     throw new Error(`${name} must be a 0x-prefixed 32-byte hex key`);
+  const scalar = BigInt(value);
+  if (scalar === 0n || scalar >= SECP256K1_ORDER)
+    throw new Error(`${name} is not a valid secp256k1 private key`);
   return value as `0x${string}`;
 }
 /** A 32-byte Ed25519 seed from the environment, as 64 hex characters. */
