@@ -191,7 +191,7 @@ function assertRewardAsset(value: unknown, field: string): Fields {
   exactKeys(asset, ["address", "chainId", "cluster", "decimals", "kind", "network", "symbol", "verifiedAt"], field);
   if (!isChain(asset.network)) fail(`${field}.network`, "is unsupported");
   const definition = chains[asset.network];
-  if (asset.chainId !== definition.chainId || asset.cluster !== definition.cluster) fail(field, "chain identity does not match its network");
+  if (asset.chainId !== definition.chainId || (typeof asset.cluster === "string" ? asset.cluster.trim() : asset.cluster) !== definition.cluster) fail(field, "chain identity does not match its network");
   const native = asset.address === definition.native.address;
   if (asset.kind === "native" ? !native : canonicalAddress(asset.network, asset.address) !== asset.address || native) fail(`${field}.address`, "is not a canonical address");
   integer(asset.decimals, `${field}.decimals`, 0, 36);
