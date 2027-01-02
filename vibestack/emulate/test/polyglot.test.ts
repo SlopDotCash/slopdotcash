@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names boomcaster-cleanfeed-sessionwire hosts", () => {
+    const root = makeTempDir("vs-emu-boomcaster-cleanfeed-sessionwire-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.boomcaster.com\";", "export const u1 = \"https://api.cleanfeed.com\";", "export const u2 = \"https://api.sessionwire.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boomcaster", "cleanfeed", "sessionwire"]);
+  });
+});
