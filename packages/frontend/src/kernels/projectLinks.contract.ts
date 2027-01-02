@@ -22,6 +22,7 @@ export const anXHandleOrProfileLinkIsStoredAsItsBareXUrl = vectors<string, LinkI
   ["https://mobile.twitter.com/slopcash", slopcash],
   ["https://m.twitter.com/slopcash", slopcash],
   ["http://twitter.com/slopcash", slopcash],
+  ["@homebase", { ok: true, value: "https://x.com/homebase" }],
   ["", none],
   ["   ", none],
 ], normalizeXInput);
@@ -38,12 +39,18 @@ export const anythingButOneXProfileIsRefused = vectors<string, boolean>([
   ["https://user:pass@x.com/slopcash", false],
   ["ftp://x.com/slopcash", false],
   ["x.com", false],
+  ["https://x.com/home", false],
+  ["https://x.com/Home", false],
+  ["https://x.com/explore", false],
+  ["@home", false],
+  ["@notifications", false],
 ], (input) => normalizeXInput(input).ok);
 
 export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly [string | null, string]>([
   ["https://x.com/Slop_Cash_1", ["Slop_Cash_1", "@Slop_Cash_1"]],
   ["https://x.com/slopcash/status/1", [null, "https://x.com/slopcash/status/1"]],
   ["https://twitter.com/slopcash", [null, "https://twitter.com/slopcash"]],
+  ["https://x.com/home", [null, "https://x.com/home"]],
   [undefined, [null, ""]],
 ], (url) => [xHandle(url), xInputValue(url)]);
 
