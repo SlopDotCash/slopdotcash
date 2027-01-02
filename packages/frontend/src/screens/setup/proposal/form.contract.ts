@@ -196,6 +196,7 @@ export const newProjectLinksAddOnlyAValidWebsiteAndXAccount = vectors<Proposal, 
       { repository: "https://github.com/octo-org/engine", issues: "https://github.com/octo-org/engine/issues", website: "https://ntwrk.party", x: "https://x.com/elizaOS" },
     ],
     [{ ...filled, website: "http://ntwrk.party", x: "@not a handle" }, { repository: "https://github.com/octo-org/engine", issues: "https://github.com/octo-org/engine/issues" }],
+    [{ ...filled, website: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org`, x: "" }, { repository: "https://github.com/octo-org/engine", issues: "https://github.com/octo-org/engine/issues" }],
   ],
   (proposal) => draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.links,
 );
@@ -204,6 +205,8 @@ export const theProjectStepRefusesAnInvalidWebsiteOrXAccount = vectors<Proposal,
   [
     [{ ...filled, website: "ntwrk.party", x: "@elizaOS" }, [undefined, undefined]],
     [{ ...filled, website: "http://ntwrk.party", x: "@not a handle" }, ["Use an https:// address.", "Enter an X handle such as @slopcash, or its x.com link."]],
+    [{ ...filled, website: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org`, x: "" }, ["Enter an https:// address of at most 500 characters, without a #section.", undefined]],
+    [{ ...filled, website: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org`, x: "" }, [undefined, undefined]],
   ],
   (proposal) => {
     const errors = proposalErrors(proposal);

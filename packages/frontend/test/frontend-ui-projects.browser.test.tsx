@@ -295,6 +295,47 @@ describe("Maintain a live project with current GitHub authority", () => {
     await shown(named("link", "@elizaOS_ai")).toMatchObject({ count: 0 });
   });
 
+  // spec/frontend/projectLinks.md, "An owner website is accepted only as a public https address whose hostname fits DNS"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+  it("refuses a website whose hostname is longer than 253 characters at creation and in a published revision", async () => {
+    await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404", "^failed GET /\\S+ net::ERR_ABORTED$");
+    const refusal = "Enter an https:// address of at most 500 characters, without a #section.";
+    const tooLong = `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org`;
+    const longest = `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org`;
+
+    const fullName = await repository(users.eli, "longhost");
+    await signIn(users.eli.login, "/projects/new");
+    await fillProject(fullName, "Long host", { website: tooLong });
+    await site.click(named("button", "Next"));
+    await shown(text(refusal, true)).toMatchObject({ visible: true });
+    await shown(field("Website (optional)")).toMatchObject({ value: tooLong });
+
+    await site.fill(field("Website (optional)"), "https://ntwrk.party");
+    await site.click(named("button", "Next"));
+    await shown(field("Points only")).toMatchObject({ checked: true });
+    await site.click(named("button", "Next"));
+    await shown(named("article", "Listing preview")).toMatchObject({ text: expect.stringContaining("Long host") as unknown });
+    await site.click(named("button", "Create project"));
+    await shown(named("heading", "Project created", { level: 1 })).toMatchObject({ focused: true });
+    await site.click(named("link", "Manage project"));
+    await expect.poll(async () => new URL(await site.where()).pathname, { timeout: 30_000 }).toMatch(/^\/projects\/[^/]+\/manage$/u);
+    const id = decodeURIComponent(new URL(await site.where()).pathname.split("/")[2] ?? "");
+    await shown(publish).toMatchObject({ visible: true });
+    await shown(text("Check details", true)).toMatchObject({ visible: true });
+    expect(parsed((await lastRevision(id))?.links)).toMatchObject({ website: "https://ntwrk.party" });
+
+    await openGroup("Project listing");
+    const mark = (await writes(id)).length;
+    await site.fill(field("Website (optional)"), tooLong);
+    await site.click(publish);
+    await shown(text(refusal, true)).toMatchObject({ visible: true });
+    expect((await writes(id)).length).toBe(mark);
+    expect((await revisions(id)).length).toBe(1);
+
+    await site.fill(field("Website (optional)"), longest);
+    await publishRevision(id, 2);
+    expect(parsed((await lastRevision(id))?.links)).toEqual({ repository: `https://github.com/${fullName}`, issues: `https://github.com/${fullName}/issues`, website: longest });
+  });
+
   // spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"
   it("the ready label starts off at 1/400/20, refuses 11", async () => {
     await site.allow(refusedLoads);

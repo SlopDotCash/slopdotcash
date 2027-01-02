@@ -1,4 +1,4 @@
-// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/projectLinks.md, "An owner website is accepted only as a public https address whose hostname fits DNS"
 import { Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { type ChainProject, type LinkInput, maxLinkLength, normalizeWebsiteInput, normalizeXInput, type ProjectChain, projectChains, websiteLabel, withOwnerLinks, xHandle, xInputValue } from "./projectLinks.ts";
@@ -52,6 +52,7 @@ export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, 
   ["https://1.1.1.1", { ok: true, value: "https://1.1.1.1" }],
   [" example.org/docs?lang=en ", { ok: true, value: "https://example.org/docs?lang=en" }],
   ["example.org:8443/docs", { ok: true, value: "https://example.org:8443/docs" }],
+  [`https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org`, { ok: true, value: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org` }],
   ["", none],
   ["http://example.org", { ok: false, error: "Use an https:// address." }],
   ["https://example.org/#about", { ok: false, error: "Enter an https:// address of at most 500 characters, without a #section." }],
@@ -81,6 +82,7 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["example..org", false],
   ["https://.example.org/docs", false],
   [`https://example.org/${"a".repeat(500)}`, false],
+  [`https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org/docs`, false],
   ["not a site", false],
 ], (input) => normalizeWebsiteInput(input).ok);
 

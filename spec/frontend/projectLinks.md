@@ -50,3 +50,33 @@ pure val firstVaultValues = Set(ethereumUsdc)
 pure val secondVaultValues = Set(ethereumUsdc, { ...ethereumUsdc, symbol: "" }, { network: "Base", symbol: "USDC" })
 pure val linksValues = Set({ website: "", xAccount: "" }, { website: "https://example.org", xAccount: "example" })
 ```
+
+### An owner website is accepted only as a public https address whose hostname fits DNS
+
+When an owner enters a website in project setup or an owner revision
+(`links.website`), leading and trailing whitespace is removed and an empty
+entry clears the website. An entry with no scheme, or a bare host and port,
+gains `https://`. The normalized address is accepted only when its scheme is
+`https:`, its length is at most 500 characters, its hostname is at most 253
+characters (the DNS name length limit) with at least one dot and no empty
+label, and it has no credentials, no `#` section, no whitespace and no
+non-public IPv4 address. An entry outside those limits is refused with an
+error and is not saved: project setup stays on the form and an owner revision
+keeps the previously published `links.website` ([owner revisions](../backend/projects.md),
+"Owner revisions publish at once against the expected revision"). A refused
+entry can be replaced by a valid one and saved in the same flow.
+
+```quint
+pure val maxWebsiteAddressChars = 500
+pure val maxWebsiteHostnameChars = 253
+pure def websiteInputAccepted(httpsScheme: bool, addressChars: int, hostnameChars: int, hasDot: bool, emptyLabels: int, extraRefusal: bool): bool =
+  httpsScheme and addressChars <= maxWebsiteAddressChars and hostnameChars <= maxWebsiteHostnameChars
+    and hasDot and emptyLabels == 0 and not(extraRefusal)
+pure def lawWebsiteOverDnsHostnameLimitIsRefused(httpsScheme: bool, addressChars: int, hostnameChars: int, hasDot: bool, emptyLabels: int, extraRefusal: bool): bool =
+  (hostnameChars > maxWebsiteHostnameChars) implies not(websiteInputAccepted(httpsScheme, addressChars, hostnameChars, hasDot, emptyLabels, extraRefusal))
+pure def lawWebsiteAtDnsHostnameLimitIsAcceptedWhenOtherChecksPass(httpsScheme: bool, addressChars: int, hasDot: bool, extraRefusal: bool): bool =
+  websiteInputAccepted(httpsScheme, addressChars, maxWebsiteHostnameChars, hasDot, 0, extraRefusal) iff (httpsScheme and addressChars <= maxWebsiteAddressChars and hasDot and not(extraRefusal))
+pure val addressCharsValues = Set(1, 499, 500, 501)
+pure val hostnameCharsValues = Set(9, 253, 254, 257)
+pure val emptyLabelsValues = Set(0, 1)
+```
