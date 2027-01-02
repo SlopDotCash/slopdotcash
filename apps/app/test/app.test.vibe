@@ -166,6 +166,9 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
 })
 
 it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
+  // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+  const routedPages = try Effect.try(() => (JSON.parse(publicFile("_routes.json")) as { readonly include: ReadonlyArray<string> }).include)
+  try Effect.try(() => assert.deepStrictEqual(["/admin", "/admin/", "/vetting-evidence", "/vetting-evidence/", "/wallet", "/wallet/"].filter((path) => !routedPages.includes(path)), []))
   const points = try servedShell("/points", "local")
   const production = try servedShell("/points", "production")
   const sponsors = try servedShell("/sponsors", "local")
