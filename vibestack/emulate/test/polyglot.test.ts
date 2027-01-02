@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust uploadcare-filestack-transloadit crates", () => {
+    const root = makeTempDir("vs-emu-rust-uploadcare-filestack-transloadit-");
+    writeFiles(root, {
+      "src/main.rs": ["use uploadcare::Client;", "use filestack::Client;", "use transloadit::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["filestack", "transloadit", "uploadcare"]);
+  });
+});
