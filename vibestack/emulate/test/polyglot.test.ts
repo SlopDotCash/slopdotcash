@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin postscript-cometstream-sinch SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-postscript-cometstream-sinch-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.postscript.Client", "import com.cometstream.Client", "import com.sinch.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cometstream", "postscript", "sinch"]);
+  });
+});
