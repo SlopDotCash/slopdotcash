@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust attentive-pushwoosh-clevertap crates", () => {
+    const root = makeTempDir("vs-emu-rust-attentive-pushwoosh-clevertap-");
+    writeFiles(root, {
+      "src/main.rs": ["use attentive::Client;", "use pushwoosh::Client;", "use clevertap::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["attentive", "clevertap", "pushwoosh"]);
+  });
+});
