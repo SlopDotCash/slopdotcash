@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin contentstack-cosmic-dato SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-contentstack-cosmic-dato-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.contentstack.Client", "import com.cosmic.Client", "import com.dato.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["contentstack", "cosmic", "dato"]);
+  });
+});
