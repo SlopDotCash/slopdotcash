@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin solana-hardhat-truffle SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-solana-hardhat-truffle-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.solana.Client", "import com.hardhat.Client", "import com.truffle.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hardhat", "solana", "truffle"]);
+  });
+});
