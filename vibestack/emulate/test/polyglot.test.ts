@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust medialooks-teleprompter-fireside crates", () => {
+    const root = makeTempDir("vs-emu-rust-medialooks-teleprompter-fireside-");
+    writeFiles(root, {
+      "src/main.rs": ["use medialooks::Client;", "use teleprompter::Client;", "use fireside::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fireside", "medialooks", "teleprompter"]);
+  });
+});
