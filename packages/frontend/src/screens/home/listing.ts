@@ -1,12 +1,12 @@
-// spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"
+// spec/frontend/projections.md, "A month that is not Funded says it is unfunded, and an owner's own text adds no amount"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin"; spec/frontend/projections.md, "A pool says what it pays in and nothing about its value"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"
 import { formatBaseUnits, fromAmount } from "@repo/settlement/kernels/amounts";
 import type { Tier } from "../../../gen/backend__projects.ts";
-import { fundProjectText, type HomeCard, homeCardLabel, type HomeEntry, homeBefore, homeDescriptionLimit, homeGroup, inProjectsView, type ListingFacts, listedThisMonth as listedThisMonthOf, type ProjectsView, projectsViewOf, projectsViewQuery, shownAmount, unfundedAmountText, unfundedLines, unfundedTarget, type UnfundedLine } from "../../../gen/frontend__poolListing.ts";
+import { type HomeCard, type HomeEntry, homeBefore, homeDescriptionLimit, homeGroup, inProjectsView, type ListingFacts, listedThisMonth as listedThisMonthOf, type ProjectsView, projectsViewOf, projectsViewQuery } from "../../../gen/frontend__poolListing.ts";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import { projectImage } from "../../../gen/frontend__presentation.ts";
-import { bountyFundingText, type Coverage, displayedAmount, type FundingTag, fundingTag, fundingUnverified, fundingUnverifiedText, type PoolFacts } from "../../../gen/frontend__projections.ts";
+import { bountyFundingText, type Coverage, displayedAmount, type FundingTag, fundingTag, fundingUnverified, fundingUnverifiedText, listedAmount, paidInPrefix, paidInShown, paidInSuffix, type PoolFacts } from "../../../gen/frontend__projections.ts";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
-import { formatRewardCapDisplay, formatRewardMinor, type PoolCommitment } from "../../kernels/assetText.ts";
+import { decodedTicker, formatRewardCapDisplay, formatRewardMinor, type PoolCommitment } from "../../kernels/assetText.ts";
 import { withoutAmounts } from "../../kernels/ownerText.ts";
 import { type CardProject, cardPolicy, hasBountyOverview, hasProjectCardBounty, type SecurityBounty, securityBountyAmountLabel, securityBountyStatusAt } from "../../kernels/rewardSummary.ts";
 
@@ -46,23 +46,20 @@ export interface ListedProject extends CardProject {
 
 export type ShownTag = Exclude<FundingTag, "NoTag">;
 
-export type CardTag = ShownTag | "Unfunded";
-
 export interface CardReward {
   readonly amount: string;
   readonly unit?: string;
-  readonly tag?: CardTag;
+  readonly tag?: ShownTag;
 }
 
 export interface HomeCardView {
   readonly reward: CardReward;
   readonly lines: ReadonlyArray<string>;
-  readonly href: string;
 }
 
 export const projectsParameter = "projects";
 
-export const projectsViews: ReadonlyArray<ProjectsView> = ["FundedProjects", "AllProjects"];
+export const projectsViews: ReadonlyArray<ProjectsView> = ["AllProjects", "StablecoinsOnly"];
 
 const prizeCompact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
 
@@ -137,7 +134,7 @@ export function cardReward(project: ListedProject): CardReward {
   if (month.tag === "Vaulted") return { amount: bounty ? securityBountyAmountLabel(bounty) : vaultedDisplay(project, month.amount), unit: "/mo", tag: month.tag };
   if (bounty) return { amount: securityBountyAmountLabel(bounty), unit: `/ ${eligibilityWord(bounty)}` };
   if (project.reward.kind === "external-prize-share") return { amount: "Points", unit: "+ external prize" };
-  return { amount: fundingUnverified(project.funding) ? fundingUnverifiedText : "Points only" };
+  return { amount: fundingUnverified(project.funding) ? fundingUnverifiedText : "No pool this month" };
 }
 
 /** @throws {RangeError} */
@@ -151,9 +148,16 @@ export function cardShare(project: ListedProject): string | undefined {
   return shownMonth(project).tag === "Vaulted" || fundingUnverified(project.funding) ? project.shareLine : undefined;
 }
 
+/** @throws {never} */
+export function paidIn({ funding, rewardAsset }: Pick<ListedProject, "funding" | "rewardAsset">): string | undefined {
+  if (!paidInShown(funding)) return undefined;
+  const symbol = decodedTicker(rewardAsset?.symbol ?? "USDC").body.join("");
+  return symbol === "" ? undefined : `${paidInPrefix}${symbol}${paidInSuffix(rewardAsset?.kind === "token")}`;
+}
+
 /** @throws {RangeError} */
 export function cardLines(project: ListedProject): ReadonlyArray<string> {
-  return [cardNote(project), cardShare(project)].filter((line) => line !== undefined);
+  return [paidIn(project), cardNote(project), cardShare(project)].filter((line) => line !== undefined);
 }
 
 /** @throws {never} */
@@ -203,24 +207,18 @@ function homeEntry(project: ListedProject): HomeEntry {
 }
 
 /** @throws {never} */
-export function homeProjects<P extends ListedProject>(projects: ReadonlyArray<P>, view: ProjectsView): P[] {
-  return projects.filter((project) => inProjectsView(view, homeEntry(project), project.held === true || project.outOfRotation === true));
+function paysStablecoin({ rewardAsset }: Pick<ListedProject, "rewardAsset">): boolean {
+  return rewardAsset === undefined || rewardAsset.kind === "stablecoin";
 }
 
-const fundingSection = "funding";
-
-/** @throws {RangeError} */
-function unfundedCardView(project: ListedProject): HomeCardView {
-  const hasVault = (project.escrow?.deployments.length ?? 0) > 0;
-  const text: Record<UnfundedLine, string | undefined> = { ReviewBudgetLine: cardNote(project), FundProjectLine: fundProjectText };
-  const lines = unfundedLines(project.reward.reviewBudget?.fundingState === "committed", hasVault).map((line) => text[line]).filter((line) => line !== undefined);
-  const href = unfundedTarget(hasVault) === "ProjectFundingSection" ? `${projectHref(project)}#${fundingSection}` : projectHref(project);
-  return { reward: { amount: unfundedAmountText, tag: "Unfunded" }, lines, href };
+/** @throws {never} */
+export function homeProjects<P extends ListedProject>(projects: ReadonlyArray<P>, view: ProjectsView): P[] {
+  return projects.filter((project) => inProjectsView(view, homeEntry(project), project.held === true || project.outOfRotation === true, paysStablecoin(project)));
 }
 
 /** @throws {RangeError} */
 export function homeCardView(project: ListedProject): HomeCardView {
-  return homeCardLabel(homeEntry(project)) === "UnfundedCard" ? unfundedCardView(project) : { reward: cardReward(project), lines: cardLines(project), href: projectHref(project) };
+  return { reward: cardReward(project), lines: cardLines(project) };
 }
 
 /** @throws {never} */
@@ -239,9 +237,8 @@ export function projectsViewAddress(address: URL, view: ProjectsView): URL {
 
 /** @throws {never} */
 function homeCard(project: ListedProject, index: number): HomeCard {
-  const amount = shownAmount(homeCardLabel(homeEntry(project)), project.funding);
-  const stablecoin = project.rewardAsset === undefined || project.rewardAsset.kind === "stablecoin";
-  return { group: homeGroup(cardPolicy(project).reward, amount, stablecoin), amount, featured: project.listingTier === "featured", index };
+  const amount = listedAmount(project.funding);
+  return { group: homeGroup(cardPolicy(project).reward, amount, paysStablecoin(project)), amount, featured: project.listingTier === "featured", index };
 }
 
 /** @throws {never} */

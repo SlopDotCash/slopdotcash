@@ -107,6 +107,26 @@ module stagedGitHub {
     return { fetchImpl, at }
   }
 
+  interface ServedProjects { readonly projects: ReadonlyArray<unknown>; readonly revisions: ReadonlyArray<unknown> }
+
+  /** @throws {never} */
+  export function keyedRegistry(key: string, served: { readonly keyed: ServedProjects; readonly shown: ServedProjects; readonly records: ReadonlyArray<unknown> }): { readonly fetchImpl: typeof globalThis.fetch; readonly reads: string[] } {
+    const reads: string[] = []
+    const fetchImpl: typeof globalThis.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      const keyed = new Headers(input instanceof Request ? input.headers : init?.headers).get("authorization") === `Bearer ${key}`
+      reads.push(`${keyed ? "keyed" : "public"} ${url.pathname}`)
+      const from = keyed ? served.keyed : served.shown
+      const partial = keyed ? {} : { partial: true }
+      const body = url.pathname === "/api/v1/projects" ? { schemaVersion: "1", projects: from.projects, restrictions: [], ...partial }
+        : url.pathname === "/api/v1/project-revisions" ? { schemaVersion: "1", revisions: from.revisions, ...partial }
+        : url.pathname === "/api/v1/project-records" ? { schemaVersion: "1", projects: served.records }
+        : { pots: [] }
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }))
+    }
+    return { fetchImpl, reads }
+  }
+
   /** @throws {never} */
   export async function settled(): Promise<void> {
     for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
@@ -721,7 +741,7 @@ mkdir -p "$BUNDLE/github"
 }
 import { collectionWorkflows, reviewedWorkflow } from workflowShape
 import { type ActionRun, type Outcome, type Shape, type World, type WorldOptions, actionJobs, actionRun, actionsRepository, actionsWorld, checkpoint } from actionsSimulation
-import { type Fault, type StagedProducer, type StagedRecord, advanceBranch, emptyRegistry, faultyRegistry, hangNext, recordFetch, refuseNext, settled, stagedHistory, stagedProducer } from stagedGitHub
+import { type Fault, type StagedProducer, type StagedRecord, advanceBranch, emptyRegistry, faultyRegistry, hangNext, keyedRegistry, recordFetch, refuseNext, settled, stagedHistory, stagedProducer } from stagedGitHub
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { gitBytes, systemGit } from "@repo/platform/git"
@@ -730,7 +750,7 @@ import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { release } from "../src/programs/release.vibe"
 import { LockUnobserved } from "../src/publicationLock/group.vibe"
 import { BundleRefused } from "../src/release/manifest/inventory.vibe"
-import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, consistentRegistry, releaseRegistry } from "../src/release/run/collect.vibe"
+import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, consistentRegistry, releaseRegistry, snapshotRegistry } from "../src/release/run/collect.vibe"
 import { StagingHistoryRefused } from "../src/release/run/history.vibe"
 import { readCollection, writeCollection } from "../src/release/manifest/release.vibe"
 import { DataOptionsRefused, releaseCoverage } from "../src/release/coverage/options.vibe"
@@ -837,6 +857,46 @@ effect function written(path: string, text: string) {
 }
 
 layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer.provide(systemGit, NodeServices.layer)), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('a release reads the full registry with the operator key, publishes only what is on Slop plus past records, and stops without the key (spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")', () => effect {
+    const origin = "http://127.0.0.1:8790"
+    const key = "release-key-for-the-registry-journey"
+    const shown = { id: "shown", status: "paused", listingTier: "community" }
+    const left = { id: "left", status: "paused", listingTier: "community" }
+    const recorded = { id: "left", status: "paused", listingTier: "retired" }
+    const row = (manifest: { readonly id: string }, manifestSha256: string) => ({ projectId: manifest.id, revision: 1, manifest, manifestSha256, reason: "Listed.", createdAt: "2027-01-02T00:00:00.000Z" })
+    const shownRow = row(shown, try sha256Hex(JSON.stringify(shown)))
+    const leftRow = row(left, try sha256Hex(JSON.stringify(left)))
+    const { fetchImpl, reads } = keyedRegistry(key, {
+      keyed: { projects: [left, shown], revisions: [leftRow, shownRow] },
+      shown: { projects: [shown], revisions: [shownRow] },
+      records: [recorded],
+    })
+    const files = try Path.Path
+    const fs = try FileSystem.FileSystem
+    const bundle = try fs.makeTempDirectoryScoped()
+    effect function snapshotWith(settings: Readonly<Record<string, string>>) {
+      const run = provideService(snapshotRegistry("production", bundle), FetchHttpClient.Fetch, fetchImpl)
+      const done = Effect.provide(run, ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_API_ORIGIN: origin, ...settings }))) catch (error) => error.message
+      return typeof done === "string" ? done : "written"
+    }
+    const keyless = try snapshotWith({})
+    const written = try snapshotWith({ POINTS_PROTECTION_TOKEN: key })
+    effect function idsIn(path: string) {
+      const text = try fs.readFileString(files.join(bundle, path))
+      const registry = try Effect.try(() => JSON.parse(text) as { readonly projects: ReadonlyArray<{ readonly id: string; readonly listingTier: string }> })
+      return registry.projects.map((project) => `${project.id} ${project.listingTier}`)
+    }
+    const full = try idsIn(registrySnapshotPath)
+    const publicFile = try idsIn(publishedRegistryPath)
+    try Effect.try(() => assert.deepStrictEqual({ keyless, written, full, publicFile, reads }, {
+      keyless: "The project list leaves out projects that are not on Slop; set POINTS_PROTECTION_TOKEN to the operator key to read every registered project",
+      written: "written",
+      full: ["left community", "shown community"],
+      publicFile: ["shown community", "left retired"],
+      reads: ["public /api/v1/projects", "keyed /api/v1/projects", "keyed /api/v1/project-revisions", "keyed /api/v1/prizes", "public /api/v1/projects", "public /api/v1/project-records"],
+    }))
+  })
+
   it.effect('the registry snapshot carries registered prize deployments, and an origin without the prizes route gives none (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
     const origin = "http://127.0.0.1:8789"
     const deployment = { network: "base-mainnet", vault: `0x${"c".repeat(40)}`, kind: "prize", prizeId: `0x${"1".repeat(64)}`, projectId: "p_one" }
@@ -1361,7 +1421,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     }, {
       withoutSite: "BundleRefused",
       retainedWithoutTime: "BundleRefused",
-      registrySnapshot: { registered: "ok", bound: "ok", reads: ["/api/v1/projects", "/api/v1/project-revisions", "/api/v1/prizes"], unchanged: true, registrySha256: true, recordedAt: true, stalePublished: false },
+      registrySnapshot: { registered: "ok", bound: "ok", reads: ["/api/v1/projects", "/api/v1/project-revisions", "/api/v1/prizes", "/api/v1/projects"], unchanged: true, registrySha256: true, recordedAt: true, stalePublished: false },
       manifested: "ok",
       verified: "ok",
       pullRequest: "ReleaseRefused:configure",

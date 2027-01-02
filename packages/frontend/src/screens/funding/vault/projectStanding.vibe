@@ -1,8 +1,9 @@
-// spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
 import { publicProject } from "@repo/backend/client"
 import { type Period, parsePeriod } from "@repo/settlement/kernels/calendar"
 import { standingAsksWallet } from "../../../../gen/frontend__projections.ts"
 import { type CallFailure, call } from "../../../platform/api.vibe"
+import { sponsorRecord } from "../../../reads/ownedProject.vibe"
 import { type FundingDeployment, type FundingProject, fundingProjectOf } from "./project.schema.ts"
 import { movedText, standingOf } from "./standing.ts"
 
@@ -31,7 +32,10 @@ function gone(failure: CallFailure): boolean {
 
 effect function readProject(projectId: string) {
   return call(publicProject, { params: { id: projectId } }, { limitBytes: projectLimitBytes }) catch effect (failure) => {
-    if (gone(failure)) return undefined
+    if (gone(failure)) {
+      const record = sponsorRecord(projectId) catch effect () => { throw new ProjectUnreadable({ message: movedText("ProjectNotRead") }) }
+      return record === undefined ? undefined : { project: record.manifest, revision: record.revision }
+    }
     throw new ProjectUnreadable({ message: movedText("ProjectNotRead") })
   }
 }

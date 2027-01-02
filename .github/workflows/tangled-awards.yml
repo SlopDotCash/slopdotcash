@@ -92,6 +92,8 @@ jobs:
           echo "$PROJECT already handled: $(cat "$RUNNER_TEMP/skip.txt")"
       - name: Prepare awards
         id: prepare
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: |
           set -euo pipefail
           skip=()
@@ -118,6 +120,8 @@ jobs:
             jq -r '"Ticket \(.ticket): \(.size). \(.summary)"' "$RUNNER_TEMP/size-$ticket.json" | tr -d '\r' | sed 's/^::/: :/'
           done
       - name: Open one pull request per award
+        env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
         run: |
           set -euo pipefail
           shopt -s nullglob

@@ -1,0 +1,37 @@
+// spec/backend/listing.md, "The owner and a sponsor can still open a project that is not on Slop to fund it"; spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"
+import { fundingRecord, setupRecord } from "@repo/backend/client"
+import { type CallFailure, call } from "../platform/api.vibe"
+
+const recordLimitBytes = 2_097_152
+const refusedStatuses: ReadonlySet<number> = new Set([401, 403, 404, 410])
+
+export interface ProjectRecord {
+  readonly projectId: string
+  readonly revision: number
+  readonly manifest: Readonly<Record<string, unknown>>
+}
+
+function recordOf(answer: { readonly project: Readonly<Record<string, unknown>>; readonly revision: number }): ProjectRecord | undefined {
+  const projectId = answer.project.id
+  return typeof projectId === "string" ? { projectId, revision: answer.revision, manifest: answer.project } : undefined
+}
+
+function closed(failure: CallFailure): boolean {
+  return failure._tag === "Refused" && refusedStatuses.has(failure.status)
+}
+
+export effect function ownerRecord(segment: string) {
+  const answer = call(setupRecord, { params: { id: segment } }, { limitBytes: recordLimitBytes }) catch effect (failure) => {
+    if (closed(failure)) return undefined
+    throw failure
+  }
+  return answer === undefined ? undefined : recordOf(answer)
+}
+
+export effect function sponsorRecord(segment: string) {
+  const answer = call(fundingRecord, { params: { id: segment } }, { limitBytes: recordLimitBytes }) catch effect (failure) => {
+    if (closed(failure)) return undefined
+    throw failure
+  }
+  return answer === undefined ? undefined : recordOf(answer)
+}

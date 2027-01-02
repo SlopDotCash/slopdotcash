@@ -120,6 +120,7 @@ export interface Roles {
   readonly ADMIN_GITHUB_IDS: string;
   readonly PROJECT_MODERATOR_GITHUB_IDS: string;
   readonly OPERATOR_GITHUB_IDS: string;
+  readonly SLOP_ON_SLOP_RULE?: "on";
 }
 
 export interface RepositorySetup {

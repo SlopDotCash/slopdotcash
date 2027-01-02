@@ -1,10 +1,10 @@
-// spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
+// spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
 import { cn, focusRing, initialOf, Pagination } from "@repo/ui";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { communityPageSize } from "../../../gen/frontend__poolListing.ts";
 import { pageRows, usePages } from "../points/pages.ts";
-import { homeCardView, homeDescription, imageOf, type ListedProject } from "./listing.ts";
+import { homeCardView, homeDescription, imageOf, type ListedProject, projectHref } from "./listing.ts";
 import { FundingTags } from "./ProjectCards.tsx";
 
 const avatar = "size-11 shrink-0 rounded-avatar bg-popover";
@@ -22,11 +22,11 @@ function RowImage({ project }: { project: ListedProject }) {
 }
 
 function CommunityRow({ project }: { project: ListedProject }) {
-  const { reward, lines, href } = homeCardView(project);
+  const { reward, lines } = homeCardView(project);
   return (
     <li className="border-b border-border">
       <a
-        href={href}
+        href={projectHref(project)}
         className={cn(
           focusRing,
           "group flex items-center gap-5 px-2 py-4.5 hover:bg-foreground/3 motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2",

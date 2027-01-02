@@ -21,10 +21,12 @@ discovery (`/.well-known/slop/projects.json`,
 whatever the project's status; Home also needs an active, placed project.
 Each of them also leaves out a project paused at its intake cap or
 out of rotation under the [backlog rule](../backend/backlogRule.md). Home's
-Projects section opens on these funded projects and offers an "All projects"
-view that adds the projects this listing leaves out for their funding alone,
-each labelled unfunded with no prize amount (owner request, 6 December 2026);
-/sponsors and agent discovery keep listing funded projects only.
+Projects section lists these projects and offers a "Stablecoins only" view of
+them (operator decision, 1 January 2027, which removes the "All projects" view
+of 6 December 2026 and its unfunded cards). The same test decides whether a
+project is [on Slop](../backend/listing.md#story-show-only-projects-that-pay)
+at all: once that rule runs, a project these lists leave out for its funding
+has no public page either.
 
 ## Story: List a monthly pool only in a month its vaults fund
 
@@ -38,8 +40,8 @@ A monthly pool's amount is the registry's amount for the current UTC month,
 its month override resolved (`pool.amount`). A monthly pool with no open
 security program is listed on /sponsors, agent discovery and Home only when
 that amount is positive and, while the funding read is current, the month is
-Funded (`P::poolDisplay`, [projections](./projections.md)): the vaults' first
-read of the 1st held the month, or its pledges lock it. A current read that
+Funded (`P::poolDisplay`, [projections](./projections.md)): the vaults hold the
+month now, or its pledges lock it. A current read that
 shows the month unfunded or withdrawn leaves the project out, whatever the
 owner configured or promised. A zero amount leaves the project out whatever any vault holds. A
 funding read that is loading, stale or failed cannot say whether the month is
@@ -93,8 +95,10 @@ A project paused at its intake cap ([intake cap](../backend/intakeCap.md),
 (`backlogHeld`) is left out of Home and /sponsors as well, by conjunction with the
 monthly listing: the browser holds a project only from a stored count it
 read, so while its merge activity read is pending or failed it passes no
-counts and nothing is held. The project page keeps opening by direct link and
-its skills keep serving. While held, the page shows the intake cap's notice
+counts and nothing is held. Such a project is still on Slop, so its page keeps
+opening by direct link and its skills keep serving; a project whose month is
+not funded is [not on Slop](../backend/listing.md#story-show-only-projects-that-pay)
+once that rule runs, and its page says only that. While held, the page shows the intake cap's notice
 (`IC::pausedNotice`, the merge activity line's own read) or the backlog
 rule's notice (`BR::overLimitNotice`, `BR::dormantNotice`). When agent
 discovery does not list the project, its install panel says why, first that
@@ -139,7 +143,7 @@ pure val untilValues = Set(0, 498913, 499248)
 
 ### Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page
 
-In its Funded view, the one it opens on, Home lists a placed, open project
+In its All view, the one it opens on, Home lists a placed, open project
 that is listed this month, whose card does not advertise a security bounty and that is not held at its intake cap or
 out of rotation under the [backlog rule](../backend/backlogRule.md)
 (development `src/App.tsx` `HomePage` and `src/lib/home-projects.ts`
@@ -153,9 +157,9 @@ in the Security bounties section instead. The page shows a Featured section
 as a grid of cards, then a Community section as rows, ten to a page with
 previous and next controls ([pagination](../ui/pagination.md)), each holding
 the entries of its tier (`tier`) and hidden when it has none; with no entry
-at all, once the read settled, it says "No funded projects this month." while
-the All projects view below has an entry, and "No projects yet." otherwise
-(`emptyProjectsText`). A description
+at all, once the read settled, it says "No stablecoin pools this month." in the
+Stablecoins only view below while the All view has an entry, and "No projects
+yet." otherwise (`emptyProjectsText`). A description
 longer than 500 characters shows its first 500 characters, counted by code
 point, with trailing space trimmed and "..." after it. Whether the project
 is active and whether its security program is open are read once, from its
@@ -208,99 +212,64 @@ pure val fundingReadValues = Set(P::PoolLoading, P::PoolCurrent, P::PoolFailed)
 pure val shownCountValues = Set(0, 1)
 ```
 
-### Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount
+### Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin
 
 Home's Projects section offers a segmented control labelled "Choose which
-projects to list" with two views, "Funded" and "All projects", exactly one
-of them chosen. It sits at the right edge of the Community heading row.
+projects to list" with two views, "All" and "Stablecoins only", exactly one of
+them chosen. It sits at the right edge of the Community heading row.
 The enlarged heading and control share the same height. With no Community
 rows the control stays available on its own (`projectsViewHeading`).
-The `projects` query parameter alone sets the view. The value "all" selects
-All projects. Any other value or no parameter selects Funded, the default.
-Choosing a different view pushes one history
-entry that sets `projects=all` or removes the parameter, keeping every other
-query parameter and the fragment, so the view can be shared and back,
-forward and reload restore it; choosing the view already shown does
-nothing. The Funded view lists exactly the projects Home lists
-(`onHome`). The All projects view also lists each project left out only
-because the monthly listing leaves it out this month (`listedThisMonth`):
-loading, a paused or retired project, a held one and a bounty card stay out
-of both views. A project the monthly listing leaves out is unfunded
-(`homeCardLabel`): its card and row show "No pool this month" with an
-"Unfunded" tag in place of any monthly amount, tag, warning or maintainer
-share, and keep the "+<committed> reviews" line of a committed review budget
-([views](./views.md), `V::reviewBudgetShown`). A visitor can fund a project
-only through its vault, in the funding section (`#funding`) of the project's
-page, which shows nothing for a project with no vault. So an unfunded project
-with a vault also says "Fund this project" and opens its page at that
-section, and one with no vault yet says nothing more and opens its page
-(`unfundedLines`, `unfundedTarget`). It sorts as points only,
-after every pool with an amount (`shownAmount`). Each view keeps the
-sections, the order, the loading state and the ten-row Community pages; a
-change of view starts Community at its first page. With no entry in the
-Funded view once the read settled, Home says "No funded projects this
-month." while the All projects view has an entry, and "No projects yet."
-otherwise.
+The `projects` query parameter alone sets the view. The value "stablecoins"
+selects Stablecoins only. Any other value, the earlier "all" included, or no
+parameter selects All, the default. Choosing a different view pushes one
+history entry that sets `projects=stablecoins` or removes the parameter,
+keeping every other query parameter and the fragment, so the view can be shared
+and back, forward and reload restore it; choosing the view already shown does
+nothing. The All view lists exactly the projects Home lists (`onHome`). The
+Stablecoins only view keeps those with a monthly pool this month in a
+stablecoin, a pool with no recorded asset counting as one (`stablecoinPool`);
+it leaves out a pool in a project token, an external prize and a project listed
+for its security program alone. It says nothing about what a token is worth.
+Each view keeps the sections, the order, the loading state and the ten-row
+Community pages; a change of view starts Community at its first page. A card
+opens the project's page.
 
 ```quint
-type ProjectsView = FundedProjects | AllProjects
-type HomeCardLabel = PoolCard | UnfundedCard
-pure val allProjectsQuery = "all"
-pure val unfundedAmountText = "No pool this month"
-pure val unfundedTagText = "Unfunded"
-pure val fundProjectText = "Fund this project"
-pure val noFundedProjectsText = "No funded projects this month."
-type UnfundedLine = ReviewBudgetLine | FundProjectLine
-type UnfundedTarget = ProjectFundingSection | ProjectPage
+type ProjectsView = AllProjects | StablecoinsOnly
+pure val stablecoinsQuery = "stablecoins"
+pure val noStablecoinPoolsText = "No stablecoin pools this month."
 pure def projectsViewHeading(communityCount: int): str = if (communityCount > 0) "Community" else ""
-pure def projectsViewOf(projectsQuery: str): ProjectsView = if (projectsQuery == allProjectsQuery) AllProjects else FundedProjects
-pure def projectsViewQuery(view: ProjectsView): str = if (view == AllProjects) allProjectsQuery else ""
+pure def projectsViewOf(projectsQuery: str): ProjectsView = if (projectsQuery == stablecoinsQuery) StablecoinsOnly else AllProjects
+pure def projectsViewQuery(view: ProjectsView): str = if (view == StablecoinsOnly) stablecoinsQuery else ""
 pure def projectsViewChanges(shown: ProjectsView, chosen: ProjectsView): bool = shown != chosen
-pure def inProjectsView(view: ProjectsView, entry: HomeEntry, held: bool): bool =
-  homeCandidate(entry, held) and (view == AllProjects or listedThisMonth(entryListing(entry)))
-pure def homeCardLabel(entry: HomeEntry): HomeCardLabel = if (listedThisMonth(entryListing(entry))) PoolCard else UnfundedCard
-pure def shownAmount(label: HomeCardLabel, pool: P::PoolFacts): M::Amount =
-  if (label == PoolCard) P::listedAmount(pool) else M::zero
-pure def emptyProjectsText(view: ProjectsView, allProjectsCount: int): str =
-  if (view == FundedProjects and allProjectsCount > 0) noFundedProjectsText else noProjectsText
-pure def unfundedLines(reviewCommitted: bool, hasVault: bool): List[UnfundedLine] =
-  val review = if (V::reviewBudgetShown(reviewCommitted)) List(ReviewBudgetLine) else List()
-  if (hasVault) review.append(FundProjectLine) else review
-pure def unfundedTarget(hasVault: bool): UnfundedTarget = if (hasVault) ProjectFundingSection else ProjectPage
-pure def lawFundedViewIsTheHomeListing(entry: HomeEntry, held: bool): bool =
-  inProjectsView(FundedProjects, entry, held) iff onHome(entry, held)
-pure def lawAllProjectsKeepsEveryFundedProject(entry: HomeEntry, held: bool): bool =
-  onHome(entry, held) implies inProjectsView(AllProjects, entry, held)
-pure def lawAllProjectsAddsOnlyUnfundedProjects(entry: HomeEntry, held: bool): bool =
-  (inProjectsView(AllProjects, entry, held) and not(onHome(entry, held))) implies homeCardLabel(entry) == UnfundedCard
-pure def lawEveryViewLeavesOutWhatHomeExcludesForMoreThanFunding(view: ProjectsView, entry: HomeEntry, held: bool): bool =
-  not(homeCandidate(entry, held)) implies not(inProjectsView(view, entry, held))
-pure def lawFundedCardsAreNeverLabelledUnfunded(entry: HomeEntry, held: bool): bool =
-  inProjectsView(FundedProjects, entry, held) implies homeCardLabel(entry) == PoolCard
-pure def lawUnfundedCardShowsNoAmount(pool: P::PoolFacts): bool = shownAmount(UnfundedCard, pool) == M::zero
-pure def lawUnfundedCardSortsAsPoints(pool: P::PoolFacts, stablecoin: bool): bool =
-  homeGroup(V::MonthlyPoolReward, shownAmount(UnfundedCard, pool), stablecoin) == PointsOnlyGroup
-pure def lawUnknownProjectsQueryIsFunded(projectsQuery: str): bool =
-  projectsQuery != allProjectsQuery implies projectsViewOf(projectsQuery) == FundedProjects
+pure def stablecoinPool(entry: HomeEntry, stablecoin: bool): bool =
+  stablecoin and entry.pool.monthlyPool and M::positiveAmount(entry.pool.amount) and monthFunded(entry.pool)
+pure def inProjectsView(view: ProjectsView, entry: HomeEntry, held: bool, stablecoin: bool): bool =
+  onHome(entry, held) and (view == AllProjects or stablecoinPool(entry, stablecoin))
+pure def emptyProjectsText(view: ProjectsView, allCount: int): str =
+  if (view == StablecoinsOnly and allCount > 0) noStablecoinPoolsText else noProjectsText
+pure def lawAllViewIsTheHomeListing(entry: HomeEntry, held: bool, stablecoin: bool): bool =
+  inProjectsView(AllProjects, entry, held, stablecoin) iff onHome(entry, held)
+pure def lawStablecoinsViewOnlyNarrows(entry: HomeEntry, held: bool, stablecoin: bool): bool =
+  inProjectsView(StablecoinsOnly, entry, held, stablecoin) implies inProjectsView(AllProjects, entry, held, stablecoin)
+pure def lawStablecoinsViewHoldsNoTokenPool(entry: HomeEntry, held: bool): bool =
+  not(inProjectsView(StablecoinsOnly, entry, held, false))
+pure def lawStablecoinsViewKeepsEveryListedStablecoinPool(entry: HomeEntry, held: bool): bool =
+  (onHome(entry, held) and entry.pool.monthlyPool and P::poolDisplay(entry.pool) == P::PoolFunded)
+    implies inProjectsView(StablecoinsOnly, entry, held, true)
+pure def lawUnknownProjectsQueryIsAll(projectsQuery: str): bool =
+  projectsQuery != stablecoinsQuery implies projectsViewOf(projectsQuery) == AllProjects
 pure def lawProjectsViewRoundTrips(view: ProjectsView): bool = projectsViewOf(projectsViewQuery(view)) == view
-pure def lawEmptyAllProjectsSaysNoProjects(allProjectsCount: int): bool =
-  emptyProjectsText(AllProjects, allProjectsCount) == noProjectsText
-pure def lawUnfundedCardKeepsACommittedReviewBudget(reviewCommitted: bool, hasVault: bool): bool =
-  unfundedLines(reviewCommitted, hasVault).includes(ReviewBudgetLine) iff V::reviewBudgetShown(reviewCommitted)
-pure def lawFundCallOnlyWhereAVaultTakesDeposits(reviewCommitted: bool, hasVault: bool): bool =
-  unfundedLines(reviewCommitted, hasVault).includes(FundProjectLine) iff hasVault
-pure def lawFundCallOpensTheFundingSection(reviewCommitted: bool, hasVault: bool): bool =
-  unfundedLines(reviewCommitted, hasVault).includes(FundProjectLine) iff unfundedTarget(hasVault) == ProjectFundingSection
-pure val projectsQueryValues = Set("", "all", "funded", "All")
-pure val allProjectsCountValues = Set(0, 1, 3)
+pure def lawEmptyAllViewSaysNoProjects(allCount: int): bool = emptyProjectsText(AllProjects, allCount) == noProjectsText
+pure val projectsQueryValues = Set("", "all", "stablecoins", "Stablecoins")
+pure val allCountValues = Set(0, 1, 3)
 ```
 
 ### Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order
 
 Each section orders its projects by this month's amount
 ([projections](./projections.md), `listedAmount`), which a pool listed on an
-unusable funding read keeps for its order without showing it. An unfunded card in the All projects
-view shows no amount (`shownAmount`), so it sorts as points only. A
+unusable funding read keeps for its order without showing it. A
 stablecoin pool, or a pool with no recorded asset, sorts by its monthly
 amount, largest first. Equal entries
 keep Featured first, then registry order (`index`) (development
@@ -310,9 +279,9 @@ keep Featured first, then registry order (`index`) (development
 ```quint
 type HomeGroup = StablecoinPool | TokenPool | ExternalPrizeGroup | PointsOnlyGroup
 type HomeCard = { group: HomeGroup, amount: M::Amount, featured: bool, index: int }
-pure def homeGroup(reward: V::RewardKind, shownAmount: M::Amount, stablecoin: bool): HomeGroup =
+pure def homeGroup(reward: V::RewardKind, orderAmount: M::Amount, stablecoin: bool): HomeGroup =
   if (reward == V::ExternalPrizeShare) ExternalPrizeGroup
-  else if (not(M::positiveAmount(shownAmount))) PointsOnlyGroup
+  else if (not(M::positiveAmount(orderAmount))) PointsOnlyGroup
   else if (stablecoin) StablecoinPool else TokenPool
 pure def groupRank(group: HomeGroup): int =
   if (group == StablecoinPool) 0 else if (group == TokenPool) 1 else if (group == ExternalPrizeGroup) 2 else 3
@@ -338,5 +307,5 @@ pure val leftValues = Set({ group: StablecoinPool, amount: List(5), featured: fa
   { group: TokenPool, amount: List(9), featured: true, index: 3 },
   { group: PointsOnlyGroup, amount: List(0), featured: false, index: 1 })
 pure val rightValues = leftValues
-pure val shownAmountValues = Set(List(0), List(5))
+pure val orderAmountValues = Set(List(0), List(5))
 ```

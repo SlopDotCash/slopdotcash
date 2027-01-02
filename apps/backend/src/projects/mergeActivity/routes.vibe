@@ -1,7 +1,9 @@
-// spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"; spec/backend/intakeCap.md, "The count takes every open outside pull request that is not a draft, answered or not"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"; spec/backend/intakeCap.md, "The count takes every open outside pull request that is not a draft, answered or not"
 import { DatabaseFailure, RowMismatch, databaseTemporarilyUnavailable, rows, sql } from "@repo/platform/d1"
 import { answered, fixedHeaders, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
+import { RegistryManifests } from "@repo/ports/backend"
+import { placementOf } from "../../listing/placement.vibe"
 import { medianWindowHours, waitingHours } from "../../../gen/backend__mergeActivity.effect.vibe"
 import { type MergeActivityAnswer, type MergeRepository, WantedIssue, mergeActivity } from "../../client/projects.vibe"
 import { getMergeActivity } from "../../client/refusals.vibe"
@@ -74,10 +76,17 @@ export effect function mergeActivityAnswer() {
   } satisfies MergeActivityAnswer
 }
 
+effect function publicActivity() {
+  const activity = try mergeActivityAnswer()
+  const { onSlop, ruleRuns } = try placementOf(try (try RegistryManifests).current())
+  if (!ruleRuns) return activity
+  return { ...activity, projects: activity.projects.filter((project) => onSlop.has(project.projectId)) } satisfies MergeActivityAnswer
+}
+
 effect function answer() {
   const method = (try HttpServerRequest.HttpServerRequest).method
   if (method !== "GET" && method !== "HEAD") return refused(getMergeActivity.otherMethods.methodNotAllowed)
-  const outcome = try exit(mergeActivityAnswer())
+  const outcome = try exit(publicActivity())
   if (Exit.isFailure(outcome)) {
     const failure = Cause.findErrorOption(outcome.cause)
     if (Option.isSome(failure) && failure.value instanceof DatabaseFailure && databaseTemporarilyUnavailable(failure.value)) {

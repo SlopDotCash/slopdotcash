@@ -542,7 +542,8 @@ unpromised, which is the state of a vault with no month start. The model
 records the successful insert with the stored observation. The row keeps the
 free balance and the cumulative gross withdrawn at that block, and it is
 never updated or deleted. A read with no reported free balance records
-nothing, so that month is never shown as promised. An observation that is
+nothing, so that month is never shown as promised by its first read (from
+12 January 2027 a month counts by what the vaults hold, whatever that read said). An observation that is
 not stored records no month start. A private bounty vault records no month
 start: monthly funding accounting stays out of private bounty indexing
 (development f1f4b031c; `storeVaultSnapshot` records the month start only

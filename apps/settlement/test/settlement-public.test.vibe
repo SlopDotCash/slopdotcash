@@ -598,10 +598,10 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       }
     }
     const zero = [0]
-    const month = { read: "PoolCurrent", monthlyPool: true, period: 202611, amount: [0, 0, 5], priorAmount: zero, priorPending: false, withdrawnSince: false, pledgeSupport: false, pledged: zero }
+    const month = { read: "PoolCurrent", monthlyPool: true, period: 202611, amount: [0, 0, 5], priorAmount: zero, priorPending: false, withdrawnSince: false, pledgeSupport: false, pledged: zero, hour: Math.floor(now / 3_600_000), earlierAmount: zero, lockedElsewhere: zero }
     try same([...(try discoveryFunding)], [
-      ["eliza", { ...month, freeNow: [0, 0, 7], monthStartRead: true, freeAtStart: [0, 0, 7] }],
-      ["unvaulted", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero }],
+      ["eliza", { ...month, freeNow: [0, 0, 7], monthStartRead: true, freeAtStart: [0, 0, 7], freeAll: [0, 0, 7], heldSinceStart: [0, 0, 7] }],
+      ["unvaulted", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero, freeAll: zero, heldSinceStart: zero }],
     ])
     const portEarnings = effect {
       provide Layer.provide(ContributorEarningsLive, Layer.mergeAll(d1(site.reads), FetchHttpClient.layer, webCrypto)) {
@@ -626,7 +626,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         return try (try PoolMonthFunding).facts([registered("eliza", prizeOnly)])
       }
     }
-    try same([...(try prizeFunding)], [["eliza", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero }]])
+    try same([...(try prizeFunding)], [["eliza", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero, freeAll: zero, heldSinceStart: zero }]])
     const otherPublicReads = [
       ["PUT", "/api/v1/payments/received"],
       ["POST", "/api/v1/payments/vault-payments"],

@@ -1,9 +1,8 @@
-// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"
+// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on every project it lists, and its Stablecoins only view keeps the pools that pay in a stablecoin"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"
 import { DataState, ProjectCard, Skeleton, Status, type StatusProps } from "@repo/ui";
 import type { ReactNode } from "react";
 import { readShowsRows } from "../../../gen/ui__status.ts";
-import { unfundedTagText } from "../../../gen/frontend__poolListing.ts";
-import { type CardReward, type CardTag, homeCardView, homeDescription, imageOf, type ListedProject, type Shown } from "./listing.ts";
+import { type CardReward, homeCardView, homeDescription, imageOf, type ListedProject, projectHref, type Shown, type ShownTag } from "./listing.ts";
 
 export const sectionHeading = "mb-12 flex flex-wrap items-center justify-between gap-6";
 export const sectionTitle = "m-0 max-w-200 text-title font-extrabold tracking-tighter text-foreground uppercase lg:text-title-lg xl:text-title-xl";
@@ -17,8 +16,7 @@ export type MergeLine = (project: ListedProject) => string | null;
 
 const tagPresentations = {
   Vaulted: { tone: "Positive", icon: "Check", label: "Vaulted" },
-  Unfunded: { tone: "Neutral", icon: "Slash", label: unfundedTagText },
-} as const satisfies Record<CardTag, StatusProps["presentation"]>;
+} as const satisfies Record<ShownTag, StatusProps["presentation"]>;
 
 export type ListedReadProps = {
   read: Shown<unknown>;
@@ -45,7 +43,7 @@ export function ProjectGrid({ projects }: ProjectGridProps) {
   return (
     <ul className={projectGrid}>
       {projects.map((project) => {
-        const { reward, lines, href } = homeCardView(project);
+        const { reward, lines } = homeCardView(project);
         return (
           <li key={project.id} className="flex">
             <ProjectCard
@@ -58,7 +56,7 @@ export function ProjectGrid({ projects }: ProjectGridProps) {
               tags={<FundingTags reward={reward} />}
               lines={lines.length > 0 ? lines.map((line) => <small key={line}>{line}</small>) : undefined}
             >
-              <a href={href} />
+              <a href={projectHref(project)} />
             </ProjectCard>
           </li>
         );

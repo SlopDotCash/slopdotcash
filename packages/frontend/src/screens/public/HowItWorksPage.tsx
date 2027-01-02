@@ -19,6 +19,7 @@ import { cardTerms, maintainerTerms } from "../cards/terms.ts";
 import { solanaPrizesOpen } from "../prizes/gate.ts";
 import { Milestones, PaymentLifecycle, payoutTimeline } from "./PaymentLifecycle.tsx";
 import { ContributionPointTiers, PenaltyPointTable, pointsNotice } from "./PointsRules.tsx";
+import { onSlopStartDay } from "../funding/pool/SlopStanding.tsx";
 
 const link = "inline-flex min-h-6 items-center underline underline-offset-3";
 const panel = "border border-border bg-card p-6 max-md:p-4";
@@ -94,7 +95,7 @@ const contributorSteps: ReadonlyArray<PathStep> = [
   },
   { icon: GitPullRequest, title: "2. Submit a PR" },
   { icon: ShieldCheck, title: "3. Maintainer review" },
-  { icon: Wallet, title: "4. Points and payout", href: "/earnings" },
+  { icon: Wallet, title: "4. Payout", href: "/earnings" },
 ];
 
 const maintainerSteps: ReadonlyArray<PathStep> = [
@@ -238,8 +239,8 @@ export function HowItWorksPage() {
         <Path id="contributor-path" title="For contributors" steps={contributorSteps} />
       </div>
       <div className="flex flex-col gap-6">
-        <Explained id="points" title="Points" aside={<ContributionPointTiers />}>
-          <p className="text-sm leading-prose text-muted-foreground">Min 10 points per accepted merge.</p>
+        <Explained id="points" title="How a pool is split" aside={<ContributionPointTiers />}>
+          <p className="text-sm leading-prose text-muted-foreground">Every merge counts for at least 10 points, and a bigger piece of work counts for more. Points only set how a funded pool is split. With no funded pool, there is nothing to split and no payout.</p>
         </Explained>
         <Explained id="penalties" title="Penalties" aside={<PenaltyPointTable />} />
         <Explained
@@ -285,7 +286,7 @@ export function HowItWorksPage() {
             <Answer question="When will my work show up?">
               <p>At the next site update.</p>
             </Answer>
-            <Answer question="How do points work?">
+            <Answer question="How is my share worked out?">
               <p className="flex flex-wrap items-center gap-2">
                 {formula.slice(0, -2).map((part, index) =>
                   index % 2 === 1 ? (
@@ -320,18 +321,23 @@ export function HowItWorksPage() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CircleSlash aria-hidden />
-                  {pointsNotice}
+                  No funded pool, no payout
                 </li>
               </ul>
             </Answer>
-            <Answer question="What is a Point worth?">
+            <Answer question="Are Points worth anything?">
               <p>
-                No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. Slop&apos;s fee of {payoutFeeBasisPoints / 100}% comes out of your share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
+                Not by themselves. {pointsNotice} They only decide how a funded pool is split: your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. Slop&apos;s fee of {payoutFeeBasisPoints / 100}% comes out of your share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
               </p>
             </Answer>
-            <Answer question="Do reviews earn Points?">
+            <Answer question="What if a project is unfunded?">
               <p>
-                Yes. Up to five reviewers of a merged pull request can earn Points, with a pool no larger than the pull request&apos;s own size. A review counts when it was submitted before the merge, is not on your own work, and says something specific about the change. From 1 January 2027, you can earn Points for up to five reviews of the same author&apos;s pull requests per project each month. Later ones stay on the record without Points.
+                From {onSlopStartDay} a project is on Slop only while it pays: this month&apos;s pool is in its vault, its paid security program is open, or it has an outside prize. Until then an unfunded project&apos;s page says Unfunded and shows no amount. Merged work stays on your record, but it is not paid unless the owner funds that month, and only the owner can say if they will. Check that the project page shows a monthly amount before you start.
+              </p>
+            </Answer>
+            <Answer question="Do reviews count?">
+              <p>
+                Yes. Up to five reviewers of a merged pull request can get a share, together no more than the pull request itself counts for. A review counts when it was submitted before the merge, is not on your own work, and says something specific about the change. From 1 January 2027, up to five of your reviews of the same author&apos;s pull requests count per project each month. Later ones stay on the record but do not count.
               </p>
             </Answer>
             <Answer question="Who decides how big my work is?">
@@ -345,7 +351,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="When are payouts sent?">
               <Milestones label="Monthly payout timeline" milestones={payoutTimeline} />
-              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. A month that is not funded or not sent by its pay day stays due until it is, and nothing is forfeited.</p>
+              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. Once a month is set up to pay, an amount its vault cannot cover yet stays due until it can. A project with no vault has nothing to pay from.</p>
             </Answer>
             <Answer question="Can maintainers be paid?">
               <p>
@@ -397,7 +403,7 @@ export function HowItWorksPage() {
                 <li>Connect and confirm the wallet that will own the vault. Your GitHub identity and that address become public and permanent.</li>
                 <li>Create the vault. Your wallet pays a one-time network fee: have about 0.01 SOL on Solana, or about $1 of ETH on Base or Robinhood Chain. Contributors are paid automatically each month unless you switch that off.</li>
                 <li>Deposit. The page fills in the amount and says by when it has to arrive. Money sent straight to the vault&apos;s address does not count.</li>
-                <li>Some vaults have month locks. There, a month counts only once you lock it, and the page lets you lock it when it begins. If you deposit for a coming month, come back when that month begins to lock it.</li>
+                <li>From 12 January 2027 a month counts as soon as its full amount is in the vault, whenever that is, and last month&apos;s amount counts first until it is set aside for payout. Some vaults have month locks. Until then a month counts there only once you lock it; afterwards a lock is optional.</li>
               </ol>
               <p className="mt-3">
                 Somebody else is paying? Once your project is active, you can copy a sponsor link on the deposit step. They need no Slop account, and depositors have no refund right. After you send a transaction, do not send it again: the page keeps checking it, and you can close it meanwhile. Reloading disconnects your wallet; connect it again to go on. To withdraw money or change automatic payment later, use Settings.

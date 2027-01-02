@@ -1,4 +1,5 @@
-// spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"; spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"; spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"
+import { leavesProjectsOut, operatorKeyNeeded, operatorReadHeaders } from "@repo/backend/operatorRead"
 import { boundedBytes } from "@repo/platform/browser"
 import { millisOf } from "@repo/platform/clock"
 import { type Health, type Observation, initial } from "../../gen/operations__intakeHealth.effect.vibe"
@@ -28,10 +29,10 @@ function timedOut(timeoutMs: number): Failed {
   return { ok: false, detail: `timed out after ${timeoutMs} ms` }
 }
 
-effect function contacted(url: string, expectedStatus?: number) {
+effect function contacted(url: string, expectedStatus?: number, headers: Readonly<Record<string, string>> = {}) {
   const started = try Clock.currentTimeMillis
   const client = try HttpClient.HttpClient
-  const sent = provideService(client.execute(HttpClientRequest.get(url)), FetchHttpClient.RequestInit, { redirect: "error" })
+  const sent = provideService(client.execute(HttpClientRequest.get(url, { headers })), FetchHttpClient.RequestInit, { redirect: "error" })
   const response = sent catch () => undefined
   if (response === undefined) return { ok: false, detail: "request failed" } satisfies Reached
   const detail = `HTTP ${response.status} (${(try Clock.currentTimeMillis) - started} ms)`
@@ -43,8 +44,8 @@ effect function reached(url: string, timeoutMs: number) {
   return timeout(contacted(url), Duration.millis(timeoutMs)) catch () => timedOut(timeoutMs)
 }
 
-effect function answeredJson(url: string, limitBytes: number, expectedStatus?: number) {
-  const answer = try contacted(url, expectedStatus)
+effect function answeredJson(url: string, limitBytes: number, expectedStatus?: number, headers: Readonly<Record<string, string>> = {}) {
+  const answer = try contacted(url, expectedStatus, headers)
   if (!answer.ok) return answer satisfies Read
   const bytes = boundedBytes(answer.response, limitBytes, url) catch (error) => error._tag
   if (bytes === "BodyTooLarge") return { ok: false, detail: `${answer.detail}, body exceeds ${limitBytes} bytes` } satisfies Read
@@ -53,8 +54,8 @@ effect function answeredJson(url: string, limitBytes: number, expectedStatus?: n
   return { ok: true, detail: answer.detail, status: answer.response.status, body } satisfies Read
 }
 
-effect function readJson(url: string, timeoutMs: number, limitBytes: number, expectedStatus?: number) {
-  return timeout(answeredJson(url, limitBytes, expectedStatus), Duration.millis(timeoutMs)) catch () => timedOut(timeoutMs)
+effect function readJson(url: string, timeoutMs: number, limitBytes: number, expectedStatus?: number, headers: Readonly<Record<string, string>> = {}) {
+  return timeout(answeredJson(url, limitBytes, expectedStatus, headers), Duration.millis(timeoutMs)) catch () => timedOut(timeoutMs)
 }
 
 effect function vaultChecks(vaults: ReadonlyArray<RegisteredVault>) {
@@ -83,8 +84,9 @@ export effect function productionWatch() {
   results.push(slopbot.ok && fieldOf(slopbot.body, "ok") !== true
     ? { ok: false, check: "slopbot health", detail: "health body is not ok" }
     : { ok: slopbot.ok, check: "slopbot health", detail: slopbot.detail })
-  const registry = try readJson(`${siteOrigin}/api/v1/projects`, productionTimeoutMs, productionBodyBytes)
+  const registry = try readJson(`${siteOrigin}/api/v1/projects`, productionTimeoutMs, productionBodyBytes, undefined, try operatorReadHeaders(siteOrigin))
   if (!registry.ok) return [...results, { ok: false, check: "registry api", detail: registry.detail }]
+  if (leavesProjectsOut(registry.body)) return [...results, { ok: false, check: "registry api", detail: operatorKeyNeeded }]
   const registered = registeredVaults(registry.body)
   if ("error" in registered) return [...results, { ok: false, check: "registry api", detail: registered.error }]
   results.push({ ok: true, check: "registry api", detail: `${registry.detail}, ${registered.vaults.length} registered vaults` })

@@ -419,7 +419,7 @@ effect function reviewed(input: SetupInput, owner: string) {
 }
 
 function creationPool(): PoolFacts {
-  return { read: "PoolLoading", monthlyPool: false, period: 0, amount: zero, priorAmount: zero, priorPending: false, freeNow: zero, monthStartRead: false, freeAtStart: zero, withdrawnSince: false, pledgeSupport: false, pledged: zero }
+  return { read: "PoolLoading", monthlyPool: false, period: 0, amount: zero, priorAmount: zero, priorPending: false, freeNow: zero, monthStartRead: false, freeAtStart: zero, withdrawnSince: false, pledgeSupport: false, pledged: zero, hour: 0, freeAll: zero, earlierAmount: zero, lockedElsewhere: zero, heldSinceStart: zero }
 }
 
 export effect function reviewCreation(options: SetupOptions, network: string, automatic: boolean, wallet: string | undefined) {

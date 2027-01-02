@@ -19,12 +19,17 @@ export const pointsOnly: PoolFacts = {
   freeNow: toAmount(0n),
   monthStartRead: false,
   freeAtStart: toAmount(0n),
+  hour: 0,
+  freeAll: toAmount(0n),
+  earlierAmount: toAmount(0n),
+  lockedElsewhere: toAmount(0n),
+  heldSinceStart: toAmount(0n),
   withdrawnSince: false,
   pledgeSupport: false,
   pledged: toAmount(0n),
 };
 
-export const funded = (amountMinor: bigint): PoolFacts => ({ ...pointsOnly, amount: toAmount(amountMinor), freeNow: toAmount(amountMinor), monthStartRead: true, freeAtStart: toAmount(amountMinor) });
+export const funded = (amountMinor: bigint): PoolFacts => ({ ...pointsOnly, amount: toAmount(amountMinor), freeNow: toAmount(amountMinor), monthStartRead: true, freeAtStart: toAmount(amountMinor), freeAll: toAmount(amountMinor), heldSinceStart: toAmount(amountMinor) });
 
 export const withdrawn = (amountMinor: bigint): PoolFacts => ({ ...funded(amountMinor), freeNow: toAmount(0n), withdrawnSince: true });
 

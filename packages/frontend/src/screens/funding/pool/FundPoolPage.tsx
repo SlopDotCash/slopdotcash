@@ -1,9 +1,9 @@
-// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
-import { Alert, Button, NotFound, Skeleton } from "@repo/ui";
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+import { Alert, Button, Skeleton } from "@repo/ui";
 import { Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { guidanceOf, viewerOf } from "../../../../gen/frontend__fundPool.ts";
-import { NotFoundHead } from "../../../app/notFoundHead.ts";
+import { NotOnSlop } from "../../../app/NotOnSlop.tsx";
 import type { PageProps, RegisteredPage } from "../../../app/pages.ts";
 import { pageShellClass } from "../../../app/PageShell.tsx";
 import type { PageRuntime, SessionShown } from "../../../app/runtime.vibe";
@@ -165,19 +165,20 @@ export const FundPoolPage: RegisteredPage = ({ runtime, route }: PageProps) => {
   const [reloads, setReloads] = useState(0);
   const [loaded, setLoaded] = useState<CurrentRevision>();
   const [moved, setMoved] = useState<ProjectMoved>();
-  const read = useRun(runtime, `fund:${segment}:${reloads}`, () => currentRevision(segment), revisionUnreadable, {
+  const shown = useSession(runtime);
+  const reader = shown === undefined || shown.view.status === "checking" ? undefined : shown.view.status === "signedIn" ? shown.view.session.githubId : "";
+  const read = useRun(runtime, reader === undefined ? undefined : `fund:${segment}:${reader}:${reloads}`, () => currentRevision(segment, { signedIn: reader !== undefined && reader !== "", sponsor: true }), revisionUnreadable, {
     settle: (value) => {
       if (value !== undefined) setLoaded((known) => (known !== undefined && known.projectId === value.projectId && known.revision > value.revision ? known : value));
     },
   });
-  const shown = useSession(runtime);
   const reload = () => setReloads((count) => count + 1);
   const base = loaded ?? (read?.status === "done" ? read.value : undefined);
   if (base === undefined && read?.status === "done")
     return (
-      <NotFound title="Project not found" className={pageShellClass("md", "6")}>
-        <NotFoundHead />
-      </NotFound>
+      <NotOnSlop className={pageShellClass("md", "6")}>
+        {shown !== undefined && shown.view.status !== "signedIn" ? <SignInPanel view={shown.view} href={loginHrefFor(shown, `/projects/${encodeURIComponent(segment)}/fund`)} purpose="Is this your project? Sign in to fund its pool." /> : null}
+      </NotOnSlop>
     );
   if (base === undefined || shown === undefined)
     return <FundPoolFrame>{read?.status === "failed" ? <Retry message={read.message} onRetry={reload} /> : <Skeleton shape="form" count={3} label="Loading project" />}</FundPoolFrame>;

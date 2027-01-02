@@ -110,6 +110,7 @@ jobs:
       - name: Collect and verify complete historical attribution
         id: collect
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           PROJECT: ${{ inputs.project }}
           MONTH: ${{ inputs.month }}
@@ -172,6 +173,7 @@ jobs:
           path: ${{ runner.temp }}/implementation-campaign
       - name: Protect financial state and reconcile the unchanged Points pools
         env:
+          POINTS_PROTECTION_TOKEN: ${{ secrets.POINTS_PROTECTION_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ github.token }}

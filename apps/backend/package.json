@@ -25,6 +25,18 @@
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
     },
+    "./monthListing": {
+      "types": "./.vibe/declarations/src/listing/monthListing.d.vibe.ts",
+      "default": "./src/listing/monthListing.vibe"
+    },
+    "./operatorRead": {
+      "types": "./.vibe/declarations/src/client/operatorRead.d.vibe.ts",
+      "default": "./src/client/operatorRead.vibe"
+    },
+    "./placement": {
+      "types": "./.vibe/declarations/src/listing/placement.d.vibe.ts",
+      "default": "./src/listing/placement.vibe"
+    },
     "./nodeId": "./src/projects/nodeId.ts",
     "./owner/classify": "./src/projects/owner/classify.ts",
     "./payees": {

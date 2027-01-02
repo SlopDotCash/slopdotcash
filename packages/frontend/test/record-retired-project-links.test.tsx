@@ -8,6 +8,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
+import { findHistoricalProject, findProject, listedProjects, loadRegistry } from "../src/reads/registry.vibe";
+import { projectRuntime } from "../src/screens/projects/reads.vibe";
 import { EarningsBoardPage } from "../src/screens/public/EarningsBoardPage.tsx";
 import { ReceiptsPage } from "../src/screens/public/ReceiptsPage.tsx";
 
@@ -56,8 +58,14 @@ const registry = {
   ],
 };
 
-function runtimeWith(registryUp: boolean): PageRuntime {
+const offSlop = { ...registry, projects: registry.projects.slice(0, 1), partial: true };
+const records = { schemaVersion: "1", projects: registry.projects.slice(1) };
+type RegistryAnswers = boolean | "partial" | "partial without records";
+
+function runtimeWith(registryUp: RegistryAnswers): PageRuntime {
   const answer = (path: string) => {
+    if (typeof registryUp === "string" && path === "/api/v1/projects") return jsonResponse(200, offSlop);
+    if (registryUp === "partial" && path === "/api/v1/project-records") return jsonResponse(200, records);
     if (path === "/api/v1/project-session") return jsonResponse(200, { session: null });
     if (path === "/data/record.json") return jsonResponse(200, record);
     if (path === "/api/v1/payments/earnings-board/names") return jsonResponse(200, { members: [] });
@@ -68,7 +76,7 @@ function runtimeWith(registryUp: boolean): PageRuntime {
   return ManagedRuntime.make(Layer.provideMerge(pageServices(route), Layer.succeed(FetchHttpClient.Fetch, fetcher)));
 }
 
-async function render(page: (runtime: PageRuntime) => React.ReactNode, registryUp = true): Promise<HTMLElement> {
+async function render(page: (runtime: PageRuntime) => React.ReactNode, registryUp: RegistryAnswers = true): Promise<HTMLElement> {
   const runtime = runtimeWith(registryUp);
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -102,6 +110,21 @@ afterAll(() => {
 });
 
 describe("record pages link a retired project to its history", () => {
+  it("a project that is not on Slop keeps its name in the records and no project page, and unread records fail the live read (spec/backend/listing.md, \"A project that is not on Slop is on no public list and its public reads answer not found\"; spec/frontend/registry.md, \"A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error\")", async () => {
+    const read = (answers: RegistryAnswers) => {
+      const runtime = runtimeWith(answers);
+      return projectRuntime(runtime).runPromise(loadRegistry()).finally(() => runtime.dispose());
+    };
+    const boot = await read("partial");
+    expect([findProject(boot, "charter")?.name, findProject(boot, "feed"), findHistoricalProject(boot, "feed")?.name, listedProjects(boot).map((project) => project.id)]).toEqual(["Charter", undefined, "Feed", ["charter"]]);
+    expect((await read("partial without records")).error).toBeDefined();
+    const host = await render((runtime) => <ReceiptsPage runtime={runtime} />, "partial");
+    expect(projectLinks(host).sort()).toEqual([
+      ["Charter", "/projects/charter"],
+      ["Feed", "/cycles?project=feed"],
+    ]);
+  });
+
   it("a receipt of a retired project links to its cycle archive (spec/frontend/recordPages.md, \"Story: Read the public record and published payout receipts without mistaking failure for an empty record\"; spec/frontend/projections.md, \"Project visibility, collection and installation have separate predicates\")", async () => {
     const host = await render((runtime) => <ReceiptsPage runtime={runtime} />);
     expect(projectLinks(host).sort()).toEqual([

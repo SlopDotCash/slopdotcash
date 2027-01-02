@@ -1,4 +1,5 @@
-// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
+// spec/backend/listing.md, "A project that is not on Slop is on no public list and its public reads answer not found"; spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
+import { leavesProjectsOut, operatorKeyNeeded, operatorReadHeaders } from "@repo/backend/operatorRead"
 import { EvmRpc, type SelectedEvmRpc, selectedEvmRpc } from "@repo/platform/chain/evm"
 import { WrongChain } from "@repo/platform/chain/rpc"
 import { type D1 } from "@repo/platform/d1"
@@ -93,8 +94,9 @@ export interface SelectedAward {
 
 effect function registry(config: KeeperConfig) {
   const unavailable = () => new KeeperRefused({ message: "Current project registry with restrictions is required" })
-  const answered = try publicJson(`${config.apiOrigin}/api/v1/projects`, siteOrigin(config.apiOrigin), unavailable)
+  const answered = try publicJson(`${config.apiOrigin}/api/v1/projects`, siteOrigin(config.apiOrigin), unavailable, try operatorReadHeaders(config.apiOrigin))
   if (answered === null) throw unavailable()
+  if (leavesProjectsOut(answered)) throw new KeeperRefused({ message: operatorKeyNeeded })
   const body = Schema.decodeUnknownEffect(RegistryBody)(answered) catch effect () => { throw unavailable() }
   if (body.schemaVersion !== "1") throw unavailable()
   return body

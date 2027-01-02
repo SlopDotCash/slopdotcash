@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
+// spec/frontend/fundPool.md, "A project that is not on Slop tells its owner what is missing and anybody else only that it is not here"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
 import type { SetupStatus } from "@repo/backend/client";
 import { Alert, Button, cn, PageHeader, shell, Skeleton } from "@repo/ui";
 import { Exit } from "effect";
@@ -12,6 +12,7 @@ import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import type { RepositoryLookup } from "@repo/backend/client";
 import { normalizeRepositoryInput, type ProposalField } from "../../../flows/projects/proposal.ts";
 import { type PoolStanding, poolStandingOf } from "../../funding/pool/poolKind.ts";
+import { newProjectText, startsOffSlop } from "../../funding/pool/SlopStanding.tsx";
 import { focusField } from "../fields/ProjectFields.tsx";
 import { slopbotInstallUrl } from "../fields/slopbot.ts";
 import { creationUnconfirmed, createFromSetup, refreshSession } from "./create.vibe";
@@ -188,6 +189,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
           Project created
         </h1>
         {setupStatus?.(submission)}
+        <p className="text-sm text-foreground">{newProjectText(nowMs)}</p>
         {submission.referrer ? <p className="text-sm text-muted-foreground">Referred by @{submission.referrer}.</p> : null}
         <div className="flex flex-wrap gap-4">
           {amountSaved ? (
@@ -195,9 +197,11 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
               <a href={`/projects/${submission.setup.slug}/fund`}>Fund pool</a>
             </Button>
           ) : null}
-          <Button asChild variant={amountSaved ? "outline" : "primary"}>
-            <a href={`/projects/${submission.projectId}`}>View project</a>
-          </Button>
+          {startsOffSlop(submission.pool.kind, nowMs) ? null : (
+            <Button asChild variant={amountSaved ? "outline" : "primary"}>
+              <a href={`/projects/${submission.projectId}`}>View project</a>
+            </Button>
+          )}
           <Button asChild variant="outline">
             <a href={`/projects/${submission.projectId}/manage`}>Manage project</a>
           </Button>
@@ -267,6 +271,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
               error={(field) => shownFor(field === "monthlyAmount" ? "monthlyPool" : field === "tokenAddress" ? "rewardAssetAddress" : "rewardAssetSymbol")}
               onChange={(field, value) => change(fundingFields[field], value)}
             />
+            <p className="text-sm text-foreground">{newProjectText(nowMs)}</p>
             {p.fundingMode === "external-prize" ? <ExternalPrizeFields proposal={p} shown={shownFor} onChange={change} /> : null}
           </div>
         ) : null}

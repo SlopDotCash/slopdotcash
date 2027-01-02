@@ -153,6 +153,28 @@ export const aLockedMonthPromisesNoFreeFunds = vectors<Case, bigint | undefined>
   [{ vaults: [{ freeBalance: 500_000_000n, monthStarts: [start(500_000_000n)] }], now: "2026-12-02T10:00:00Z" }, 500_000_000n],
 ], (input) => promisedOwed(fundingOf(input)));
 
+const emptyOnTheFirst: FundingMonthStart = { period: january, freeBalance: 0n, totalGrossWithdrawn: 0n, blockTime: seconds("2027-01-01T00:04:00Z") };
+const heldOnTheFirst: FundingMonthStart = { ...emptyOnTheFirst, freeBalance: 500_000_000n };
+const afterStart = "2027-01-12T00:00:00Z";
+const heldCase = (vault: Partial<FundingVault>, now = afterStart): Case => ({ vaults: [{ totalGrossWithdrawn: 0n, monthStarts: [emptyOnTheFirst], ...vault }], now });
+const unlocked: Partial<FundingVault> = { openPledgedGross: 0n, pledges: [] };
+
+export const aMonthIsFundedOnceItsMoneyIsInFromTheStartHour = vectors<Case, PoolDisplay>([
+  [heldCase({ freeBalance: 250_000_000n }), "PoolFunded"],
+  [heldCase({ freeBalance: 250_000_000n }, "2027-01-11T23:59:59Z"), "PointsOnly"],
+  [heldCase({ freeBalance: 249_999_999n }), "PointsOnly"],
+  [heldCase({ freeBalance: 250_000_000n, ...unlocked }), "PoolFunded"],
+  [heldCase({ freeBalance: 500_000_000n, ...unlocked }, "2027-02-01T00:10:00Z"), "PoolFunded"],
+  [heldCase({ freeBalance: 250_000_000n, ...unlocked }, "2027-02-01T00:10:00Z"), "PointsOnly"],
+  [heldCase({ freeBalance: 499_999_999n }, "2027-02-02T00:00:00Z"), "PointsOnly"],
+  [heldCase({ freeBalance: 250_000_000n, openPledgedGross: 100_000_000n, pledges: [pledge(december, 100_000_000n)] }), "PointsOnly"],
+  [heldCase({ freeBalance: 350_000_000n, openPledgedGross: 100_000_000n, pledges: [pledge(december, 100_000_000n)] }), "PoolFunded"],
+  [heldCase({ freeBalance: 500_000_000n, openPledgedGross: 250_000_000n, pledges: [pledge(january, 250_000_000n)] }, "2027-02-01T00:10:00Z"), "PoolFunded"],
+  [heldCase({ freeBalance: 0n, openPledgedGross: 250_000_000n, pledges: [pledge(january, 250_000_000n)] }), "PoolFunded"],
+  [heldCase({ freeBalance: 100_000_000n, totalGrossWithdrawn: 400_000_000n, monthStarts: [heldOnTheFirst] }), "PoolWithdrawn"],
+  [heldCase({ freeBalance: 100_000_000n, totalGrossWithdrawn: 150_000_000n }), "PointsOnly"],
+], (input) => fundingOf(input).display);
+
 const legacy: Partial<FundingVault> = { freeBalance: 500_000_000n, monthStarts: [start(500_000_000n)] };
 
 export const aVaultWithoutPledgeSupportReadsAsBeforeWhenTheFieldsAreAbsent = vectors<string, boolean>([

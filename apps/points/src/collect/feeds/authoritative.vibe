@@ -17,6 +17,7 @@ export interface FeedRead {
   readonly notFoundIsOutage: boolean
   readonly timeoutMs: number
   readonly retryDelaysMs?: ReadonlyArray<number>
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 function outage(status: number, notFoundIsOutage: boolean) {
@@ -33,7 +34,7 @@ function parsedText(bytes: Uint8Array): { readonly value: unknown } | undefined 
 
 effect function answered(read: FeedRead) {
   const client = try HttpClient.HttpClient
-  const request = HttpClientRequest.get(read.url, { headers: { accept: "application/json" } })
+  const request = HttpClientRequest.get(read.url, { headers: { accept: "application/json", ...read.headers } })
   const response = provideService(client.execute(request), FetchHttpClient.RequestInit, { redirect: "manual", cache: "no-store" }) catch effect () => {
     throw new ValueFeedUnavailable({ feed: read.feed, reason: "the feed could not be reached" })
   }

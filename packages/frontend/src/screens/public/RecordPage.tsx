@@ -4,7 +4,7 @@ import { useNow } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import type { PoolRead } from "../../../gen/frontend__projections.ts";
-import { archivedState, authorityExplained, authorityLabel, authorityNoteShown, poolsShown, type RegistryRow, type RegistrySection, registrySection } from "../../../gen/frontend__recordPages.ts";
+import { archivedState, authorityExplained, authorityLabel, authorityNoteShown, poolsShown, recordRowShown, type RegistryRow, type RegistrySection, registrySection } from "../../../gen/frontend__recordPages.ts";
 import type { ListedProject } from "../home/listing.ts";
 import { type PublicRecord, RECORD_DATA_PATH, type RecordCyclePool, type RecordMonth, type RecordProject } from "../../reads/record.vibe";
 import { usePublicRecord } from "./usePublicRecord.ts";
@@ -328,10 +328,10 @@ function PoolTable({ label, listed }: { label: string; listed: ReadonlyArray<Lis
   );
 }
 
-function Pools({ record, current, funding }: { record: PublicRecord; current: ReadonlyArray<ListedProject>; funding: PoolRead }) {
+function Pools({ record, current, funding, now }: { record: PublicRecord; current: ReadonlyArray<ListedProject>; funding: PoolRead; now: number }) {
   const pr = record.proposal;
   const byId = new Map(current.map((project) => [project.id, project]));
-  const listed = record.projects.map((project) => ({ project, row: registryRow(project, byId) }));
+  const listed = record.projects.map((project) => ({ project, row: registryRow(project, byId) })).filter(({ row }) => recordRowShown(row, funding, Math.floor(now / 3_600_000)));
   const shownAs = poolsShown(funding);
   return (
     <section aria-labelledby="record-pools" className="flex flex-col gap-3">
@@ -407,7 +407,7 @@ export function RecordPage({ runtime, current = [], funding = "PoolCurrent" }: {
           <p className="text-xs text-muted-foreground">Rebuilt {when(state.value.builtAt)}</p>
           <Money record={state.value} />
           {state.value.months ? <Cycles months={state.value.months} first={firstProposalPool(state.value.proposal)} now={now} /> : null}
-          <Pools record={state.value} current={current} funding={funding} />
+          <Pools record={state.value} current={current} funding={funding} now={now} />
         </div>
       )}
       <Sources />

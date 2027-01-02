@@ -274,8 +274,8 @@ vault below what contributors were shown
 without month locks does not enforce this itself. For a vault with month
 locks, `locks` carries the review's read of its open locked total: the review
 refuses, before the wallet is asked, a withdrawal into the locked funds, and
-the page's promise guard does not apply to it, nor to a month Funded by
-pledges ([month locks](./vaultLocks.md), `withdrawalAllowed`).
+the page's promise guard applies to that vault only from 12 January 2027, when
+money nobody locked can fund a month, and never to a month Funded by pledges ([month locks](./vaultLocks.md), `withdrawalAllowed`).
 
 ```quint
 pure def review(v: OwnerVault, target: Target, withdrawal: M::Amount, pool: P::PoolFacts, locks: VL::VaultLocks, by: int): OwnerVault =

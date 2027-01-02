@@ -10,7 +10,7 @@ import { CHAIN_NAMES, formatRewardMinor, networkLabel } from "../../kernels/asse
 import { SOURCE_REPOSITORY } from "../../platform/site.ts";
 import { Chip } from "../admin/parts.tsx";
 import { FundedMeter } from "../cycles/CycleAllocation.tsx";
-import { type ListedProject, onSponsors, type Shown, sponsorPoolLine } from "../home/listing.ts";
+import { type ListedProject, onSponsors, paidIn, type Shown, sponsorPoolLine } from "../home/listing.ts";
 import type { MergeLine } from "../home/ProjectCards.tsx";
 import { FundingStatus } from "./FundingStatus.tsx";
 import type { NetworkPays } from "./funding.ts";
@@ -47,6 +47,7 @@ function Network({ chain }: { chain: string }) {
 function SponsorCard({ project, mergeLine, networkPays }: { project: ListedProject; mergeLine: MergeLine; networkPays: NetworkPays }) {
   const merge = project.status === "active" ? mergeLine(project) : null;
   const budget = project.reward.reviewBudget;
+  const pays = paidIn(project);
   const months = project.coverage?.tag === "Covers" ? fromAmount(project.coverage.months) : 0n;
   const notes = [months > 0n ? `Covers ${months} ${months === 1n ? "month" : "months"}` : null, merge].filter((note) => note !== null);
   return (
@@ -58,6 +59,7 @@ function SponsorCard({ project, mergeLine, networkPays }: { project: ListedProje
       <p className="my-2.5 text-sm leading-prose text-foreground/80">
         <PoolLabel project={project} />
       </p>
+      {pays === undefined ? null : <p className="my-2.5 text-sm leading-prose text-foreground/80">{pays}</p>}
       {project.reward.chain ? <Network chain={project.reward.chain} /> : null}
       <FundingStatus project={project} networkPays={networkPays} className="mt-3" />
       {notes.map((note) => (
