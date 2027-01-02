@@ -233,7 +233,8 @@ function validateAmount(terms: Fields, kind: AwardSplit): void {
     if (amount.decimals !== asset.decimals) fail("amount.decimals");
     if (amount.network !== asset.network) fail("amount.network");
   } else {
-    const currency = typeof amount.currency === "string" && Object.hasOwn(legacyCurrencies, amount.currency) ? legacyCurrencies[amount.currency] : undefined;
+    const currencyName = typeof amount.currency === "string" ? amount.currency.trim() : amount.currency;
+    const currency = typeof currencyName === "string" && Object.hasOwn(legacyCurrencies, currencyName) ? legacyCurrencies[currencyName] : undefined;
     if (currency === undefined) fail("amount.currency");
     if (amount.decimals !== currency.decimals) fail("amount.decimals");
     if (!currency.networks.includes(amount.network as string | null)) fail("amount.network");
