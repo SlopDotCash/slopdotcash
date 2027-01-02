@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees mollie-paystack-flutterwave SDK imports", () => {
+    const root = makeTempDir("vs-emu-mollie-paystack-flutterwave-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"mollie\";", "import x1 from \"paystack\";", "import x2 from \"flutterwave\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flutterwave", "mollie", "paystack"]);
+  });
+});
