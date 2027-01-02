@@ -110,9 +110,12 @@ it.live('Published penalty history is read once per PR and only within the publi
   net.reply(penaltiesUrl("eliza", ""), { json: penaltyPage("eliza", [spam, scam], "PR_kwB") })
   net.reply(penaltiesUrl("eliza", "PR_kwB"), { json: penaltyPage("eliza", [busywork], null) })
   net.reply(penaltiesUrl("skipping", ""), { json: penaltyPage("skipping", [spam, scam], "PR_kwZ") })
-  net.reply(penaltiesUrl("drifted", ""), { json: penaltyPage("drifted", [penaltyRow("PR_kwA", "42", "spam", 4, "2026-11-03T10:00:00.000Z")], null) })
+  net.reply(penaltiesUrl("drifted", ""), { json: penaltyPage("drifted", [penaltyRow("PR_kwA", "42", "spam", 4, "2026-11-03T10:00:00.000Z")], null) }, { json: penaltyPage("drifted", [penaltyRow("PR_kwA", "42", "spam", 4, "2026-11-03T10:00:00.000Z")], null, "slop-penalties:v1") })
   net.reply(penaltiesUrl("legacy", ""), { json: penaltyPage("legacy", [spam], null, "slop-penalties:v1") }, { json: penaltyPage("legacy", [spam], null, "slop-penalties:v1") })
   net.reply(penaltiesUrl("proto", ""), { json: penaltyPage("proto", [penaltyRow("PR_kwP", "42", "__proto__", 3, "2026-11-03T10:00:00.000Z")], null) })
+  const appealed = penaltyRow("PR_kwM", "42", "missing_evidence", 1, "2026-12-15T10:00:00.000Z", "2026-12-16T10:00:00.000Z", "appeal_upheld")
+  net.reply(penaltiesUrl("appealed-v1", ""), { json: penaltyPage("appealed-v1", [appealed], null) })
+  net.reply(penaltiesUrl("appealed-v2", ""), { json: penaltyPage("appealed-v2", [{ ...appealed, table_version: "slopbot-penalties-v2" }], null) })
   provide outboundVia(net.fetcher), webCrypto {
     const state = try projectPenaltyState("eliza")
     const loaded = try penaltyState(state.history ?? [])
@@ -127,9 +130,15 @@ it.live('Published penalty history is read once per PR and only within the publi
       rows,
       skipping: try outcome(projectPenaltyState("skipping")),
       drifted,
+      driftedLegacyState: try outcome(projectPenaltyState("drifted")),
       legacy: [legacy.penalties.map((row) => row.itemNodeId), legacy.history],
       legacyHistory: try outcome(projectPenaltyHistory("legacy")),
       proto: try outcome(projectPenaltyState("proto")),
+      appealedV1: try outcome(projectPenaltyState("appealed-v1")),
+      appealedV2: try effect {
+        const appealedState = try projectPenaltyState("appealed-v2")
+        return [appealedState.penalties.map((row) => row.itemNodeId), (appealedState.history ?? []).map((row) => [row.itemNodeId, row.category, row.tableVersion, row.debitThirds, row.reversedAt, row.reversal])]
+      },
       requests: net.seen.map((request) => request.url),
       unexpected: net.unexpected,
     }, {
@@ -141,10 +150,13 @@ it.live('Published penalty history is read once per PR and only within the publi
       ],
       skipping: "FeedRefused: Penalty feed cursor skips records",
       drifted: "FeedRefused: Penalty history breaks the published penalty table",
+      driftedLegacyState: "FeedRefused: Penalty history breaks the published penalty table",
       legacy: [["PR_kwA"], null],
       legacyHistory: "FeedRefused: Penalty feed page has invalid identity or pagination",
-      proto: "FeedRefused: Invalid penalty history record",
-      requests: [penaltiesUrl("eliza", ""), penaltiesUrl("eliza", "PR_kwB"), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("skipping", ""), penaltiesUrl("legacy", ""), penaltiesUrl("proto", "")],
+      proto: "FeedRefused: Penalty history breaks the published penalty table",
+      appealedV1: "FeedRefused: Penalty history breaks the published penalty table",
+      appealedV2: [[], [["PR_kwM", "missing_evidence", "slopbot-penalties-v2", 1, "2026-12-16T10:00:00.000Z", "appeal_upheld"]]],
+      requests: [penaltiesUrl("eliza", ""), penaltiesUrl("eliza", "PR_kwB"), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("skipping", ""), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("proto", ""), penaltiesUrl("appealed-v1", ""), penaltiesUrl("appealed-v2", "")],
       unexpected: [],
     })
   }
