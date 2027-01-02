@@ -195,14 +195,15 @@ function assertRewardAsset(value: unknown, field: string): Fields {
   const native = asset.address === definition.native.address;
   if (asset.kind === "native" ? !native : canonicalAddress(asset.network, asset.address) !== asset.address || native) fail(`${field}.address`, "is not a canonical address");
   integer(asset.decimals, `${field}.decimals`, 0, 36);
-  if (typeof asset.symbol !== "string" || !symbolPattern.test(asset.symbol)) fail(`${field}.symbol`);
+  const symbol = typeof asset.symbol === "string" ? asset.symbol.trim() : asset.symbol;
+  if (typeof symbol !== "string" || !symbolPattern.test(symbol)) fail(`${field}.symbol`);
   timestamp(asset.verifiedAt, `${field}.verifiedAt`);
   const reference = asset.kind === "native" ? definition.native : asset.kind === "stablecoin" ? definition.stablecoin : undefined;
   if (asset.kind === "token") {
     if (asset.address === definition.stablecoin.address) fail(field, "names the network stablecoin as a token");
   } else if (reference === undefined) {
     fail(`${field}.kind`);
-  } else if (asset.address !== reference.address || asset.symbol !== reference.symbol || asset.decimals !== reference.decimals) {
+  } else if (asset.address !== reference.address || symbol !== reference.symbol || asset.decimals !== reference.decimals) {
     fail(field, asset.kind === "native" ? "is not the network native coin" : "is not the network stablecoin");
   }
   return asset;
@@ -229,7 +230,7 @@ function validateAmount(terms: Fields, kind: AwardSplit): void {
   exactKeys(amount, ["currency", "decimals", "grossMinor", "network", ...(amount.asset === undefined ? [] : ["asset"])], "amount");
   if (amount.asset !== undefined) {
     const asset = assertRewardAsset(amount.asset, "amount.asset");
-    if (amount.currency !== asset.symbol) fail("amount.currency");
+    if (amount.currency !== (typeof asset.symbol === "string" ? asset.symbol.trim() : asset.symbol)) fail("amount.currency");
     if (amount.decimals !== asset.decimals) fail("amount.decimals");
     if (amount.network !== asset.network) fail("amount.network");
   } else {
