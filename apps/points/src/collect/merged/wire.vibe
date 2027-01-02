@@ -25,11 +25,11 @@ export function itemMalformed(error: unknown): boolean {
   return typeof error === "object" && error !== null && "_tag" in error && (error._tag === "MergedRecordInvalid" || error._tag === "CensusBroken") && !readChanged(error) && !("goneCommits" in error && error.goneCommits !== undefined)
 }
 
-effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads) {
+effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>, live: boolean) => ReadonlyArray<A>!E!R, rereads: Rereads) {
   while (true) {
     const part = items.filter((item) => !rereads.failed.has(id(item)))
     if (part.length === 0) return [] as ReadonlyArray<A>
-    const done: ReadonlyArray<A> | "changed" | "gone" = read(part) catch effect (error) => {
+    const done: ReadonlyArray<A> | "changed" | "gone" = read(part, true) catch effect (error) => {
       if (readChanged(error)) return "changed" as const
       const [only] = part
       if (itemMalformed(error)) {
@@ -49,11 +49,11 @@ effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) 
   }
 }
 
-export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads | undefined, reason: string) {
-  if (rereads === undefined) return try read(items)
+export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>, live: boolean) => ReadonlyArray<A>!E!R, rereads: Rereads | undefined, reason: string) {
+  if (rereads === undefined) return try read(items, false)
   const kept: A[] = []
   for (const group of chunks(items, reviewDetailBatchSize)) {
-    const whole: ReadonlyArray<A> | undefined = read(group) catch effect (error) => {
+    const whole: ReadonlyArray<A> | undefined = read(group, false) catch effect (error) => {
       if (!readChanged(error) && !itemMalformed(error) && goneIds(error) === undefined) throw error
       return undefined
     }
@@ -62,7 +62,7 @@ export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: 
   return kept
 }
 
-effect function eachChanged<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads, reason: string) {
+effect function eachChanged<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>, live: boolean) => ReadonlyArray<A>!E!R, rereads: Rereads, reason: string) {
   const kept: A[] = []
   for (const batch of chunks(items, detailBatchSize)) {
     const together: ReadonlyArray<A> | undefined = try presentItems(batch, id, read, rereads)
