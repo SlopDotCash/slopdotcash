@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust sparkloop-trackjs-sphinx crates", () => {
+    const root = makeTempDir("vs-emu-rust-sparkloop-trackjs-sphinx-");
+    writeFiles(root, {
+      "src/main.rs": ["use sparkloop::Client;", "use trackjs::Client;", "use sphinx::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["sparkloop", "sphinx", "trackjs"]);
+  });
+});
