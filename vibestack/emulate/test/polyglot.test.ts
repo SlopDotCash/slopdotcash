@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift zeplin-canva-zuora SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-zeplin-canva-zuora-");
+    writeFiles(root, {
+      "src/App.swift": ["import Zeplin", "import Canva", "import Zuora"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["canva", "zeplin", "zuora"]);
+  });
+});
