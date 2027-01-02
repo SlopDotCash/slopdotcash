@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin chef-puppet-vagrant SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-chef-puppet-vagrant-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.chef.Client", "import com.puppet.Client", "import com.vagrant.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chef", "puppet", "vagrant"]);
+  });
+});
