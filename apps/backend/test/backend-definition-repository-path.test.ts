@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { flatFeeSwitchedOn } from "../gen/backend__submissionFeeTerms.ts";
 import { definitionProblem, historicalDefinitionProblem, registryProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
@@ -127,7 +128,7 @@ it('a stored fixed fee setting is read back, and while the fee is switched off i
   for (const fee of [{ enabled: true, flat: true }, { enabled: false, flat: true }, { enabled: true, flat: true, asks: "new" }, { enabled: true, flat: true, asks: "everyone" }]) {
     expect(registryProblem([withFee(fee)])).toBeUndefined();
     expect(historicalDefinitionProblem(withFee(fee), {})).toBeUndefined();
-    expect(definitionProblem(withFee(fee), {})).toBe(fee.enabled ? "project.slopbot.submissionFee has unexpected or missing fields" : undefined);
+    expect(definitionProblem(withFee(fee), {})).toBe(fee.enabled && !flatFeeSwitchedOn ? "project.slopbot.submissionFee has unexpected or missing fields" : undefined);
   }
   for (const fee of [{ enabled: true }, { enabled: true, amountMinor: "2000000" }]) expect(definitionProblem(withFee(fee), {})).toBeUndefined();
   for (const fee of [{ flat: true }, { enabled: true, flat: false }, { enabled: "yes", flat: true }, { enabled: true, flat: true, asks: "all" }, { enabled: true, asks: "new" }, { enabled: true, flat: true, amountMinor: "2000000" }, { enabled: true, flat: true, standingDeposits: true }, { enabled: true, flat: true, other: 1 }]) {

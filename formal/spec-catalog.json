@@ -4646,7 +4646,7 @@
     },
     {
       "path": "spec/backend/submissionFeeSettings.md",
-      "sha256": "31f1a3b2a2f8bd2a85f8553fb13a8a8f197dc4e189785c75a9965879e3d9c847",
+      "sha256": "e0ef126b743b385ec624abf20e42529680d4255f266cac0e99449f6c7beb6471",
       "module": "backend__submissionFeeSettings",
       "stories": [
         {
@@ -4725,7 +4725,7 @@
     },
     {
       "path": "spec/backend/submissionFeeTerms.md",
-      "sha256": "24a6aeb6cf96d88fc59acf60d40ae3c8a61c848777ebac8d52a478bb6090c01f",
+      "sha256": "5caffe671901026e822f5b481fecf51260e454f38d7dbbabbed90f0732712b49",
       "module": "backend__submissionFeeTerms",
       "stories": [
         {
@@ -6159,7 +6159,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "5cf8af35bb2018bc86229f858b9f3d1dcfe9bbd6eccd09f8197cc1380db03cb2",
+      "sha256": "787fc8777212bed0a09d87f6fe69e9e48addc77dac3658c6404345dfbe96bcc6",
       "module": "cards__shares",
       "stories": [
         {
