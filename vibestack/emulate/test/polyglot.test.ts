@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift wagmi-ethers-viem SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-wagmi-ethers-viem-");
+    writeFiles(root, {
+      "src/App.swift": ["import Wagmi", "import Ethers", "import Viem"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ethers", "viem", "wagmi"]);
+  });
+});
