@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin boomcaster-cleanfeed-sessionwire SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-boomcaster-cleanfeed-sessionwire-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.boomcaster.Client", "import com.cleanfeed.Client", "import com.sessionwire.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boomcaster", "cleanfeed", "sessionwire"]);
+  });
+});
