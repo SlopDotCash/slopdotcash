@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin jawg-radar-ipinfo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-jawg-radar-ipinfo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.jawg.Client", "import com.radar.Client", "import com.ipinfo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ipinfo", "jawg", "radar"]);
+  });
+});
