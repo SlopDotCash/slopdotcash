@@ -19,11 +19,12 @@ or milliseconds) before these decisions see it.
 Variants derive only from the registry's reward policy. An external prize
 share's card reads "Points + external prize", and its project page names the
 prize ("<compact advertised amount> external prize", or "External prize"
-without an amount). A points-only card reads "Points only" alone. Otherwise a monthly pool with a cap above
+without an amount). A points-only project has no reward line: its card reads "No pool this
+month" and its project page carries the unfunded notice alone. Otherwise a monthly pool with a cap above
 zero shows its cap (a stablecoin pool in dollars, a token pool with its ticker
 and explorer link), unless the security program is bounty-only. A security
 program, separate or bounty-only, adds its own variant with its amount, status
-and eligibility. A project with none of these shows Points only. A bounty-only
+and eligibility. A project with none of these is points-only. A bounty-only
 program replaces ordinary work: its project page is the bounty overview, its
 title says "security bounty", and Home and community lists show it only while
 the program is open. A card also names a separate bounty when that bounty is
@@ -75,7 +76,11 @@ The project page, the home card and /sponsors show the project's
 [maintainer share](../settlement/maintainerShare.md) only for a monthly pool
 whose resolved amount for this month (its cycle override when one is set, else
 its registry base monthly amount) is positive, and
-only while this month's share or the setting is above zero (development
+only while this month's share or the setting is above zero. While the month is
+not Funded they leave the share out: the project page by `shareLineShown`
+([projections](./projections.md)), the home card because an unfunded card has
+no share line ([monthly listing](./poolListing.md)), and /sponsors because it
+lists no unfunded pool (operator decision, 1 January 2027; development
 `src/lib/maintainer-share.mjs` `publishedMaintainerShare`,
 `maintainerShareNotice` and `maintainerShareCardLine` at `62b81f02f`). This
 month's share is the first history entry whose month is this month or later,
