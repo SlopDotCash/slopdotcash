@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees canny-aha-coda SDK imports", () => {
+    const root = makeTempDir("vs-emu-canny-aha-coda-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"canny\";", "import x1 from \"aha\";", "import x2 from \"coda\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aha", "canny", "coda"]);
+  });
+});
