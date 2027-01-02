@@ -700,6 +700,9 @@ const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   elevenlabs: "elevenlabs",
   deepgram: "deepgram",
   sendgrid: "sendgrid",
+  hygraph: "hygraph",
+  kontent: "kontent",
+  buttercms: "buttercms",
 };
 
 const SWIFT_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
