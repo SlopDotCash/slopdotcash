@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names teamcity-codefresh-spacelift hosts", () => {
+    const root = makeTempDir("vs-emu-teamcity-codefresh-spacelift-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.teamcity.com\";", "export const u1 = \"https://api.codefresh.com\";", "export const u2 = \"https://api.spacelift.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["codefresh", "spacelift", "teamcity"]);
+  });
+});
