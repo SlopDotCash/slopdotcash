@@ -13,6 +13,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import type { D1TransactionalDatabase as D1Database } from "../../backend/d1";
@@ -302,8 +303,16 @@ export async function loadEvidence(
 export async function saveEvidence(directory: string, evidence: Evidence) {
   evidence.updatedAt = new Date().toISOString();
   const path = evidencePath(directory);
-  await Bun.write(`${path}.tmp`, `${JSON.stringify(evidence, null, 2)}\n`);
-  renameSync(`${path}.tmp`, path);
+  // A per-save temporary name: concurrent saves share no file, so neither
+  // can rename (or truncate) the other's half-written state away.
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`;
+  try {
+    await Bun.write(temporary, `${JSON.stringify(evidence, null, 2)}\n`);
+    renameSync(temporary, path);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
 }
 export function newEvidence(input: {
   network: AcceptanceNetwork;
