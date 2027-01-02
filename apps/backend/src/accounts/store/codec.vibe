@@ -163,9 +163,7 @@ function assertedIdentity(now: number, github: GitHubIdentity): Identity {
   }
 }
 
-function enrollment(names: Names, githubId: string, preferences: ReadonlyArray<PreferenceRow>, destinations: ReadonlyArray<DestinationRow>, verifications: ReadonlyArray<Verification>, tokens: ReadonlyArray<UnsubscribeRow>, facts: Facts): Enrollment {
-  const preference = preferences.find((row) => row.github_id === githubId)
-  const destination = destinations.find((row) => row.github_id === githubId)
+function enrollment(names: Names, githubId: string, preference: PreferenceRow | undefined, destination: DestinationRow | undefined, verifications: ReadonlyArray<Verification>, tokensByVersion: Map<string, Array<{ row: UnsubscribeRow; index: number }>>, facts: Facts): Enrollment {
   const versions = new Set([destination?.destination_version, preference?.destination_version, ...verifications.map((row) => named(names, "version", row.version))].filter((text) => text !== undefined && text !== null && text !== ""))
   const consenting = preference !== undefined && (preference.enabled === 1 || preference.security_enabled === 1)
   const pilot = facts.pilot?.githubId === githubId ? facts.pilot.version : destination === undefined && consenting ? preference.destination_version : undefined
@@ -176,7 +174,7 @@ function enrollment(names: Names, githubId: string, preferences: ReadonlyArray<P
     preference: preference === undefined
       ? { stored: false, activity: false, security: false, version: 0, revision: 0 }
       : { stored: true, activity: preference.enabled === 1, security: preference.security_enabled === 1, version: version(names, preference.destination_version), revision: preference.revision },
-    unsubscribeTokens: tokens.filter((row) => versions.has(row.destination_version)).map((row) => ({ token: intern(names, "unsubscribe", row.token_hash), version: version(names, row.destination_version) })),
+    unsubscribeTokens: [...versions].flatMap((held) => typeof held === "string" ? tokensByVersion.get(held) ?? [] : []).toSorted((a, b) => a.index - b.index).map(({ row }) => ({ token: intern(names, "unsubscribe", row.token_hash), version: version(names, row.destination_version) })),
     pilotVersion: version(names, pilot),
   }
 }
@@ -229,12 +227,33 @@ export function decodeAccounts(now: number, facts: Facts) {
       const id = intern(names, "xFlow", row.state_hash)
       modelFlows.push({ id, actor: intern(names, "actor", row.actor_id), session: intern(names, "session", row.session_hash), browserCap: id, status: try flowStatus(row), expiresAt: seconds(row.expires_at) })
     }
+    const linkByActor = new Map<string, XLinkRow>()
+    for (const candidate of links) if (!linkByActor.has(candidate.actor_id)) linkByActor.set(candidate.actor_id, candidate)
+    const verificationsByGithub = new Map<string, Verification[]>()
+    for (const [index, candidate] of verifications.entries()) {
+      const held = modelVerifications[index]
+      if (held === undefined) continue
+      const own = verificationsByGithub.get(candidate.github_id)
+      if (own === undefined) verificationsByGithub.set(candidate.github_id, [held])
+      else own.push(held)
+    }
+    const telegramLinkedActors = new Set(telegramLinks.map((candidate) => candidate.actor_id))
+    const preferenceByGithub = new Map<string, PreferenceRow>()
+    for (const candidate of preferences) if (!preferenceByGithub.has(candidate.github_id)) preferenceByGithub.set(candidate.github_id, candidate)
+    const destinationByGithub = new Map<string, DestinationRow>()
+    for (const candidate of destinations) if (!destinationByGithub.has(candidate.github_id)) destinationByGithub.set(candidate.github_id, candidate)
+    const tokensByVersion = new Map<string, Array<{ row: UnsubscribeRow; index: number }>>()
+    for (const [index, candidate] of tokens.entries()) {
+      const held = tokensByVersion.get(candidate.destination_version)
+      if (held === undefined) tokensByVersion.set(candidate.destination_version, [{ row: candidate, index }])
+      else held.push({ row: candidate, index })
+    }
     const modelMembers = members.map((row) => {
-      const link = links.find((candidate) => candidate.actor_id === row.actor_id)
+      const link = linkByActor.get(row.actor_id)
       const xLink: XLink = link === undefined
         ? { xId: "", username: "", verifiedAt: 0, public: false }
         : { xId: link.x_id, username: link.username, verifiedAt: seconds(link.verified_at), public: link.public === 1 }
-      const own = verifications.flatMap((candidate, index) => candidate.github_id === row.github_id ? [modelVerifications[index]] : []).filter((value): value is Verification => value !== undefined)
+      const own = verificationsByGithub.get(row.github_id) ?? []
       return {
         actor: intern(names, "actor", row.actor_id),
         githubId: intern(names, "github", row.github_id),
@@ -244,8 +263,8 @@ export function decodeAccounts(now: number, facts: Facts) {
         joinedAt: seconds(row.joined_at),
         closedAt: row.closed_at === null ? 0 : seconds(row.closed_at),
         xLink,
-        telegramLinked: telegramLinks.some((candidate) => candidate.actor_id === row.actor_id),
-        email: enrollment(names, row.github_id, preferences, destinations, own, tokens, facts),
+        telegramLinked: telegramLinkedActors.has(row.actor_id),
+        email: enrollment(names, row.github_id, preferenceByGithub.get(row.github_id), destinationByGithub.get(row.github_id), own, tokensByVersion, facts),
       } satisfies Member
     })
     const asserted = facts.assertion === undefined ? undefined : { actor: intern(names, "github", facts.assertion.githubId), login: facts.assertion.login, nodeId: intern(names, "actor", facts.assertion.nodeId) } satisfies GitHubIdentity
